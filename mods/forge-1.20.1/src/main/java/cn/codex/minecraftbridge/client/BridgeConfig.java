@@ -87,6 +87,17 @@ public final class BridgeConfig {
         }
     }
 
+    /**
+     * Independent copy for one NPC. On a multiplayer server every companion
+     * keeps its own name, material mode and food reserve instead of mutating
+     * the server-wide defaults.
+     */
+    public BridgeConfig copy() {
+        BridgeConfig copy = new BridgeConfig();
+        copy.applyFrom(this);
+        return copy;
+    }
+
     public boolean isReady() {
         return isLoopbackBridgeUrl(serverUrl) && token != null && token.length() >= 16;
     }

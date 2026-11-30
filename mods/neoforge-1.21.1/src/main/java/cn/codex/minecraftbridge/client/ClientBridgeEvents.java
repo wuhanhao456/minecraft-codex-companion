@@ -68,6 +68,9 @@ public final class ClientBridgeEvents {
             JsonObject setting = new JsonObject();
             setting.addProperty("count", foodReserve.getAsInt());
             CodexNetwork.sendToServer("set-food-reserve", setting);
+            // On a remote server the server keeps the value per companion and
+            // never writes its own config, so remember it locally for the next login.
+            if (minecraft.getSingleplayerServer() == null) CLIENT.config().setFoodReserveCount(foodReserve.getAsInt());
             return;
         }
         if (!ClientChatForwardingPolicy.shouldForwardLocal(message)) return;

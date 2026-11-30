@@ -128,6 +128,25 @@ The current EXE does not create or launch a `-Codex` clone. It installs or updat
 
 The Forge NPC has independent health, hunger, equipment, and inventory. Right-click to open its inventory; sneak-right-click toggles follow and stay. Dashboard and MCP controls also provide summon, recall, follow, and stay actions. Since bridge 0.3.0 the NeoForge 1.21.1 bridge ships the same NPC, task engine and network protocol, ported from the Forge module.
 
+## Multiplayer servers (NeoForge 1.21.1)
+
+Install the same bridge JAR on the dedicated server and on every player's client. The NPC and task engine run on the server; each player keeps running the control service and AI on their own PC, so API keys never leave that machine.
+
+1. Put `minecraft_codex_bridge-neoforge-1.21.1-*.jar` in the server's `mods` folder and start it once; it writes `config/minecraft-codex-companion-server.json`.
+2. Players who want a companion install the EXE as usual, start the local control service and join. Their client sends the companion name, material mode and food reserve chosen in the Dashboard; each player's companion keeps its own settings.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `allowedPlayers` | `[]` | Player names allowed to own a companion; empty means everyone |
+| `maxCompanions` | `8` | Companions that may exist at once; `0` disables the limit |
+| `creativeMaterials` | `"ops"` | Who may give a companion creative materials: `ops`, `never` or `all` |
+| `taskCooldownTicks` | `20` | Minimum ticks between two task submissions from one player |
+| `speechBroadcastRadius` | `24` | Other players within this radius see the companion's chat; `0` keeps it private |
+| `forceLoadTaskChunks` | `true` | Whether a busy companion force-loads its chunk; chunks forced with `/forceload` are never released |
+| `liveFixturesRequireOp` | `true` | Only operators may trigger live test fixtures |
+
+Single-player and LAN worlds ignore this file and behave as before.
+
 ## In-game chat
 
 When free chat is disabled, directed prefixes remain available:

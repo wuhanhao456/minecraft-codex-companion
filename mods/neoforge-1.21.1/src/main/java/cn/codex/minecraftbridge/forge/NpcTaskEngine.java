@@ -226,6 +226,8 @@ public final class NpcTaskEngine {
     private final Deque<ActiveWork> pausedWorks = new ArrayDeque<>();
     private ServerLevel forcedTaskLevel;
     private ChunkPos forcedTaskChunk;
+    /** False when the chunk was already force-loaded (for example by /forceload), so it is never released by us. */
+    private boolean forcedTaskChunkOwned;
     private double guardRadius = 12;
     private int attackCooldown;
     private int followRepathCooldown;
@@ -13258,17 +13260,22 @@ public final class NpcTaskEngine {
         if (forcedTaskLevel == level && chunk.equals(forcedTaskChunk)) return;
 
         releaseForcedTaskChunk();
-        level.setChunkForced(chunk.x, chunk.z, true);
+        boolean dedicated = level.getServer() != null && level.getServer().isDedicatedServer();
+        if (!CompanionServerPolicy.get().mayForceLoadChunks(dedicated)) return;
+        boolean alreadyForced = level.getForcedChunks().contains(chunk.toLong());
+        if (!alreadyForced) level.setChunkForced(chunk.x, chunk.z, true);
         forcedTaskLevel = level;
         forcedTaskChunk = chunk;
+        forcedTaskChunkOwned = !alreadyForced;
     }
 
     private void releaseForcedTaskChunk() {
-        if (forcedTaskLevel != null && forcedTaskChunk != null) {
+        if (forcedTaskLevel != null && forcedTaskChunk != null && forcedTaskChunkOwned) {
             forcedTaskLevel.setChunkForced(forcedTaskChunk.x, forcedTaskChunk.z, false);
         }
         forcedTaskLevel = null;
         forcedTaskChunk = null;
+        forcedTaskChunkOwned = false;
     }
 
     private boolean matchesGatherBlock(BlockPos position, ResourceSelector selector, ItemStack tool) {

@@ -43,6 +43,15 @@ capability (`CAPABILITY_PRIORITY`), then an optional GUI fallback
 (`GUI_FALLBACK_PRIORITY`). The task engine does not call it yet; new
 machine tasks should go through this registry.
 
+## Dedicated servers
+
+`CompanionServerPolicy` (NeoForge only) reads `config/minecraft-codex-companion-server.json`
+on dedicated servers: player allowlist, companion limit, creative-material rule,
+task cooldown, speech broadcast radius, chunk force-loading and live-fixture
+permission. Each `CodexNpcEntity` keeps its own `BridgeConfig` copy (name,
+material mode, food reserve, saved in NBT); the client sends them in the
+`ensure` payload under `settings`. Single-player and LAN worlds skip the policy.
+
 ## Not verified in this port
 
 The build and the 520 unit tests run in CI-like conditions, but no live
