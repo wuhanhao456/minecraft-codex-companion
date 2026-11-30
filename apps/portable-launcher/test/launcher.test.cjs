@@ -284,12 +284,12 @@ test("Minecraft readiness requires the packaged bridge version and a real T deli
 
   const neoforge = classifyMinecraftBridge({
     minecraftBridge: {
-      bridgeVersions: ["0.1.0"],
+      bridgeVersions: ["0.3.0"],
       connections: [{
         ...connection,
         companionId: "codex-neoforge",
         backend: "neoforge-1.21.1",
-        bridgeVersion: "0.1.0",
+        bridgeVersion: "0.3.0",
       }],
     },
   });
@@ -312,14 +312,14 @@ test("Minecraft readiness requires the packaged bridge version and a real T deli
 
   const mixedRuntime = {
     minecraftBridge: {
-      bridgeVersions: ["0.2.3", "0.1.0"],
+      bridgeVersions: ["0.2.3", "0.3.0"],
       connections: [
         connection,
         {
           ...connection,
           companionId: "codex-neoforge",
           backend: "neoforge-1.21.1",
-          bridgeVersion: "0.1.0",
+          bridgeVersion: "0.3.0",
         },
       ],
     },

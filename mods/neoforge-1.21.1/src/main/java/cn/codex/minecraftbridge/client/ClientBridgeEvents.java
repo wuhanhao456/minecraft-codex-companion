@@ -1,30 +1,35 @@
 package cn.codex.minecraftbridge.client;
 
-import cn.codex.minecraftbridge.NeoMinecraftCodexBridge;
+import cn.codex.minecraftbridge.MinecraftCodexBridge;
+import cn.codex.minecraftbridge.forge.client.ForgeNpcActor;
+import cn.codex.minecraftbridge.forge.CodexNetwork;
+import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientChatEvent;
 import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.common.Mod;
 
 import java.util.UUID;
 
-@EventBusSubscriber(modid = NeoMinecraftCodexBridge.MOD_ID, value = Dist.CLIENT)
-public final class NeoClientBridgeEvents {
+@EventBusSubscriber(modid = MinecraftCodexBridge.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+public final class ClientBridgeEvents {
     private static final int CONFIG_RELOAD_INTERVAL_TICKS = 20;
     private static final BridgeConfig CONFIG = BridgeConfig.load();
-    private static final BridgeClient CLIENT = new BridgeClient(CONFIG);
+    private static final BridgeClient CLIENT = new BridgeClient(CONFIG, ForgeNpcActor::new);
     private static final BridgeConfigWatcher CONFIG_WATCHER = new BridgeConfigWatcher(BridgeConfig.path());
     private static final BackgroundPauseLease BACKGROUND_PAUSE_LEASE = new BackgroundPauseLease();
     private static final PlayerGameEventCapture GAME_EVENTS = new PlayerGameEventCapture();
     private static int configReloadTicks;
 
-    private NeoClientBridgeEvents() {
+    private ClientBridgeEvents() {
     }
 
     @SubscribeEvent
@@ -52,12 +57,19 @@ public final class NeoClientBridgeEvents {
         GAME_EVENTS.tick(CLIENT);
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLocalChat(ClientChatEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
         String sender = minecraft.player.getGameProfile().getName();
         String message = event.getMessage();
+        var foodReserve = FoodReserveChatPolicy.requestedCount(message, CLIENT.config().name);
+        if (foodReserve.isPresent()) {
+            JsonObject setting = new JsonObject();
+            setting.addProperty("count", foodReserve.getAsInt());
+            CodexNetwork.sendToServer("set-food-reserve", setting);
+            return;
+        }
         if (!ClientChatForwardingPolicy.shouldForwardLocal(message)) return;
         CLIENT.onIncomingChat(sender, message);
     }
@@ -68,6 +80,8 @@ public final class NeoClientBridgeEvents {
             if (!system.isOverlay()) GAME_EVENTS.onSystemMessage(event.getMessage(), CLIENT);
             return;
         }
+        // Only signed player messages belong here. Local T chat is captured by
+        // ClientChatEvent, so its server echo must not create a second AI turn.
         if (!(event instanceof ClientChatReceivedEvent.Player) || event.isSystem()) return;
         Minecraft minecraft = Minecraft.getInstance();
         String sender = resolveSender(minecraft, event.getSender());
@@ -104,7 +118,19 @@ public final class NeoClientBridgeEvents {
         if (minecraft.options.pauseOnLostFocus) minecraft.options.pauseOnLostFocus = false;
         if (!windowActive && minecraft.screen instanceof PauseScreen
             && !BACKGROUND_PAUSE_LEASE.isActive(System.nanoTime())) {
+            // Disabling pause-on-focus-loss does not resume an already-opened
+            // pause screen. Close only that vanilla screen while the game is
+            // in the background; chats, inventories and mod screens remain
+            // untouched.
             minecraft.setScreen(null);
         }
+    }
+
+    public static void armBackgroundPauseLease(long requestedMillis) {
+        BACKGROUND_PAUSE_LEASE.arm(System.nanoTime(), requestedMillis);
+    }
+
+    public static void acknowledgeChatDelivery(String deliveryId) {
+        CLIENT.acknowledgeChatDelivery(deliveryId);
     }
 }

@@ -20,3 +20,5 @@ mods/**/build/
 .DS_Store
 Thumbs.db
 bugs.md
+mods/**/run-server/
+mods/**/config/
