@@ -1,7 +1,7 @@
 import { mkdtemp, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@mc/protocol";
 import type { RuntimeAiProvider } from "./ai-provider-store.js";
 import {
@@ -140,6 +140,70 @@ describe("HermesAgentBridge", () => {
     expect(prompt).toContain("mc_submit_ai_decision");
     expect(prompt).toContain("\"mc-ai-7-fixture\"");
     expect(requests[0]!.headers["Idempotency-Key"]).toBe("mc-mc-ai-7-fixture");
+  });
+
+  it("does not let an in-flight turn restore a session the player reset", async () => {
+    const directory = await stateDirectory();
+    let releaseTurn!: () => void;
+    const turnGate = new Promise<void>((resolve) => { releaseTurn = resolve; });
+    let markTurnStarted!: () => void;
+    const turnStarted = new Promise<void>((resolve) => { markTurnStarted = resolve; });
+    const fetchImpl = (async (input: string | URL | Request) => {
+      if (String(input).endsWith("/health")) return new Response("{\"status\":\"ok\"}", { status: 200 });
+      markTurnStarted();
+      await turnGate;
+      return completion("late");
+    }) as typeof fetch;
+    let counter = 0;
+    const bridge = new HermesAgentBridge({
+      stateDirectory: directory,
+      resolveProvider: async () => provider(),
+      environment: {},
+      fetchImpl,
+      createSessionId: () => `mc-companion-fixture-${++counter}`,
+    });
+    const inFlight = bridge.trigger(message(1), {
+      mode: "inherit", displayName: "", personality: "", speakingStyle: "", memoryNotes: "",
+    });
+    await turnStarted;
+    const reset = await bridge.resetSession();
+    expect(reset.sessionId).toBe("mc-companion-fixture-2");
+    releaseTurn();
+    await inFlight;
+    const persisted = JSON.parse(await readFile(path.join(directory, "hermes-session.json"), "utf8")) as {
+      sessionId: string;
+    };
+    expect(persisted.sessionId).toBe("mc-companion-fixture-2");
+  });
+
+  it("builds a lazy turn context only when the queued turn starts", async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      if (calls === 1) await firstGate;
+      return completion("ok");
+    }) as typeof fetch;
+    const bridge = new HermesAgentBridge({
+      stateDirectory: await stateDirectory(),
+      resolveProvider: async () => provider(),
+      environment: {},
+      fetchImpl,
+    });
+    const smart = {
+      persona: { mode: "inherit" as const, displayName: "", personality: "", speakingStyle: "", memoryNotes: "" },
+      actionMode: "smart" as const,
+      tokenBudget: 512,
+    };
+    const first = bridge.trigger(message(1), smart, () => ({ interactionId: "mc-ai-first" }));
+    const factory = vi.fn(() => ({ interactionId: "mc-ai-second" }));
+    const second = bridge.trigger(message(2), smart, factory);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(factory).not.toHaveBeenCalled();
+    releaseFirst();
+    await Promise.all([first, second]);
+    expect(factory).toHaveBeenCalledTimes(1);
   });
 
   it("refuses to run a turn without the Hermes API_SERVER_KEY", async () => {

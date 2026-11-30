@@ -159,7 +159,7 @@ export class HermesAgentBridge {
   trigger(
     message: ChatMessage,
     settings: ChatSettings["persona"] | ExternalAgentTurnSettings,
-    context: ExternalAgentTriggerContext = {},
+    context: ExternalAgentTriggerContext | (() => ExternalAgentTriggerContext | undefined) = {},
   ): Promise<HermesTurnResult> {
     const generation = this.#queueGeneration;
     this.#pendingTurns += 1;
@@ -169,9 +169,12 @@ export class HermesAgentBridge {
       }
       this.#busy = true;
       try {
-        const prompt = externalAgentPrompt(message, settings, context, HERMES_PROMPT_PROFILE);
-        const idempotencyKey = `mc-${context.interactionId ?? `chat-${message.sequence}`}`.slice(0, 200);
-        return await this.#runTurn(prompt, idempotencyKey);
+        // A factory lets callers create one-use smart decisions only once this
+        // turn leaves the queue, so queue time never eats their lifetime.
+        const turnContext = (typeof context === "function" ? context() : context) ?? {};
+        const prompt = externalAgentPrompt(message, settings, turnContext, HERMES_PROMPT_PROFILE);
+        const idempotencyKey = `mc-${turnContext.interactionId ?? `chat-${message.sequence}`}`.slice(0, 200);
+        return await this.#runTurn(prompt, idempotencyKey, generation);
       } finally {
         this.#busy = false;
       }
@@ -262,7 +265,7 @@ export class HermesAgentBridge {
     return `Hermes API Server 可用：${connection.baseUrl}（模型 ${connection.model}）`;
   }
 
-  async #runTurn(prompt: string, idempotencyKey: string): Promise<HermesTurnResult> {
+  async #runTurn(prompt: string, idempotencyKey: string, generation: number): Promise<HermesTurnResult> {
     const connection = await this.#connection();
     if (!connection.apiKey) {
       throw new HermesAgentError(
@@ -286,6 +289,9 @@ export class HermesAgentBridge {
         // The pinned id was claimed by another Hermes surface (CLI/TUI/ACP).
         // Never write into someone else's conversation: start our own once.
         rotated = true;
+        if (generation !== this.#queueGeneration) {
+          throw new HermesAgentError("本条消息已被 Hermes 会话重置取消；请重新发送需要执行的内容。", "HERMES_TURN_FAILED");
+        }
         session = {
           version: SESSION_STATE_VERSION,
           sessionId: this.#createSessionId(),
@@ -304,7 +310,11 @@ export class HermesAgentBridge {
       } catch {
         throw new HermesAgentError("Hermes 返回了无法解析的响应", "HERMES_TURN_FAILED");
       }
-      await this.#saveSession({ ...session, turnCount: session.turnCount + 1 });
+      // A reset that happened while this turn was in flight already persisted a
+      // fresh session; never let the finished old turn write its id back.
+      if (generation === this.#queueGeneration) {
+        await this.#saveSession({ ...session, turnCount: session.turnCount + 1 });
+      }
       return { sessionId: session.sessionId, output: redactSensitiveText(output) };
     }
   }

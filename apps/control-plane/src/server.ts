@@ -211,34 +211,29 @@ const bridgeManager = new BridgeManager({
       );
       if (!recorded) return false;
       const owner = externalAgent === "hermes" ? HERMES_OWNER : "antigravity-autoplay";
-      const companionPose = settings.actionMode === "smart" ? (() => {
+      // Smart-mode decisions are one-use and expire. Build them when the turn
+      // actually starts so time spent queued behind earlier turns does not
+      // consume the decision's lifetime or hand the agent a stale pose.
+      let interactionId: string | undefined;
+      const buildContext = () => {
+        if (settings.actionMode !== "smart") return undefined;
         const snapshot = service.getSnapshot(recorded.companionId);
+        interactionId = service.beginAiDecision(recorded, owner);
         return {
-          dimension: snapshot.dimension,
-          position: snapshot.position,
-          yaw: snapshot.yaw,
+          interactionId,
+          capabilityCatalog: [
+            ...service.listSkills().map((skill) => (
+              `skill ${skill.id}: ${skill.name}; parameters=${skill.parameters.map((parameter) => parameter.name).join(",") || "none"}`
+            )),
+            ...service.listBuildPlans().filter((plan) => plan.confirmed).map((plan) => (
+              `build ${plan.id}: ${plan.name}; blocks=${plan.blocks.length}`
+            )),
+          ],
+          snapshot: { dimension: snapshot.dimension, position: snapshot.position, yaw: snapshot.yaw },
         };
-      })() : undefined;
-      const interactionId = settings.actionMode === "smart"
-        ? service.beginAiDecision(recorded, owner)
-        : undefined;
-      const capabilityCatalog = interactionId ? [
-        ...service.listSkills().map((skill) => (
-          `skill ${skill.id}: ${skill.name}; parameters=${skill.parameters.map((parameter) => parameter.name).join(",") || "none"}`
-        )),
-        ...service.listBuildPlans().filter((plan) => plan.confirmed).map((plan) => (
-          `build ${plan.id}: ${plan.name}; blocks=${plan.blocks.length}`
-        )),
-      ] : undefined;
-      const context = interactionId
-        ? {
-            interactionId,
-            ...(capabilityCatalog ? { capabilityCatalog } : {}),
-            ...(companionPose ? { snapshot: companionPose } : {}),
-          }
-        : undefined;
+      };
       if (externalAgent === "hermes") {
-        void hermesAgent.trigger(recorded, settings, context).catch(async (caught) => {
+        void hermesAgent.trigger(recorded, settings, buildContext).catch(async (caught) => {
           if (interactionId) service.cancelAiDecision(interactionId);
           const failure = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
           const code = caught instanceof HermesAgentError ? caught.code : "HERMES_TURN_FAILED";
@@ -248,6 +243,7 @@ const bridgeManager = new BridgeManager({
         });
         return true;
       }
+      const context = buildContext();
       void antigravityAgent.trigger(recorded, settings, context).catch(async (caught) => {
         if (interactionId) service.cancelAiDecision(interactionId);
         const normalized = normalizeAntigravityAutoTriggerFailure(caught);
