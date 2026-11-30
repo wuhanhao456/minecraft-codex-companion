@@ -92,6 +92,7 @@ These third-party mod JARs are **not bundled** in either release asset. The EXE 
 | Codex | Reply to Minecraft chat and invoke validated Minecraft tools | Use the local Codex login or add a Codex-compatible API profile |
 | Claude | Reply to chat and invoke validated tools | Add an Anthropic Messages API-compatible Base URL, model ID, and API key |
 | Antigravity | Control Minecraft through the local MCP server and reuse an existing bound conversation | Merge the generated MCP entry and bind the exact conversation title |
+| Hermes Agent | Nous Research Hermes controls Minecraft through MCP; in-game `T` chat can wake one pinned Hermes session through the Hermes API Server | Merge the generated YAML into Hermes `config.yaml`, then enter the API Server URL and `API_SERVER_KEY` ([guide, Chinese](docs/HERMES-AGENT.zh-CN.md)) |
 
 Custom Codex endpoints and Claude-compatible endpoints use different protocols. A service that only supports OpenAI Chat Completions cannot be used through the Claude entry. API keys are stored only in the local state directory and protected with Windows DPAPI; the Dashboard never returns their plaintext values in normal responses.
 

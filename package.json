@@ -27,6 +27,7 @@
     "smoke:mcp": "node scripts/mcp-smoke.mjs",
     "smoke:capabilities": "node scripts/capability-smoke.mjs",
     "smoke:offline": "node scripts/offline-acceptance.mjs",
+    "smoke:hermes": "node scripts/hermes-offline-smoke.mjs",
     "smoke:live-preflight": "node scripts/live-preflight.mjs --wait-seconds=180",
     "smoke:live-chat": "node scripts/live-background-chat-smoke.mjs --wait-seconds=180",
     "smoke:live-action": "node scripts/live-action-smoke.mjs",

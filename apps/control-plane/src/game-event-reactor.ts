@@ -124,12 +124,21 @@ const REPLY_SCHEMA = {
 export async function respondToGameEvents(events: GameEvent[], settings: ChatSettings, dependencies: {
   control: Pick<ControlService, "beginAiDecision" | "cancelAiDecision" | "sendChat" | "events">;
   antigravity: Pick<AntigravityAgentBridge, "trigger">;
+  hermes?: { trigger: (...args: Parameters<AntigravityAgentBridge["trigger"]>) => Promise<unknown> };
   codex: Pick<ProviderAwareCodexClient, "startThread">;
 }): Promise<void> {
   const latest = events.at(-1)!;
-  if (settings.target === "antigravity-mcp") {
+  const hermes = settings.target === "hermes-agent" ? dependencies.hermes : undefined;
+  if (settings.target === "hermes-agent" && !hermes) throw new Error("Hermes 游戏事件回应通道不可用");
+  if (settings.target === "antigravity-mcp" || hermes) {
+    const agent = hermes ?? dependencies.antigravity;
+    const agentLabel = hermes ? "Hermes" : "反重力";
     const message = { sequence: Date.now(), at: latest.at, companionId: latest.companionId, sender: latest.playerName, message: "游戏事件通知" };
-    const interactionId = dependencies.control.beginAiDecision(message, "antigravity-autoplay", { replyOnly: true });
+    const interactionId = dependencies.control.beginAiDecision(
+      message,
+      hermes ? "hermes-autoplay" : "antigravity-autoplay",
+      { replyOnly: true },
+    );
     let unsubscribe = () => {};
     let timeout: ReturnType<typeof setTimeout> | undefined;
     // Antigravity can report idle before its MCP callback arrives. Keep the
@@ -140,13 +149,13 @@ export async function respondToGameEvents(events: GameEvent[], settings: ChatSet
         if (event.data.code) reject(new Error(`游戏事件回应提交失败：${event.data.code}`));
         else if (event.data.decisionType === "chat") resolve();
       });
-      timeout = setTimeout(() => reject(new Error("等待反重力游戏事件回复超时")), 90_000);
+      timeout = setTimeout(() => reject(new Error(`等待${agentLabel}游戏事件回复超时`)), 90_000);
       timeout.unref?.();
     });
     try {
       await Promise.all([
         submitted,
-        Promise.resolve().then(() => dependencies.antigravity.trigger(message, settings, { interactionId, gameEvents: events })),
+        Promise.resolve().then(() => agent.trigger(message, settings, { interactionId, gameEvents: events })),
       ]);
     } finally {
       clearTimeout(timeout);

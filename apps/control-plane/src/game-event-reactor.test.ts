@@ -108,6 +108,31 @@ describe("game event reactions", () => {
     expect(control.listTasks()).toHaveLength(0);
   });
 
+  it("routes Hermes notifications through the same one-use chat decision", async () => {
+    vi.useRealTimers();
+    const control = new ControlService();
+    control.registerBackend(new SimulatorBackend());
+    const antigravityTrigger = vi.fn();
+    const hermesTrigger = vi.fn(async (...args: Parameters<AntigravityAgentBridge["trigger"]>) => {
+      const context = args[2];
+      if (!context?.interactionId) throw new Error("missing notification context");
+      await expect(control.submitAiDecision(context.interactionId, { type: "control", action: "follow", reply: "跟随", summary: "不允许" }))
+        .rejects.toMatchObject({ code: "GAME_EVENT_REPLY_ONLY" });
+      await control.submitAiDecision(context.interactionId, { type: "chat", reply: "我在呢", summary: "回应死亡通知" });
+      return { sessionId: "mc-companion-fixture", output: "" };
+    });
+    const startThread = vi.fn();
+    await respondToGameEvents([event()], { ...settings(), target: "hermes-agent" }, {
+      control,
+      antigravity: { trigger: antigravityTrigger },
+      hermes: { trigger: hermesTrigger },
+      codex: { startThread },
+    });
+    expect(hermesTrigger).toHaveBeenCalledTimes(1);
+    expect(antigravityTrigger).not.toHaveBeenCalled();
+    expect(startThread).not.toHaveBeenCalled();
+  });
+
   it("uses a tool-free provider turn and returns its reply to Minecraft", async () => {
     vi.useRealTimers();
     const runWithPolicy = vi.fn(async () => ({ finalResponse: JSON.stringify({ reply: "恭喜你！", acted: false, summary: "成就回应" }) }));

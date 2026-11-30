@@ -21,6 +21,34 @@ class TestProtector implements SecretProtector {
 }
 
 describe("AiProviderStore", () => {
+  it("stores Hermes Agent as an external, non-activatable profile with an encrypted key", async () => {
+    const stateDirectory = await mkdtemp(path.join(os.tmpdir(), "mc-ai-provider-hermes-"));
+    const store = new AiProviderStore({
+      stateDirectory,
+      mcpUrl: "http://127.0.0.1:8765/mcp",
+      protector: new TestProtector(),
+    });
+    expect(await store.hermesRuntime()).toBeNull();
+    const created = await store.create({
+      kind: "hermes-agent",
+      name: "Local Hermes",
+      baseUrl: "http://127.0.0.1:8642/",
+      apiKey: "fixture-hermes-value",
+    });
+    expect(created).toMatchObject({
+      kind: "hermes-agent",
+      executable: false,
+      state: "external",
+      hasApiKey: true,
+      baseUrl: "http://127.0.0.1:8642",
+      model: "hermes-agent",
+    });
+    await expect(store.activate(created.id)).rejects.toMatchObject({ code: "AI_PROVIDER_EXTERNAL_ONLY" });
+    const persisted = await readFile(path.join(stateDirectory, "ai-providers.json"), "utf8");
+    expect(persisted).not.toContain("fixture-hermes-value");
+    expect(await store.hermesRuntime()).toMatchObject({ id: created.id, apiKey: "fixture-hermes-value" });
+  });
+
   it("persists provider metadata without exposing the API key", async () => {
     const stateDirectory = await mkdtemp(path.join(os.tmpdir(), "mc-ai-provider-"));
     const store = new AiProviderStore({

@@ -45,6 +45,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export interface McpConfigResponse {
   url: string;
+  hermes: {
+    /** YAML snippet to merge into Hermes Agent's config.yaml (no secrets). */
+    yaml: string;
+  };
   antigravity: {
     mcpServers: Record<string, {
       command: string;
