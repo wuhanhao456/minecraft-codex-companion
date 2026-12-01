@@ -23,7 +23,7 @@
 ## 新生魔艺（Ars Nouveau 5.x）
 
 - 读取伙伴携带的法术书（每一格是一个法术），法术 ID 形如 `ars_nouveau:slot2/glyph_projectile+glyph_harm`，也可以只写 `ars_nouveau:slot2`；
-- 以 `Self` 开头或只有治疗、驱散等辅助效果的法术视为自我增益；
+- 只含治疗、驱散等辅助效果的法术视为自我增益；以 `Self` 开头但带伤害等其他效果的法术（如 Self + Harm）会伤到伙伴自己，不施放；
 - 破坏、放置、改变方块的雕文（如 Break、Explosion、Place Block）默认不施放；Blink、Ender Inventory 等不施放。
 
 ## 任务

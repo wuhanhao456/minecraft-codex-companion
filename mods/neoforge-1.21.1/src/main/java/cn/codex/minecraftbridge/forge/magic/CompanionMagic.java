@@ -351,7 +351,7 @@ public final class CompanionMagic {
         boolean running;
         try {
             LivingEntity target = current.aim().entity();
-            if (target != null && !target.isAlive()) {
+            if (target != null && !target.isAlive() && !current.adapter().resolvesImmediately()) {
                 // Finish the mod's own casting state before the session (and its adapter state) is dropped.
                 safely(() -> current.adapter().cancel(this));
                 running = false;

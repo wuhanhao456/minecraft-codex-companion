@@ -168,6 +168,11 @@ final class ArsNouveauAdapter implements MagicAdapter {
     }
 
     @Override
+    public boolean resolvesImmediately() {
+        return true;
+    }
+
+    @Override
     public boolean tickCast(CompanionMagic magic, KnownSpell spell, Aim aim) {
         // Ars Nouveau resolves the whole spell in castSpell; delayed glyphs run on their own.
         return false;

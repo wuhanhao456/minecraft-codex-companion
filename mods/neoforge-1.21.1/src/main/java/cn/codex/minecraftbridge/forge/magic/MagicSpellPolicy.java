@@ -156,10 +156,11 @@ public final class MagicSpellPolicy {
             if (ARS_BLOCKED.contains(path(glyph))) return Role.BLOCKED;
         }
         String form = path(glyphIds.get(0));
-        if ("glyph_self".equals(form)) return Role.SELF;
         boolean onlySupport = glyphIds.stream().skip(1).map(MagicSpellPolicy::path)
             .filter(id -> id.startsWith("glyph_") && !isArsAugment(id))
             .allMatch(ARS_SUPPORT_EFFECTS::contains);
+        // A Self spell with a harmful or unknown effect (Self + Harm) would hit the companion itself.
+        if ("glyph_self".equals(form)) return onlySupport ? Role.SELF : Role.BLOCKED;
         return onlySupport && glyphIds.size() > 1 ? Role.SELF : Role.ATTACK;
     }
 

@@ -33,6 +33,11 @@ public interface MagicAdapter {
     /** Starts a cast, or returns the reason it could not start. */
     Optional<String> begin(CompanionMagic magic, KnownSpell spell, Aim aim);
 
+    /** True when {@link #begin} already resolves the whole spell, so a target dying afterwards does not interrupt it. */
+    default boolean resolvesImmediately() {
+        return false;
+    }
+
     /** Advances the running cast by one tick; false once it has finished. */
     boolean tickCast(CompanionMagic magic, KnownSpell spell, Aim aim);
 

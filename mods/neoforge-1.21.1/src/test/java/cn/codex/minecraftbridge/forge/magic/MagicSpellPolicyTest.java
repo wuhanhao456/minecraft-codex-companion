@@ -51,6 +51,9 @@ final class MagicSpellPolicyTest {
         assertEquals(MagicSpellPolicy.Role.ATTACK, MagicSpellPolicy.arsRole(projectileHarm));
         assertEquals(MagicSpellPolicy.Role.SELF, MagicSpellPolicy.arsRole(touchHeal), "heals are never fired at enemies");
         assertEquals(MagicSpellPolicy.Role.BLOCKED, MagicSpellPolicy.arsRole(blink));
+        assertEquals(MagicSpellPolicy.Role.BLOCKED,
+            MagicSpellPolicy.arsRole(List.of("ars_nouveau:glyph_self", "ars_nouveau:glyph_harm")),
+            "a Self spell that harms would hit the companion");
         assertTrue(MagicSpellPolicy.arsBlockAltering(breakBlocks));
         assertFalse(MagicSpellPolicy.arsBlockAltering(projectileHarm));
         assertEquals(MagicSpellPolicy.DEFAULT_ATTACK_RANGE, MagicSpellPolicy.arsRange(projectileHarm));
