@@ -16,6 +16,8 @@ import type {
   GoalSpec,
   KnowledgeRecord,
   KnowledgeTopic,
+  RecipeQueryInput,
+  RecipeQueryResult,
   TaskRecord,
   TaskSpec,
   WorkGraph,
@@ -70,6 +72,14 @@ export interface MinecraftControlApi {
   resumeGoal(id: string): GoalRecord | Promise<GoalRecord>;
   cancelGoal(id: string, reason?: string): GoalRecord | Promise<GoalRecord>;
   queryKnowledge(query: string, topics?: KnowledgeTopic[]): KnowledgeRecord[] | Promise<KnowledgeRecord[]>;
+  /** Recipe / item-source lookup through the game bridge (optional: not every backend supports it). */
+  queryRecipes?(companionId: string, query: RecipeQueryInput): Promise<RecipeQueryResult>;
+  planAcquisition?(
+    companionId: string,
+    itemId: string,
+    count: number,
+    options?: { maxDepth?: number; maxQueries?: number; useInventory?: boolean },
+  ): Promise<import("./recipe-query.js").AcquisitionPlan>;
   listFacilities(worldId?: string): FacilityRecord[] | Promise<FacilityRecord[]>;
   registerFacility(input: FacilityDraft): FacilityRecord | Promise<FacilityRecord>;
   /** Test/acceptance hook: keep the armed ranch fixture on the direct macro path. */

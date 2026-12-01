@@ -16,6 +16,7 @@ import {
   goalSpecSchema,
   knowledgeRecordSchema,
   knowledgeTopicSchema,
+  recipeQueryResultSchema,
   taskRecordSchema,
   taskSpecSchema,
   vec3Schema,
@@ -336,6 +337,130 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
   }, async ({ query, topics }) => handleTool(async () => {
     const records = await control.queryKnowledge(query, topics);
     return success({ records }, `找到 ${records.length} 条本地玩法知识。`);
+  }));
+
+  function requireRecipeQueries() {
+    if (!control.queryRecipes || !control.planAcquisition) {
+      throw new ControlError({
+        code: "RECIPE_QUERY_UNSUPPORTED",
+        message: "当前控制服务不支持配方查询",
+        statusCode: 409,
+      });
+    }
+    return { queryRecipes: control.queryRecipes.bind(control), planAcquisition: control.planAcquisition.bind(control) };
+  }
+
+  const itemIdSchema = z.string().trim().min(3).max(256).regex(
+    /^[a-z0-9_.-]+:[a-z0-9/._-]+$/u,
+    "Use a namespaced item id such as minecraft:iron_ingot; call mc_find_item first for a name",
+  );
+
+  server.registerTool("mc_find_item", {
+    title: "Find Minecraft item id",
+    description: "Resolve an item name (Chinese or English display name, or part of an id) to namespaced item ids, using the game's loaded registries and the client's language. Call this before mc_recipe_lookup when the player names an item.",
+    inputSchema: {
+      companionId: z.string().min(1),
+      query: z.string().trim().min(1).max(64),
+      limit: z.number().int().min(1).max(50).default(10),
+    },
+    outputSchema: { result: recipeQueryResultSchema },
+    annotations: READ_ONLY,
+  }, async ({ companionId, query, limit }) => handleTool(async () => {
+    const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "find-item", query, limit });
+    const count = result.kind === "find-item" ? result.items.length : 0;
+    return success({ result }, `找到 ${count} 个匹配“${query}”的物品。`);
+  }));
+
+  server.registerTool("mc_recipe_lookup", {
+    title: "Look up recipes",
+    description: "List the recipes that make an item (role=output) or use it (role=input) in the running game. Reads the server RecipeManager, so datapack and KubeJS changes are included; JEI/EMI add categories that are not RecipeManager recipes. Each recipe reports executor (npc/machine/manual), workstations, and whether it was added or modified by KubeJS/datapacks.",
+    inputSchema: {
+      companionId: z.string().min(1),
+      itemId: itemIdSchema,
+      role: z.enum(["output", "input"]).default("output"),
+      limit: z.number().int().min(1).max(50).default(10),
+      offset: z.number().int().min(0).max(100_000).default(0),
+      includeViewer: z.boolean().default(true),
+    },
+    outputSchema: { result: recipeQueryResultSchema },
+    annotations: READ_ONLY,
+  }, async ({ companionId, itemId, role, limit, offset, includeViewer }) => handleTool(async () => {
+    const result = await requireRecipeQueries().queryRecipes(companionId, {
+      kind: "recipes",
+      itemId,
+      role,
+      limit,
+      offset,
+      includeViewer,
+    });
+    const shown = result.kind === "recipes" ? result.recipes.length : 0;
+    const total = result.kind === "recipes" ? result.total : 0;
+    return success({ result }, `${itemId} 共有 ${total} 条${role === "output" ? "制作" : "用途"}配方，返回 ${shown} 条。`);
+  }));
+
+  server.registerTool("mc_item_sources", {
+    title: "Find item drop sources",
+    description: "List loot tables that can drop an item: block drops, mob drops, chests, fishing and archaeology. Static scan of the server loot tables; drops added only by global loot modifiers (for example LootJS) may be missing.",
+    inputSchema: {
+      companionId: z.string().min(1),
+      itemId: itemIdSchema,
+      limit: z.number().int().min(1).max(50).default(20),
+    },
+    outputSchema: { result: recipeQueryResultSchema },
+    annotations: READ_ONLY,
+  }, async ({ companionId, itemId, limit }) => handleTool(async () => {
+    const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "sources", itemId, limit });
+    const total = result.kind === "sources" ? result.total : 0;
+    return success({ result }, `${itemId} 有 ${total} 个掉落来源。`);
+  }));
+
+  server.registerTool("mc_recipe_index_status", {
+    title: "Recipe index status",
+    description: "Report the loaded recipe/loot index: recipe and loot table counts, how many recipes KubeJS or datapacks added, modified or removed, whether KubeJS is loaded, and which recipe viewers (JEI/EMI) the client has.",
+    inputSchema: { companionId: z.string().min(1) },
+    outputSchema: { result: recipeQueryResultSchema },
+    annotations: READ_ONLY,
+  }, async ({ companionId }) => handleTool(async () => {
+    const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "status" });
+    const status = result.kind === "status" ? result.status : undefined;
+    return success({ result }, status
+      ? `已加载 ${status.recipeCount} 条配方：新增 ${status.added}、修改 ${status.modified}、删除 ${status.removed}。`
+      : "配方索引状态不可用。");
+  }));
+
+  server.registerTool("mc_acquisition_plan", {
+    title: "Plan how to obtain an item",
+    description: "Expand an item into a bounded acquisition tree: what the companion already holds, which recipe to use at each step (preferring recipes the NPC can execute), and which raw materials must be mined, looted or obtained manually. Advisory only; assign tasks separately.",
+    inputSchema: {
+      companionId: z.string().min(1),
+      itemId: itemIdSchema,
+      count: z.number().int().min(1).max(4096).default(1),
+      maxDepth: z.number().int().min(0).max(8).default(5),
+      maxQueries: z.number().int().min(1).max(200).default(40),
+      useInventory: z.boolean().default(true),
+    },
+    outputSchema: {
+      plan: z.object({
+        itemId: z.string(),
+        count: z.number(),
+        fingerprint: z.string().optional(),
+        root: z.unknown(),
+        rawMaterials: z.array(z.unknown()),
+        workstations: z.array(z.string()),
+        nonNpcSteps: z.array(z.unknown()),
+        queriesUsed: z.number(),
+        truncated: z.boolean(),
+      }),
+    },
+    annotations: READ_ONLY,
+  }, async ({ companionId, itemId, count, maxDepth, maxQueries, useInventory }) => handleTool(async () => {
+    const plan = await requireRecipeQueries().planAcquisition(companionId, itemId, count, {
+      maxDepth,
+      maxQueries,
+      useInventory,
+    });
+    const raw = plan.rawMaterials.map((entry) => `${entry.itemId}×${entry.count}`).slice(0, 8).join("、");
+    return success({ plan: plan as unknown as Record<string, unknown> }, `获得 ${count} 个 ${itemId} 需要：${raw || "现有库存已足够"}${plan.truncated ? "（查询次数已用完，结果不完整）" : ""}。`);
   }));
 
   server.registerTool("mc_list_facilities", {

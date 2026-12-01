@@ -1,0 +1,143 @@
+package cn.codex.minecraftbridge.forge.client.viewer;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.ModList;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Optional JEI / EMI enrichment for server recipe answers. Neither viewer is a
+ * hard dependency: their classes are only touched after {@link ModList} says
+ * the mod is loaded, and every failure leaves the server answer unchanged.
+ */
+public final class RecipeViewers {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static boolean warned;
+
+    private RecipeViewers() {
+    }
+
+    public static List<String> installed() {
+        List<String> viewers = new ArrayList<>();
+        ModList mods = ModList.get();
+        if (mods == null) return viewers;
+        if (mods.isLoaded("jei")) viewers.add("jei");
+        if (mods.isLoaded("emi")) viewers.add("emi");
+        if (mods.isLoaded("roughlyenoughitems")) viewers.add("rei");
+        return viewers;
+    }
+
+    /** Adds catalysts, hidden flags and viewer-only categories to a "recipes" result. */
+    public static void enrich(JsonObject query, JsonObject result) {
+        if (!result.has("itemId") || !result.has("recipes")) return;
+        ResourceLocation key = ResourceLocation.tryParse(result.get("itemId").getAsString());
+        if (key == null || !BuiltInRegistries.ITEM.containsKey(key)) return;
+        Item item = BuiltInRegistries.ITEM.get(key);
+        boolean output = !"input".equals(result.has("role") ? result.get("role").getAsString() : "output");
+        int limit = Math.max(1, Math.min(50, query.has("limit") ? query.get("limit").getAsInt() : 20));
+        List<JsonObject> viewerEntries = null;
+        String viewer = null;
+        List<String> installed = installed();
+        try {
+            if (installed.contains("jei")) {
+                viewerEntries = JeiRecipeViewer.lookup(new ItemStack(item), output, limit * 2);
+                if (viewerEntries != null) viewer = "jei";
+            }
+            if (viewerEntries == null && installed.contains("emi")) {
+                viewerEntries = EmiRecipeViewer.lookup(new ItemStack(item), output, limit * 2);
+                if (viewerEntries != null) viewer = "emi";
+            }
+        } catch (RuntimeException | LinkageError | ReflectiveOperationException error) {
+            if (!warned) {
+                warned = true;
+                LOGGER.warn("Recipe viewer lookup failed; continuing with server recipes only", error);
+            }
+            return;
+        }
+        if (viewerEntries == null) return;
+        merge(result, viewerEntries, viewer, limit);
+    }
+
+    static void merge(JsonObject result, List<JsonObject> viewerEntries, String viewer, int limit) {
+        JsonArray recipes = result.getAsJsonArray("recipes");
+        Map<String, JsonObject> serverById = new HashMap<>();
+        for (JsonElement element : recipes) {
+            JsonObject recipe = element.getAsJsonObject();
+            serverById.put(recipe.get("id").getAsString(), recipe);
+        }
+        int appended = 0;
+        for (JsonObject entry : viewerEntries) {
+            String id = entry.get("id").getAsString();
+            JsonObject server = serverById.get(id);
+            if (server != null) {
+                JsonArray stations = server.getAsJsonArray("workstations");
+                for (JsonElement station : entry.getAsJsonArray("workstations")) {
+                    if (!stations.contains(station) && stations.size() < 16) stations.add(station);
+                }
+                if (entry.has("hiddenInViewer")) server.add("hiddenInViewer", entry.get("hiddenInViewer"));
+                continue;
+            }
+            // Viewer-only entries: categories outside the RecipeManager, or recipes on another page.
+            if (id.startsWith("viewer:") && appended < limit) {
+                recipes.add(entry);
+                appended++;
+            }
+        }
+        result.addProperty("viewer", viewer);
+    }
+
+    static String itemId(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
+    static JsonObject entry(String id, String type, String source, String executor) {
+        JsonObject json = new JsonObject();
+        json.addProperty("id", id.length() > 320 ? id.substring(0, 320) : id);
+        json.addProperty("type", type.length() > 256 ? type.substring(0, 256) : type);
+        json.addProperty("source", source);
+        json.add("workstations", new JsonArray());
+        json.add("inputs", new JsonArray());
+        json.add("outputs", new JsonArray());
+        json.addProperty("executor", executor);
+        json.addProperty("modification", "unknown");
+        json.addProperty("origin", "unknown");
+        return json;
+    }
+
+    static JsonObject ingredient(String kind, List<String> options, boolean truncated, double count, Float chance) {
+        JsonObject json = new JsonObject();
+        json.addProperty("kind", kind);
+        JsonArray array = new JsonArray();
+        options.forEach(array::add);
+        json.add("options", array);
+        json.addProperty("truncated", truncated);
+        json.addProperty("count", count);
+        if (chance != null && chance < 1f) json.addProperty("chance", Math.max(0f, chance));
+        return json;
+    }
+
+    static JsonObject output(String kind, String id, double count, Float chance) {
+        JsonObject json = new JsonObject();
+        json.addProperty("kind", kind);
+        json.addProperty("id", id);
+        json.addProperty("count", count);
+        if (chance != null && chance < 1f) json.addProperty("chance", Math.max(0f, chance));
+        return json;
+    }
+
+    /** Executor guess for recipes that only exist in a viewer category. */
+    static String viewerExecutor(String categoryId) {
+        return categoryId.startsWith("minecraft:") ? "manual" : "unknown";
+    }
+}

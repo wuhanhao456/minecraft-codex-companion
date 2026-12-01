@@ -1257,6 +1257,181 @@ export const gameEventSchema = z.object({
 });
 export type GameEvent = z.infer<typeof gameEventSchema>;
 
+// ---------------------------------------------------------------------------
+// Recipe and item-acquisition queries.
+//
+// The game side answers from the server RecipeManager (authoritative: it
+// already contains datapack and KubeJS changes), server loot tables, and, when
+// installed on the client, the JEI or EMI recipe viewer. Results are bounded so
+// a large modpack can never produce an unbounded bridge message.
+// ---------------------------------------------------------------------------
+
+export const RECIPE_QUERY_MAX_LIMIT = 50;
+
+export const recipeQuerySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("status") }).strict(),
+  z.object({
+    kind: z.literal("find-item"),
+    query: z.string().trim().min(1).max(64),
+    limit: z.number().int().min(1).max(RECIPE_QUERY_MAX_LIMIT).default(20),
+  }).strict(),
+  z.object({
+    kind: z.literal("recipes"),
+    itemId: resourceLocationSchema,
+    /** output = how to make the item; input = what the item is used for. */
+    role: z.enum(["output", "input"]).default("output"),
+    limit: z.number().int().min(1).max(RECIPE_QUERY_MAX_LIMIT).default(20),
+    offset: z.number().int().min(0).max(100_000).default(0),
+    /** Also ask JEI/EMI on the client for categories outside the RecipeManager. */
+    includeViewer: z.boolean().default(true),
+  }).strict(),
+  z.object({
+    kind: z.literal("sources"),
+    itemId: resourceLocationSchema,
+    limit: z.number().int().min(1).max(RECIPE_QUERY_MAX_LIMIT).default(30),
+  }).strict(),
+]);
+export type RecipeQuery = z.infer<typeof recipeQuerySchema>;
+export type RecipeQueryInput = z.input<typeof recipeQuerySchema>;
+
+export const recipeStackKindSchema = z.enum(["item", "fluid", "chemical", "other"]);
+
+export const recipeIngredientSchema = z.object({
+  kind: recipeStackKindSchema.default("item"),
+  /** Accepted ids for this slot, most common first (bounded). */
+  options: z.array(z.string().min(1).max(256)).max(16).default([]),
+  /** True when the slot accepts more ids than listed in options. */
+  truncated: z.boolean().default(false),
+  tag: z.string().max(257).optional(),
+  count: z.number().min(0).max(1_000_000_000).default(1),
+  chance: z.number().min(0).max(1).optional(),
+});
+export type RecipeIngredient = z.infer<typeof recipeIngredientSchema>;
+
+export const recipeOutputSchema = z.object({
+  kind: recipeStackKindSchema.default("item"),
+  id: z.string().min(1).max(256),
+  count: z.number().min(0).max(1_000_000_000).default(1),
+  chance: z.number().min(0).max(1).optional(),
+});
+export type RecipeOutput = z.infer<typeof recipeOutputSchema>;
+
+export const recipeModificationSchema = z.enum([
+  /** Same as the recipe JSON shipped by the mod/vanilla data pack. */
+  "unchanged",
+  /** A recipe JSON exists for this id but the loaded recipe differs (KubeJS replaceInput/Output, overriding datapack). */
+  "modified",
+  /** No recipe JSON exists for this id: added by a script (KubeJS) or by code. */
+  "added",
+  "unknown",
+]);
+export type RecipeModification = z.infer<typeof recipeModificationSchema>;
+
+export const recipeEntrySchema = z.object({
+  /** Recipe id; viewer-only entries without an id use viewer:<category>/<index>. */
+  id: z.string().min(1).max(320),
+  /** RecipeManager type id, or the JEI/EMI category id for viewer-only entries. */
+  type: z.string().min(1).max(256),
+  source: z.enum(["server", "jei", "emi"]),
+  workstations: z.array(z.string().min(1).max(256)).max(16).default([]),
+  inputs: z.array(recipeIngredientSchema).max(64).default([]),
+  outputs: z.array(recipeOutputSchema).max(32).default([]),
+  /** npc = the NPC executor can run it today; machine = needs a mod machine adapter; manual = a player must do it. */
+  executor: z.enum(["npc", "machine", "manual", "unknown"]).default("unknown"),
+  modification: recipeModificationSchema.default("unknown"),
+  /** kubejs when the id namespace or a KubeJS virtual pack identifies the change. */
+  origin: z.enum(["kubejs", "datapack", "mod", "unknown"]).default("unknown"),
+  /** True when the client recipe viewer hides the recipe (still craftable on the server). */
+  hiddenInViewer: z.boolean().optional(),
+});
+export type RecipeEntry = z.infer<typeof recipeEntrySchema>;
+
+export const recipeItemSchema = z.object({
+  id: z.string().min(1).max(256),
+  name: z.string().max(256),
+  namespace: z.string().max(128),
+});
+export type RecipeItem = z.infer<typeof recipeItemSchema>;
+
+export const itemSourceSchema = z.object({
+  lootTable: z.string().min(1).max(320),
+  kind: z.enum(["block", "entity", "chest", "fishing", "archaeology", "gameplay", "other"]),
+  /** Block or entity id when the loot table belongs to one. */
+  sourceId: z.string().max(256).optional(),
+  /** Set when the item is matched through an item tag entry. */
+  viaTag: z.string().max(257).optional(),
+});
+export type ItemSource = z.infer<typeof itemSourceSchema>;
+
+export const recipeViewerSchema = z.enum(["jei", "emi", "rei"]);
+
+export const recipeIndexStatusSchema = z.object({
+  /** Changes whenever the server reloads recipes or loot tables. */
+  fingerprint: z.string().min(1).max(128),
+  gameVersion: z.string().max(32),
+  recipeCount: z.number().int().min(0),
+  recipeTypes: z.number().int().min(0),
+  lootTableCount: z.number().int().min(0),
+  added: z.number().int().min(0),
+  modified: z.number().int().min(0),
+  /** Recipe files with no loaded recipe: removed by KubeJS/datapacks, or disabled by mod load conditions. */
+  removed: z.number().int().min(0),
+  /** False when the modification count stopped early on a very large modpack. */
+  scanComplete: z.boolean().default(true),
+  removedSample: z.array(z.string().max(320)).max(20).default([]),
+  kubejsLoaded: z.boolean(),
+  viewers: z.array(recipeViewerSchema).max(3).default([]),
+});
+export type RecipeIndexStatus = z.infer<typeof recipeIndexStatusSchema>;
+
+export const recipeQueryResultSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("status"), status: recipeIndexStatusSchema }),
+  z.object({
+    kind: z.literal("find-item"),
+    fingerprint: z.string().max(128).optional(),
+    items: z.array(recipeItemSchema).max(RECIPE_QUERY_MAX_LIMIT),
+  }),
+  z.object({
+    kind: z.literal("recipes"),
+    fingerprint: z.string().max(128),
+    itemId: z.string().max(256),
+    role: z.enum(["output", "input"]),
+    total: z.number().int().min(0),
+    recipes: z.array(recipeEntrySchema).max(RECIPE_QUERY_MAX_LIMIT * 2),
+    viewer: recipeViewerSchema.optional(),
+  }),
+  z.object({
+    kind: z.literal("sources"),
+    fingerprint: z.string().max(128),
+    itemId: z.string().max(256),
+    total: z.number().int().min(0),
+    sources: z.array(itemSourceSchema).max(RECIPE_QUERY_MAX_LIMIT),
+  }),
+]);
+export type RecipeQueryResult = z.infer<typeof recipeQueryResultSchema>;
+
+export const recipeQueryResultMessageSchema = z.object({
+  type: z.literal("recipe-query-result"),
+  companionId: z.string(),
+  requestId: z.string().uuid(),
+  ok: z.boolean(),
+  code: z.string().max(64).optional(),
+  message: z.string().max(500).optional(),
+  result: recipeQueryResultSchema.optional(),
+});
+
+/** One node of an acquisition plan produced by the control plane. */
+export type AcquisitionNode = {
+  itemId: string;
+  count: number;
+  method: "inventory" | "recipe" | "loot" | "unknown" | "cycle" | "depth-limit";
+  recipe?: Pick<RecipeEntry, "id" | "type" | "source" | "executor" | "workstations" | "modification" | "origin">;
+  crafts?: number;
+  sources?: ItemSource[];
+  children: AcquisitionNode[];
+  note?: string;
+};
+
 export const bridgeHelloSchema = z.object({
   type: z.literal("hello"),
   protocolVersion: z.literal(PROTOCOL_VERSION),
@@ -1298,6 +1473,7 @@ export const bridgeMessageSchema = z.discriminatedUnion("type", [
     code: z.string().optional(),
   }).extend(taskProgressDetailsSchema.shape),
   z.object({ type: z.literal("heartbeat"), companionId: z.string(), at: z.string().datetime() }),
+  recipeQueryResultMessageSchema,
 ]);
 export type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
 
@@ -1531,6 +1707,7 @@ export type BridgeCommand =
   | { type: "chat"; message: string; deliveryId?: string }
   | { type: "npc-control"; action: CompanionAction }
   | { type: "emergency-stop"; disconnect: boolean }
+  | { type: "recipe-query"; requestId: string; query: RecipeQuery }
   | LiveFixtureBridgeCommand;
 
 export function assertNever(value: never): never {

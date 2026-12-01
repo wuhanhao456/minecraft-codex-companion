@@ -6,6 +6,7 @@ import { BUILTIN_BUILD_IDS } from "./builtin-content.js";
 import { ControlService } from "./control-service.js";
 import { createMinecraftMcpServer } from "./mcp-server.js";
 import { SimulatorBackend } from "./simulator-backend.js";
+import type { RecipeQuery, RecipeQueryResult } from "@mc/protocol";
 
 const clients: Client[] = [];
 
@@ -51,6 +52,7 @@ describe("Minecraft MCP server", () => {
 
     expect(result.tools.map((tool) => tool.name).sort()).toEqual([
       "mc_acquire_control",
+      "mc_acquisition_plan",
       "mc_advance_goal",
       "mc_assign_task",
       "mc_cancel_goal",
@@ -60,10 +62,12 @@ describe("Minecraft MCP server", () => {
       "mc_control_companion",
       "mc_delete_skill",
       "mc_emergency_stop",
+      "mc_find_item",
       "mc_get_goal",
       "mc_get_plan",
       "mc_get_task",
       "mc_import_build",
+      "mc_item_sources",
       "mc_list_build_plans",
       "mc_list_chat_messages",
       "mc_list_companions",
@@ -73,6 +77,8 @@ describe("Minecraft MCP server", () => {
       "mc_pause_goal",
       "mc_preview_build",
       "mc_query_knowledge",
+      "mc_recipe_index_status",
+      "mc_recipe_lookup",
       "mc_register_facility",
       "mc_release_control",
       "mc_resume_goal",
@@ -99,6 +105,80 @@ describe("Minecraft MCP server", () => {
         outputs: ["minecraft:diamond_pickaxe"],
       })]),
     });
+  });
+
+  it("answers recipe lookups and acquisition plans through the game bridge", async () => {
+    class RecipeBackend extends SimulatorBackend {
+      queries: RecipeQuery[] = [];
+      async queryRecipes(query: RecipeQuery): Promise<RecipeQueryResult> {
+        this.queries.push(query);
+        if (query.kind === "recipes" && query.itemId === "minecraft:oak_planks") {
+          return {
+            kind: "recipes",
+            fingerprint: "fp",
+            itemId: query.itemId,
+            role: query.role,
+            total: 1,
+            recipes: [{
+              id: "minecraft:oak_planks",
+              type: "minecraft:crafting",
+              source: "server",
+              workstations: ["minecraft:crafting_table"],
+              inputs: [{ kind: "item", options: ["minecraft:oak_log"], truncated: false, count: 1 }],
+              outputs: [{ kind: "item", id: "minecraft:oak_planks", count: 4 }],
+              executor: "npc",
+              modification: "unchanged",
+              origin: "mod",
+            }],
+          };
+        }
+        if (query.kind === "recipes") {
+          return { kind: "recipes", fingerprint: "fp", itemId: query.itemId, role: query.role, total: 0, recipes: [] };
+        }
+        if (query.kind === "sources") {
+          return { kind: "sources", fingerprint: "fp", itemId: query.itemId, total: 0, sources: [] };
+        }
+        throw new Error("unexpected query");
+      }
+    }
+    const backend = new RecipeBackend();
+    const service = new ControlService();
+    service.registerBackend(backend);
+    const client = await createClient(service);
+
+    const lookup = await client.callTool({
+      name: "mc_recipe_lookup",
+      arguments: { companionId: backend.id, itemId: "minecraft:oak_planks" },
+    });
+    expect(lookup.isError).not.toBe(true);
+    expect(lookup.structuredContent).toMatchObject({
+      result: { kind: "recipes", total: 1, recipes: [expect.objectContaining({ executor: "npc" })] },
+    });
+
+    const plan = await client.callTool({
+      name: "mc_acquisition_plan",
+      arguments: { companionId: backend.id, itemId: "minecraft:oak_planks", count: 40 },
+    });
+    expect(plan.isError).not.toBe(true);
+    // The simulator holds 8 oak logs, so 40 planks (10 crafts) needs 2 more logs.
+    expect(plan.structuredContent).toMatchObject({
+      plan: {
+        rawMaterials: [expect.objectContaining({ itemId: "minecraft:oak_log", count: 2, method: "unknown" })],
+        workstations: ["minecraft:crafting_table"],
+      },
+    });
+  });
+
+  it("reports recipe queries as unsupported for backends without a game bridge", async () => {
+    const service = new ControlService();
+    service.registerBackend(new SimulatorBackend());
+    const client = await createClient(service);
+    const result = await client.callTool({
+      name: "mc_recipe_lookup",
+      arguments: { companionId: "codex-sim", itemId: "minecraft:stick" },
+    });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("RECIPE_QUERY_UNSUPPORTED");
   });
 
   it("submits one bound smart decision and rejects a duplicate interaction", async () => {

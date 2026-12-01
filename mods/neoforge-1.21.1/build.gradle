@@ -41,7 +41,26 @@ sourceSets.test.java {
     }
 }
 
+// Optional recipe viewer API (compile-only, never bundled). JEI is read through
+// its plugin API; EMI is read reflectively and needs no build dependency.
+// Offline builds can point -PrecipeViewerApiDir at a folder with jei-api.jar.
+def recipeViewerApiDir = providers.gradleProperty('recipeViewerApiDir').orNull
+repositories {
+    if (recipeViewerApiDir == null) {
+        maven {
+            name = 'BlameJared (JEI)'
+            url = 'https://maven.blamejared.com'
+            content { includeGroup 'mezz.jei' }
+        }
+    }
+}
+
 dependencies {
+    if (recipeViewerApiDir != null) {
+        compileOnly files("${recipeViewerApiDir}/jei-api.jar")
+    } else {
+        compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

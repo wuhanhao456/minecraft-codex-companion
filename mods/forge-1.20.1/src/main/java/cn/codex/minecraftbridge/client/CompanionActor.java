@@ -3,6 +3,8 @@ package cn.codex.minecraftbridge.client;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 
+import java.util.function.Consumer;
+
 public interface CompanionActor {
     @FunctionalInterface
     interface ProgressSink {
@@ -61,5 +63,19 @@ public interface CompanionActor {
     }
 
     default void runLiveFixture(JsonObject request) {
+    }
+
+    /**
+     * Answers a read-only recipe / item-source query from the control plane.
+     * The reply is either {@code {"ok":true,"result":{...}}} or
+     * {@code {"ok":false,"code":"...","message":"..."}} and must be delivered
+     * exactly once, on any thread.
+     */
+    default void queryRecipes(JsonObject query, Consumer<JsonObject> reply) {
+        JsonObject failure = new JsonObject();
+        failure.addProperty("ok", false);
+        failure.addProperty("code", "RECIPE_QUERY_UNSUPPORTED");
+        failure.addProperty("message", "当前加载器的桥接不支持配方查询，请使用 NeoForge 1.21.1 版本");
+        reply.accept(failure);
     }
 }
