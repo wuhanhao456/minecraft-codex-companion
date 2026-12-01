@@ -120,4 +120,73 @@ final class MagicSpellPolicyTest {
         assertEquals(MagicSpellPolicy.Mode.SUPPORT, MagicSpellPolicy.Mode.parse("Support", MagicSpellPolicy.Mode.FULL));
         assertEquals(MagicSpellPolicy.Mode.FULL, MagicSpellPolicy.Mode.parse("bogus", MagicSpellPolicy.Mode.FULL));
     }
+
+    private static MagicSpellPolicy.Candidate addon(String id, boolean griefing) {
+        return new MagicSpellPolicy.Candidate(MagicSpellPolicy.IRONS, id, 1, MagicSpellPolicy.ironsRole(id),
+            MagicSpellPolicy.ironsBlockAltering(id, griefing), false, 10, 100, false, MagicSpellPolicy.ironsRange(id));
+    }
+
+    @Test
+    void classifiesIronsAddonSpellsByNamespaceAndId() {
+        assertTrue(MagicSpellPolicy.ironsBlockAltering("alshanex_familiars:ice_age"));
+        assertTrue(MagicSpellPolicy.ironsBlockAltering("alshanex_familiars:fire_fist"));
+        assertFalse(MagicSpellPolicy.ironsBlockAltering("gtbcs_geomancy_plus:petrivise"), "geomancy walls are entities");
+        assertFalse(MagicSpellPolicy.ironsBlockAltering("iss_magicfromtheeast:jade_bullet"));
+        assertEquals(MagicSpellPolicy.Role.BLOCKED, MagicSpellPolicy.ironsRole("touhou_little_maid_spell:teleport_modified"));
+        assertEquals(MagicSpellPolicy.Role.BLOCKED, MagicSpellPolicy.ironsRole("gtbcs_geomancy_plus:seismic_surf"));
+        assertEquals(MagicSpellPolicy.Role.BLOCKED, MagicSpellPolicy.ironsRole("iss_magicfromtheeast:cloud_ride"));
+        assertEquals(MagicSpellPolicy.Role.BLOCKED, MagicSpellPolicy.ironsRole("alshanex_familiars:switcheroo"));
+        assertEquals(MagicSpellPolicy.Role.SELF, MagicSpellPolicy.ironsRole("touhou_little_maid_spell:void_phase"));
+        assertEquals(MagicSpellPolicy.MELEE_SPELL_RANGE, MagicSpellPolicy.ironsRange("iss_magicfromtheeast:calamity_cut"));
+        // An add-on spell that shares a name with a core spell is not mistaken for it.
+        assertEquals(MagicSpellPolicy.Role.ATTACK, MagicSpellPolicy.ironsRole("some_addon:heal_bolt"));
+        assertFalse(MagicSpellPolicy.ironsVerified("some_addon:heal_bolt"));
+        assertEquals(MagicSpellPolicy.Role.BLOCKED, MagicSpellPolicy.ironsRole("some_addon:shadow_step"), "movement words block unknown spells");
+    }
+
+    @Test
+    void everyCheckedAddonSpellHasARule() {
+        assertEquals(54, MagicSpellPolicy.IRONS_ADDON_SPELLS.size());
+        MagicSpellPolicy.IRONS_ADDON_SPELLS.forEach((id, rule) -> {
+            assertFalse(MagicSpellPolicy.ironsCore(id), id);
+            assertTrue(rule.role() == MagicSpellPolicy.Role.BLOCKED || rule.role() == MagicSpellPolicy.Role.SELF || rule.range() > 0, id);
+        });
+    }
+
+    @Test
+    void unverifiedAddonSpellsCountAsBlockAlteringUntilTrusted() {
+        MagicSpellPolicy.Candidate unknown = addon("some_addon:earth_wave", false);
+        assertTrue(unknown.blockAltering());
+        String reason = MagicSpellPolicy.rejectReason(unknown, MagicSpellPolicy.Settings.DEFAULT, false).orElseThrow();
+        assertTrue(reason.contains("未核实"), reason);
+        assertTrue(MagicSpellPolicy.rejectReason(unknown, new MagicSpellPolicy.Settings(true, true, Set.of(), 0), false).isEmpty());
+        MagicSpellPolicy.Settings trusted = new MagicSpellPolicy.Settings(true, false, Set.of(), 0, Set.of(), Set.of("some_addon:earth_wave"));
+        assertTrue(MagicSpellPolicy.rejectReason(unknown, trusted, false).isEmpty());
+        MagicSpellPolicy.Settings trustedMod = new MagicSpellPolicy.Settings(true, false, Set.of(), 0, Set.of(), Set.of("SOME_ADDON:*"));
+        assertTrue(MagicSpellPolicy.rejectReason(unknown, trustedMod, false).isEmpty());
+        MagicSpellPolicy.Candidate ice = addon("alshanex_familiars:ice_age", false);
+        assertTrue(MagicSpellPolicy.rejectReason(ice, MagicSpellPolicy.Settings.DEFAULT, false).orElseThrow().contains("改变方块"));
+        MagicSpellPolicy.Candidate bullet = addon("iss_magicfromtheeast:jade_bullet", false);
+        assertTrue(MagicSpellPolicy.rejectReason(bullet, MagicSpellPolicy.Settings.DEFAULT, false).isEmpty());
+        MagicSpellPolicy.Settings markAltering = new MagicSpellPolicy.Settings(true, false, Set.of(), 0, Set.of("iss_magicfromtheeast:*"), Set.of());
+        assertTrue(MagicSpellPolicy.rejectReason(bullet, markAltering, false).isPresent());
+        // Unknown add-on spells are skipped by combat automation as well.
+        assertTrue(choose(List.of(unknown), 10, 1.0F, MagicSpellPolicy.Mode.FULL).isEmpty());
+        assertEquals(bullet, choose(List.of(unknown, bullet), 10, 1.0F, MagicSpellPolicy.Mode.FULL).orElseThrow());
+    }
+
+    @Test
+    void ironsSpellGriefingMakesFireSpellsBlockAltering() {
+        assertFalse(MagicSpellPolicy.ironsBlockAltering("irons_spellbooks:fireball", false));
+        assertTrue(MagicSpellPolicy.ironsBlockAltering("irons_spellbooks:fireball", true));
+        assertFalse(MagicSpellPolicy.ironsBlockAltering("irons_spellbooks:icicle", true));
+        assertTrue(MagicSpellPolicy.ironsBlockAltering("irons_spellbooks:touch_dig", false));
+    }
+
+    @Test
+    void blacklistAcceptsWholeNamespaces() {
+        MagicSpellPolicy.Settings settings = new MagicSpellPolicy.Settings(true, false, Set.of("iss_magicfromtheeast:*"), 0);
+        assertTrue(MagicSpellPolicy.rejectReason(addon("iss_magicfromtheeast:jade_bullet", false), settings, false).orElseThrow().contains("禁用"));
+        assertTrue(MagicSpellPolicy.rejectReason(irons("fireball", 1, 1, 100), settings, false).isEmpty());
+    }
 }

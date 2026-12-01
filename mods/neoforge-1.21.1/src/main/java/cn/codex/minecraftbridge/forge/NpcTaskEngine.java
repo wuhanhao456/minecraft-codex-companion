@@ -1030,7 +1030,7 @@ public final class NpcTaskEngine {
                     case "combat" -> tickCombat(work);
                     case "build" -> tickBuild(work);
                     case "dragon" -> tickDragon(work);
-                    case "inspect-machine", "machine-collect", "machine-feed", "me-request" -> tickMachineTask(work);
+                    case "inspect-machine", "machine-collect", "machine-feed", "me-request", "logistics-stock", "logistics-request" -> tickMachineTask(work);
                     case "inspect-magic", "cast-spell" -> tickMagicTask(work);
                     case "inspect-backpack", "backpack-store", "backpack-take" -> tickBackpackTask(work);
                     case "macro" -> fail(work, "声明式技能应由控制服务展开", "MACRO_NOT_EXPANDED");
@@ -9271,14 +9271,36 @@ public final class NpcTaskEngine {
         }
     }
 
+    /**
+     * Sets a block the way a player's placement does: the block goes in, then NeoForge's entity
+     * place event runs with the companion's player identity, and a protection or claim mod that
+     * cancels it (FTB Chunks, Open Parties and Claims, spawn protection) gets the old block back.
+     */
+    private static boolean placeAsCompanion(
+        ServerLevel level,
+        BlockPos target,
+        BlockState state,
+        BlockPos placedAgainst,
+        net.neoforged.neoforge.common.util.FakePlayer actor
+    ) {
+        net.neoforged.neoforge.common.util.BlockSnapshot snapshot =
+            net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(), level, target);
+        if (!level.setBlock(target, state, Block.UPDATE_ALL)) return false;
+        net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event =
+            new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(snapshot, level.getBlockState(placedAgainst), actor);
+        if (!net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled()) return true;
+        snapshot.restore(Block.UPDATE_ALL);
+        return false;
+    }
+
     private boolean placeBuildBlockDirectly(BlockPos target, String blockId, Item item, int sourceSlot) {
         if (!(item instanceof BlockItem blockItem)) return false;
         if (!(npc.level() instanceof ServerLevel level)) return false;
         if (!level.hasChunkAt(target) || !level.getWorldBorder().isWithinBounds(target)) return false;
         BlockState current = level.getBlockState(target);
         if (!current.canBeReplaced() || !level.getFluidState(target).isEmpty()) return false;
-        ServerPlayer owner = npc.owner();
-        if (owner == null || !level.mayInteract(owner, target)) return false;
+        net.neoforged.neoforge.common.util.FakePlayer actor = proxy.actor();
+        if (!level.mayInteract(actor, target)) return false;
         Direction supportDirection = findSupport(target);
         if (supportDirection == null) return false;
         BlockPos support = target.relative(supportDirection);
@@ -9288,7 +9310,7 @@ public final class NpcTaskEngine {
             ItemStack source = npc.inventory().getStackInSlot(sourceSlot);
             if (source.isEmpty() || source.getItem() != item) return false;
         }
-        if (!level.setBlock(target, blockItem.getBlock().defaultBlockState(), Block.UPDATE_ALL)) return false;
+        if (!placeAsCompanion(level, target, blockItem.getBlock().defaultBlockState(), support, actor)) return false;
         if (!id(level.getBlockState(target).getBlock()).equals(blockId)) return false;
         if (!npc.creativeResources()) {
             ItemStack source = npc.inventory().getStackInSlot(sourceSlot);
@@ -15245,7 +15267,9 @@ public final class NpcTaskEngine {
                 return false;
             }
         }
-        if (!level.setBlock(placement, blockItem.getBlock().defaultBlockState(), Block.UPDATE_ALL)) return false;
+        net.neoforged.neoforge.common.util.FakePlayer actor = proxy.actor();
+        if (!level.mayInteract(actor, placement)) return false;
+        if (!placeAsCompanion(level, placement, blockItem.getBlock().defaultBlockState(), support, actor)) return false;
         if (!id(level.getBlockState(placement).getBlock()).equals(workstationId)) return false;
         if (!npc.creativeResources()) {
             if (sourceSlot >= 0) {

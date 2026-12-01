@@ -137,4 +137,20 @@ final class CompanionServerPolicyTest {
         CompanionServerPolicy.writeDefaultsIfMissing(path);
         assertEquals(3, CompanionServerPolicy.load(path).maxCompanions);
     }
+
+    @Test
+    void companionsActAsTheirOwnerWhileOfflineUnlessTheServerSaysOtherwise(@TempDir Path directory) throws Exception {
+        CompanionServerPolicy defaults = new CompanionServerPolicy();
+        defaults.normalize();
+        assertTrue(defaults.actAsOwnerWhileOffline());
+        Path path = directory.resolve(CompanionServerPolicy.FILE_NAME);
+        Files.writeString(path, "{\"offlineOwnerIdentity\":\" Companion \",\"trustedSpells\":[\"\",\"a:b\"],"
+            + "\"blockAlteringSpells\":null}", StandardCharsets.UTF_8);
+        CompanionServerPolicy loaded = CompanionServerPolicy.load(path);
+        assertFalse(loaded.actAsOwnerWhileOffline());
+        assertEquals(List.of("a:b"), loaded.trustedSpells);
+        assertEquals(List.of(), loaded.blockAlteringSpells);
+        Files.writeString(path, "{\"offlineOwnerIdentity\":\"nobody\"}", StandardCharsets.UTF_8);
+        assertTrue(CompanionServerPolicy.load(path).actAsOwnerWhileOffline(), "unknown values fall back to the owner");
+    }
 }

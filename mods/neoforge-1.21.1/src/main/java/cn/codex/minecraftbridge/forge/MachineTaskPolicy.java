@@ -9,7 +9,10 @@ import java.util.Set;
 
 /** Loader-free parsing and validation for machine tasks, covered by unit tests. */
 final class MachineTaskPolicy {
-    static final Set<String> KINDS = Set.of("inspect-machine", "machine-collect", "machine-feed", "me-request");
+    static final Set<String> KINDS = Set.of(
+        "inspect-machine", "machine-collect", "machine-feed", "me-request", "logistics-stock", "logistics-request");
+    /** Create 6 package addresses are short names typed on signs, frogports and stock keepers. */
+    static final int MAX_ADDRESS_LENGTH = 64;
     static final int DEFAULT_RADIUS = 8;
     static final int MAX_RADIUS = 16;
     static final int DEFAULT_COUNT = 64;
@@ -29,8 +32,13 @@ final class MachineTaskPolicy {
         int count,
         int waitTicks,
         boolean includeDrops,
-        boolean craft
+        boolean craft,
+        @Nullable String address
     ) {
+        Request(double @Nullable [] position, int radius, @Nullable String itemSelector, int count, int waitTicks,
+                boolean includeDrops, boolean craft) {
+            this(position, radius, itemSelector, count, waitTicks, includeDrops, craft, null);
+        }
     }
 
     static Request request(String kind, JsonObject spec) {
@@ -44,18 +52,25 @@ final class MachineTaskPolicy {
         String selector = spec.has("itemId") && !spec.get("itemId").isJsonNull() ? spec.get("itemId").getAsString().trim() : null;
         if (selector != null && selector.isEmpty()) selector = null;
         int radius = clamp(integer(spec, "radius", DEFAULT_RADIUS), 1, MAX_RADIUS);
-        int count = clamp(integer(spec, "count", "inspect-machine".equals(kind) ? 1 : DEFAULT_COUNT), 1, MAX_COUNT);
-        int defaultWait = "me-request".equals(kind) ? DEFAULT_ME_WAIT_TICKS : 0;
+        int count = clamp(integer(spec, "count", "inspect-machine".equals(kind) || "logistics-stock".equals(kind) ? 1 : DEFAULT_COUNT), 1, MAX_COUNT);
+        int defaultWait = "me-request".equals(kind) || "logistics-request".equals(kind) ? DEFAULT_ME_WAIT_TICKS : 0;
         int waitTicks = clamp(integer(spec, "waitSeconds", defaultWait / 20) * 20, 0, MAX_WAIT_TICKS);
         boolean includeDrops = bool(spec, "includeDrops", true);
         boolean craft = bool(spec, "craft", true);
-        return new Request(position, radius, selector, count, waitTicks, includeDrops, craft);
+        String address = spec.has("address") && !spec.get("address").isJsonNull() ? spec.get("address").getAsString().trim() : null;
+        if (address != null && address.isEmpty()) address = null;
+        if (address != null && address.length() > MAX_ADDRESS_LENGTH) address = address.substring(0, MAX_ADDRESS_LENGTH);
+        return new Request(position, radius, selector, count, waitTicks, includeDrops, craft, address);
     }
 
     static Optional<String> validate(String kind, Request request) {
         if (!KINDS.contains(kind)) return Optional.of("不支持的机器任务：" + kind);
-        if (("machine-feed".equals(kind) || "me-request".equals(kind)) && request.itemSelector() == null) {
+        if (("machine-feed".equals(kind) || "me-request".equals(kind) || "logistics-request".equals(kind))
+            && request.itemSelector() == null) {
             return Optional.of(kind + " 需要 itemId");
+        }
+        if ("logistics-request".equals(kind) && request.itemSelector().startsWith("#")) {
+            return Optional.of("Create 物流下单需要具体物品 ID，不能是标签");
         }
         return Optional.empty();
     }
@@ -66,6 +81,7 @@ final class MachineTaskPolicy {
             case "machine-collect" -> within + "没有找到有" + (request.itemSelector() == null ? "产物" : " " + request.itemSelector()) + " 可取的机器";
             case "machine-feed" -> within + "没有找到能接受 " + request.itemSelector() + " 的机器";
             case "me-request" -> within + "没有找到 AE2 ME 网络方块";
+            case "logistics-stock", "logistics-request" -> within + "没有找到 Create 仓储监视器（Stock Ticker）";
             default -> within + "没有找到可读取的机器";
         };
     }

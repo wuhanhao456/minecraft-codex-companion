@@ -56,6 +56,22 @@ public final class CompanionServerPolicy {
     public List<String> spellBlacklist = new ArrayList<>();
     /** Highest spell level companions may cast. 0 disables the limit. */
     public int maxSpellLevel = 0;
+    /**
+     * More spells (ids, Ars glyph ids or "namespace:*") that count as changing blocks, so they
+     * follow {@link #allowBlockAlteringSpells}.
+     */
+    public List<String> blockAlteringSpells = new ArrayList<>();
+    /**
+     * Spells the server owner checked and found harmless to blocks. Iron's Spells add-on spells
+     * the companion does not know yet count as block altering until they are listed here.
+     */
+    public List<String> trustedSpells = new ArrayList<>();
+    /**
+     * Who the companion acts as while its owner is offline: "owner" keeps the owner's identity,
+     * so claim mods (FTB Chunks, Open Parties and Claims) apply the owner's team and party
+     * permissions; "companion" uses the companion's own id, which claims treat as a stranger.
+     */
+    public String offlineOwnerIdentity = "owner";
 
     private final transient Map<UUID, Long> lastTaskTick = new ConcurrentHashMap<>();
 
@@ -120,6 +136,17 @@ public final class CompanionServerPolicy {
         if (spellBlacklist == null) spellBlacklist = new ArrayList<>();
         spellBlacklist.removeIf(id -> id == null || id.isBlank());
         if (maxSpellLevel < 0) maxSpellLevel = 0;
+        if (blockAlteringSpells == null) blockAlteringSpells = new ArrayList<>();
+        blockAlteringSpells.removeIf(id -> id == null || id.isBlank());
+        if (trustedSpells == null) trustedSpells = new ArrayList<>();
+        trustedSpells.removeIf(id -> id == null || id.isBlank());
+        offlineOwnerIdentity = offlineOwnerIdentity == null ? "owner" : offlineOwnerIdentity.trim().toLowerCase(Locale.ROOT);
+        if (!List.of("owner", "companion").contains(offlineOwnerIdentity)) offlineOwnerIdentity = "owner";
+    }
+
+    /** Whether the companion keeps acting as its owner while the owner is offline. */
+    public boolean actAsOwnerWhileOffline() {
+        return "owner".equals(offlineOwnerIdentity);
     }
 
     /**

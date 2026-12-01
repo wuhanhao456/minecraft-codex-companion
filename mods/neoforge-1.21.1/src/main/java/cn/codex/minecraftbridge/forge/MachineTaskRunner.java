@@ -1,7 +1,9 @@
 package cn.codex.minecraftbridge.forge;
 
 import cn.codex.minecraftbridge.forge.machine.MachineAccess;
+import cn.codex.minecraftbridge.forge.machine.CreateLogistics;
 import cn.codex.minecraftbridge.forge.machine.MachineAccessRegistry;
+import cn.codex.minecraftbridge.forge.machine.Reflect;
 import cn.codex.minecraftbridge.forge.storage.SophisticatedStorage;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
@@ -11,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -19,6 +22,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +37,9 @@ import java.util.function.Predicate;
 
 /**
  * NPC tasks for modded machines, built on {@link MachineAccessRegistry}:
- * {@code inspect-machine}, {@code machine-collect}, {@code machine-feed} and {@code me-request}.
+ * {@code inspect-machine}, {@code machine-collect}, {@code machine-feed} and {@code me-request};
+ * and for Create 6 logistics networks through a Stock Ticker ({@link CreateLogistics}):
+ * {@code logistics-stock} and {@code logistics-request}.
  *
  * <p>The runner decides what to do; {@link NpcTaskEngine} owns navigation, progress reports
  * and the item ledger, and calls {@link #tick} once per server tick while the task is active.
@@ -71,6 +80,11 @@ final class MachineTaskRunner {
     private @Nullable MachineAccess.CraftState craftState;
     /** An ME job was submitted before a save and reload; re-attach to it before ordering again. */
     private boolean resumeCraft;
+    /** A Create logistics order went out (possibly before a reload); packages are on their way. */
+    private boolean logisticsOrdered;
+    private int logisticsOrderedCount;
+    private int logisticsMovedAtOrder;
+    private @Nullable String logisticsAddress;
 
     private MachineTaskRunner(
         String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request, int alreadyMoved, boolean resumeCraft
@@ -101,6 +115,7 @@ final class MachineTaskRunner {
 
     /** True while an ME crafting job this task ordered may still be running; persisted with the work. */
     boolean craftOutstanding() {
+        if (isLogistics()) return (logisticsOrdered || resumeCraft) && moved < request.count();
         if (craft == null) return resumeCraft;
         return craftState != MachineAccess.CraftState.DONE && craftState != MachineAccess.CraftState.FAILED;
     }
@@ -118,13 +133,22 @@ final class MachineTaskRunner {
         Optional<String> invalid = MachineTaskPolicy.validate(kind, request);
         if (invalid.isPresent()) return new Failed(invalid.get(), "INVALID_MACHINE_TASK", moved);
         ServerPlayer owner = npc.owner();
+        if (isLogistics() && !CreateLogistics.available()) {
+            return new Failed("没有安装 Create 6，或其物流接口与适配版本（6.0.x）不一致", "CREATE_LOGISTICS_UNAVAILABLE", moved);
+        }
         if (target == null) {
-            target = findMachine(level, owner);
+            target = isLogistics() ? findStockTicker(level) : findMachine(level, owner);
             if (target == null) return new Failed(MachineTaskPolicy.notFoundMessage(kind, request), "MACHINE_NOT_FOUND", moved);
         }
         // A paused task can resume after the NPC walked elsewhere: never touch the machine from afar.
         if (arrived && npc.position().distanceTo(Vec3.atCenterOf(target)) > REACH + REACH_SLACK) arrived = false;
         if (!arrived) return new Approach(target);
+        if (isLogistics()) {
+            if (!CreateLogistics.isStockTicker(level, target)) {
+                return new Failed("目标位置 " + target.toShortString() + " 不是 Create 仓储监视器（Stock Ticker）", "MACHINE_UNSUPPORTED", moved);
+            }
+            return "logistics-stock".equals(kind) ? logisticsStock(level, target) : logisticsRequest(level, target);
+        }
         Optional<MachineAccess> opened = MachineAccessRegistry.open(level, target, null, owner);
         if (opened.isEmpty()) return new Failed("目标位置 " + target.toShortString() + " 不是可读取的机器", "MACHINE_UNSUPPORTED", moved);
         MachineAccess machine = opened.get();
@@ -230,6 +254,164 @@ final class MachineTaskRunner {
         if (state == MachineAccess.CraftState.FAILED) return new Failed(craft.detail(), "ME_CRAFT_FAILED", gained);
         String phase = state == MachineAccess.CraftState.CALCULATING ? "ME 网络正在计算合成" : "ME 网络正在合成";
         return new Progress(moved / (double) request.count(), phase + "，已取出 " + moved + "/" + request.count(), gained);
+    }
+
+    private boolean isLogistics() {
+        return kind.startsWith("logistics-");
+    }
+
+    /** A player stand-in with the companion's identity (its owner's profile), for Create's network lock. */
+    private FakePlayer actor(ServerLevel level) {
+        FakePlayer player = FakePlayerFactory.get(level, CompanionIdentity.profile(npc));
+        player.setPos(npc.getX(), npc.getY(), npc.getZ());
+        return player;
+    }
+
+    private Step logisticsStock(ServerLevel level, BlockPos ticker) {
+        if (!CreateLogistics.mayUse(level, ticker, actor(level))) {
+            return new Failed("这个 Create 物流网络已上锁，主人没有使用权限", "LOGISTICS_LOCKED", 0);
+        }
+        List<CreateLogistics.Stock> stock = CreateLogistics.stock(level, ticker);
+        List<String> entries = new ArrayList<>();
+        for (CreateLogistics.Stock entry : stock) {
+            if (filter != null && !filter.test(entry.prototype())) continue;
+            if (entries.size() >= MachineTaskPolicy.MAX_DESCRIBED_ENTRIES) {
+                entries.add("…");
+                break;
+            }
+            entries.add(itemId(entry.prototype()) + "×" + (entry.count() == Long.MAX_VALUE ? "无限" : String.valueOf(entry.count())));
+        }
+        String head = "Create 物流网络（仓储监视器 @ " + ticker.toShortString() + "）";
+        String address = CreateLogistics.lastAddress(level, ticker);
+        String tail = address.isEmpty() ? "" : "；上次下单地址：" + address;
+        if (entries.isEmpty()) {
+            return new Done(head + (filter == null ? "：网络里没有物品" : "：没有 " + request.itemSelector()) + tail, 0);
+        }
+        return new Done(head + "：" + String.join("，", entries) + tail, 0);
+    }
+
+    /**
+     * Orders through the Stock Ticker like a player at a Stock Keeper, then collects the packages
+     * addressed to the order's address that show up near the companion or the ticker.
+     */
+    private Step logisticsRequest(ServerLevel level, BlockPos ticker) {
+        ItemStack wanted = prototype();
+        if (wanted.isEmpty()) return new Failed("Create 物流下单需要具体物品 ID", "LOGISTICS_NEEDS_ITEM_ID", 0);
+        if (logisticsAddress == null) {
+            String address = request.address() != null ? request.address() : CreateLogistics.lastAddress(level, ticker);
+            if (address.isBlank()) {
+                return new Failed("请指定包裹送达地址（address），或先在这个仓储监视器上手动下一次单", "LOGISTICS_NEEDS_ADDRESS", 0);
+            }
+            logisticsAddress = address;
+        }
+        if (resumeCraft) {
+            // Ordered before a save and reload: only collect, never order twice.
+            resumeCraft = false;
+            logisticsOrdered = true;
+            logisticsOrderedCount = request.count() - moved;
+            logisticsMovedAtOrder = moved;
+        }
+        if (!logisticsOrdered) {
+            if (!CreateLogistics.mayUse(level, ticker, actor(level))) {
+                return new Failed("这个 Create 物流网络已上锁，主人没有使用权限", "LOGISTICS_LOCKED", 0);
+            }
+            if (cannotHold(wanted)) return new Failed("NPC 背包已满，无法接收包裹", "INVENTORY_FULL", 0);
+            int needed = request.count() - moved;
+            long available = CreateLogistics.count(level, ticker, wanted);
+            if (available <= 0) {
+                return new Failed("Create 物流网络里没有 " + request.itemSelector(), "LOGISTICS_ITEM_MISSING", 0);
+            }
+            int amount = (int) Math.min(needed, available);
+            if (!CreateLogistics.order(level, ticker, wanted, amount, logisticsAddress)) {
+                return new Failed("Create 没有接受订单（网络里没有能打包这些物品的包装机）", "LOGISTICS_ORDER_REJECTED", 0);
+            }
+            logisticsOrdered = true;
+            logisticsOrderedCount = amount;
+            logisticsMovedAtOrder = moved;
+            String partial = amount < needed ? "（网络里只有 " + amount + " 个）" : "";
+            return new Progress(moved / (double) request.count(),
+                "已在仓储监视器下单 " + amount + " 个 " + request.itemSelector() + "，送往地址 " + logisticsAddress + partial, 0);
+        }
+        int before = moved;
+        if (waitedTicks % POLL_INTERVAL_TICKS == 0) moved += collectPackages(level, ticker, wanted);
+        int gained = moved - before;
+        int received = moved - logisticsMovedAtOrder;
+        if (moved >= request.count() || received >= logisticsOrderedCount) {
+            return new Done("已收到 Create 包裹，取出 " + moved + " 个 " + request.itemSelector(), gained);
+        }
+        if (++waitedTicks > request.waitTicks()) {
+            String message = "等待包裹超时：已收到 " + received + "/" + logisticsOrderedCount + " 个，包裹寄往地址 "
+                + logisticsAddress + "，可能送到了 " + request.radius() + " 格范围以外";
+            return moved > 0 ? new Done(message, gained) : new Failed(message, "LOGISTICS_DELIVERY_TIMEOUT", gained);
+        }
+        return new Progress(Math.min(1.0D, received / (double) Math.max(1, logisticsOrderedCount)),
+            "等待寄往 " + logisticsAddress + " 的包裹，已收到 " + received + "/" + logisticsOrderedCount, gained);
+    }
+
+    /**
+     * Opens every package addressed to this order's address that holds the wanted item and lies
+     * within reach: dropped package items, package entities and packages waiting in the ports
+     * Create delivers to (frogports, postboxes) around the companion and the ticker. Returns wanted
+     * items received.
+     */
+    private int collectPackages(ServerLevel level, BlockPos ticker, ItemStack wanted) {
+        String address = logisticsAddress;
+        if (address == null) return 0;
+        Predicate<ItemStack> ours = box -> CreateLogistics.addressedTo(box, address)
+            && CreateLogistics.contents(box).stream().anyMatch(item -> ItemStack.isSameItemSameComponents(item, wanted));
+        int received = 0;
+        AABB area = new AABB(npc.blockPosition()).inflate(request.radius()).minmax(new AABB(ticker).inflate(request.radius()));
+        for (ItemEntity drop : level.getEntitiesOfClass(ItemEntity.class, area, entity -> entity.isAlive() && ours.test(entity.getItem()))) {
+            received += openPackage(drop.getItem(), wanted);
+            drop.discard();
+        }
+        for (Entity entity : level.getEntities((Entity) null, area, candidate -> candidate.isAlive() && ours.test(CreateLogistics.packageOf(candidate)))) {
+            received += openPackage(CreateLogistics.packageOf(entity), wanted);
+            entity.discard();
+        }
+        for (BlockPos position : BlockPos.betweenClosed(
+            BlockPos.containing(area.minX, area.minY, area.minZ), BlockPos.containing(area.maxX, area.maxY, area.maxZ))) {
+            if (!level.isLoaded(position)) continue;
+            // Only Create's own delivery points (frogports, postboxes): never the owner's or anyone else's chests.
+            BlockEntity port = level.getBlockEntity(position);
+            if (port == null || !Reflect.hasClassNamed(port, "PackagePortBlockEntity")) continue;
+            // The port's own inventory is what a player sees in its screen; the capability is the
+            // automation view, which hides packages that are on their way out.
+            IItemHandler handler = Reflect.field(port, "inventory")
+                .filter(IItemHandler.class::isInstance).map(IItemHandler.class::cast)
+                .orElseGet(() -> level.getCapability(Capabilities.ItemHandler.BLOCK, position, null));
+            if (handler == null) continue;
+            for (int slot = 0; slot < handler.getSlots(); slot++) {
+                ItemStack box = handler.getStackInSlot(slot);
+                if (!ours.test(box)) continue;
+                ItemStack taken = handler.extractItem(slot, box.getCount(), false);
+                for (int index = 0; index < taken.getCount(); index++) received += openPackage(taken.copyWithCount(1), wanted);
+            }
+        }
+        return received;
+    }
+
+    /** Puts a package's contents into the backpack (overflow drops at the companion's feet); returns wanted items in it. */
+    private int openPackage(ItemStack box, ItemStack wanted) {
+        int count = 0;
+        for (int copy = 0; copy < Math.max(1, box.getCount()); copy++) {
+            for (ItemStack item : CreateLogistics.contents(box)) {
+                if (ItemStack.isSameItemSameComponents(item, wanted)) count += item.getCount();
+                returnToBackpack(item);
+            }
+        }
+        return count;
+    }
+
+    private @Nullable BlockPos findStockTicker(ServerLevel level) {
+        BlockPos center = npc.blockPosition();
+        int radius = request.radius();
+        BlockPos best = null;
+        for (BlockPos position : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
+            if (!CreateLogistics.isStockTicker(level, position)) continue;
+            if (best == null || position.distSqr(center) < best.distSqr(center)) best = position.immutable();
+        }
+        return best;
     }
 
     private String missingMessage() {
