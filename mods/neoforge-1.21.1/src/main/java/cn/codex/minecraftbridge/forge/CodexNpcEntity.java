@@ -87,7 +87,9 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
         }
     };
     private final ItemTransactionLedger itemTransactions = new ItemTransactionLedger();
-    private final NpcTaskEngine tasks = new NpcTaskEngine(this, CONFIG);
+    /** Per-companion copy: on a server each owner's NPC keeps its own name, material mode and food reserve. */
+    private final BridgeConfig settings = CONFIG.copy();
+    private final NpcTaskEngine tasks = new NpcTaskEngine(this, settings);
     private final NpcTaskCheckpointCache taskCheckpointCache = new NpcTaskCheckpointCache();
     private int recoveryTicks;
     private boolean recoveryRecallPending;
@@ -117,7 +119,23 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
         super(type, level);
         setPersistenceRequired();
         setCanPickUpLoot(true);
-        setCustomName(Component.literal(CONFIG.name));
+        setCustomName(Component.literal(settings.name));
+        setCustomNameVisible(true);
+    }
+
+    public BridgeConfig settings() {
+        return settings;
+    }
+
+    public String companionName() {
+        return settings.name;
+    }
+
+    /** Applies the owner's requested settings after the server policy clamped them. */
+    public void applyOwnerSettings(String name, String materialMode) {
+        settings.name = name;
+        settings.npcMaterialMode = materialMode;
+        setCustomName(Component.literal(name));
         setCustomNameVisible(true);
     }
 
@@ -370,9 +388,17 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
     }
 
     public boolean creativeResources() {
-        if (CONFIG.npcMaterialMode.equals("creative")) return true;
-        if (CONFIG.npcMaterialMode.equals("survival")) return false;
+        if (settings.npcMaterialMode.equals("survival")) return false;
         ServerPlayer owner = owner();
+        // Re-check the server policy on every use: a de-opped owner or a stricter
+        // policy file must stop free materials immediately, not at the next login.
+        if (level().getServer() != null && level().getServer().isDedicatedServer()) {
+            boolean operator = owner != null && owner.hasPermissions(2);
+            if (CompanionServerPolicy.get().effectiveMaterialMode(settings.npcMaterialMode, operator, true).equals("survival")) {
+                return false;
+            }
+        }
+        if (settings.npcMaterialMode.equals("creative")) return true;
         return owner != null && owner.getAbilities().instabuild;
     }
 
@@ -752,7 +778,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
     private void enterDowned() {
         setHealth(1.0F);
         entityData.set(DOWNED, true);
-        recoveryTicks = CONFIG.npcRecoveryTicks;
+        recoveryTicks = settings.npcRecoveryTicks;
         recoveryRecallPending = false;
         tasks.suspendForDowned();
         setStatus("倒地恢复中");
@@ -901,7 +927,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
 
     @Override
     public Component getDisplayName() {
-        return getCustomName() == null ? Component.literal(CONFIG.name) : getCustomName();
+        return getCustomName() == null ? Component.literal(settings.name) : getCustomName();
     }
 
     @Override
@@ -932,6 +958,9 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
         super.addAdditionalSaveData(tag);
         ownerUuid().ifPresent(uuid -> tag.putUUID("CodexOwner", uuid));
         tag.putByte("CodexStance", stance().id());
+        tag.putString("CodexCompanionName", settings.name);
+        tag.putString("CodexMaterialMode", settings.npcMaterialMode);
+        tag.putInt("CodexFoodReserveCount", settings.npcFoodReserveCount);
         tag.putBoolean("CodexDowned", isDowned());
         tag.putInt("CodexRecoveryTicks", recoveryTicks);
         tag.putBoolean("CodexRecoveryRecallPending", recoveryRecallPending);
@@ -955,6 +984,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
             tag.putString("CodexStatus", fallbackStatus);
             tag.putByteArray("CodexTaskSchedulerV2", taskCheckpointCache.lastValid());
         }
+        tasks.saveOwnedForcedChunk(tag);
         if (boundDragonUuid != null) tag.putUUID("CodexBoundDragon", boundDragonUuid);
         if (!boundDragonDimension.isBlank()) tag.putString("CodexBoundDragonDimension", boundDragonDimension);
         if (boundDragonPosition != null) tag.putLong("CodexBoundDragonPosition", boundDragonPosition.asLong());
@@ -966,6 +996,16 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
         setNoAi(false);
         if (tag.hasUUID("CodexOwner")) entityData.set(OWNER, Optional.of(tag.getUUID("CodexOwner")));
         setStance(NpcTaskEngine.Stance.fromId(tag.getByte("CodexStance")));
+        if (tag.contains("CodexCompanionName", Tag.TAG_STRING)) {
+            settings.name = CompanionServerPolicy.sanitizeName(tag.getString("CodexCompanionName"), settings.name);
+        }
+        if (tag.contains("CodexMaterialMode", Tag.TAG_STRING)) {
+            String mode = tag.getString("CodexMaterialMode");
+            if (java.util.List.of("owner", "survival", "creative").contains(mode)) settings.npcMaterialMode = mode;
+        }
+        if (tag.contains("CodexFoodReserveCount", Tag.TAG_INT)) {
+            settings.npcFoodReserveCount = NpcFoodReservePolicy.target(tag.getInt("CodexFoodReserveCount"));
+        }
         entityData.set(DOWNED, tag.getBoolean("CodexDowned"));
         recoveryTicks = tag.getInt("CodexRecoveryTicks");
         recoveryRecallPending = !isDowned() && tag.getBoolean("CodexRecoveryRecallPending");
@@ -997,12 +1037,13 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
             setStatus("任务存档损坏，已安全重置为跟随");
             setStance(NpcTaskEngine.Stance.FOLLOW);
         }
+        tasks.loadOwnedForcedChunk(tag);
         boundDragonUuid = tag.hasUUID("CodexBoundDragon") ? tag.getUUID("CodexBoundDragon") : null;
         boundDragonDimension = tag.getString("CodexBoundDragonDimension");
         boundDragonPosition = tag.contains("CodexBoundDragonPosition")
             ? BlockPos.of(tag.getLong("CodexBoundDragonPosition"))
             : null;
-        if (isDowned() && recoveryTicks <= 0) recoveryTicks = CONFIG.npcRecoveryTicks;
+        if (isDowned() && recoveryTicks <= 0) recoveryTicks = settings.npcRecoveryTicks;
     }
 
     /** Exposed through NeoForge's entity item-handler capability (see ForgeModEvents). */

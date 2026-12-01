@@ -45,8 +45,16 @@ public final class NpcManager {
     private static final int RECALL_RETRY_TICKS = 40;
     private static final BridgeConfig CONFIG = BridgeConfig.load();
     private static final Map<UUID, Integer> PENDING_RECALLS = new HashMap<>();
+    private static final Map<UUID, Long> LIMIT_NOTICES = new HashMap<>();
+    private static final int LIMIT_NOTICE_INTERVAL_TICKS = 1200;
 
     private NpcManager() {
+    }
+
+    @SubscribeEvent
+    public static void onServerStarting(net.neoforged.neoforge.event.server.ServerStartingEvent event) {
+        // Dedicated servers get an editable policy file; single-player worlds keep the client config.
+        if (event.getServer().isDedicatedServer()) CompanionServerPolicy.prepareDedicatedServer();
     }
 
     @SubscribeEvent
@@ -96,6 +104,8 @@ public final class NpcManager {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             PENDING_RECALLS.remove(player.getUUID());
+            CompanionServerPolicy.get().forget(player.getUUID());
+            LIMIT_NOTICES.remove(player.getUUID());
             CodexNpcEntity npc = find(player);
             if (npc != null) {
                 npc.tasks().onOwnerOffline();
@@ -146,7 +156,43 @@ public final class NpcManager {
     }
 
     public static boolean shouldOwnNpc(ServerPlayer player) {
-        return CONFIG.ownerName.isBlank() || player.getGameProfile().getName().equalsIgnoreCase(CONFIG.ownerName);
+        return CompanionServerPolicy.get().mayOwnCompanion(
+            player.getGameProfile().getName(),
+            CONFIG.ownerName,
+            isDedicated(player)
+        );
+    }
+
+    /** Checks the server-wide companion limit and tells the player (at most once a minute) when it is reached. */
+    private static boolean mayAddCompanion(ServerPlayer player) {
+        if (CompanionServerPolicy.get().mayCreateCompanion(companionsOwnedByOthers(player), isDedicated(player))) {
+            LIMIT_NOTICES.remove(player.getUUID());
+            return true;
+        }
+        long now = player.server.getTickCount();
+        Long notified = LIMIT_NOTICES.get(player.getUUID());
+        if (notified == null || now - notified >= LIMIT_NOTICE_INTERVAL_TICKS || now < notified) {
+            LIMIT_NOTICES.put(player.getUUID(), now);
+            CodexNetwork.sendSpeech(player, "服务器上的同伴数量已达上限，暂时无法为你召唤同伴。");
+        }
+        return false;
+    }
+
+    static boolean isDedicated(ServerPlayer player) {
+        return player.server != null && player.server.isDedicatedServer();
+    }
+
+    /** Loaded companions that belong to someone other than {@code player}, counted once per owner. */
+    static int companionsOwnedByOthers(ServerPlayer player) {
+        java.util.Set<UUID> owners = new java.util.HashSet<>();
+        for (ServerLevel level : player.server.getAllLevels()) {
+            for (Entity entity : level.getAllEntities()) {
+                if (entity instanceof CodexNpcEntity npc && !npc.isOwnedBy(player)) {
+                    npc.ownerUuid().ifPresent(owners::add);
+                }
+            }
+        }
+        return owners.size();
     }
 
     public static boolean isCanonical(ServerPlayer player, CodexNpcEntity npc) {
@@ -165,6 +211,8 @@ public final class NpcManager {
     public static CodexNpcEntity ensure(ServerPlayer player) {
         CodexNpcEntity existing = find(player);
         if (existing == null && hasRememberedBackup(player)) {
+            // Restoring an unloaded companion adds one to the server just like a new one.
+            if (!mayAddCompanion(player)) return null;
             existing = restoreRemembered(player);
             if (existing == null) return null;
         }
@@ -176,6 +224,7 @@ public final class NpcManager {
             CodexNetwork.sendSnapshot(player, existing);
             return existing;
         }
+        if (!mayAddCompanion(player)) return null;
         CodexNpcEntity created = ModEntities.CODEX_NPC.get().create(player.serverLevel(), null, player.blockPosition(), MobSpawnType.COMMAND, false, false);
         if (created == null) throw new IllegalStateException("Unable to create Codex NPC");
         created.setOwner(player);
@@ -457,7 +506,7 @@ public final class NpcManager {
     }
 
     private static void applyConfiguredName(CodexNpcEntity npc) {
-        npc.setCustomName(Component.literal(CONFIG.name));
+        npc.setCustomName(Component.literal(npc.companionName()));
         npc.setCustomNameVisible(true);
     }
 

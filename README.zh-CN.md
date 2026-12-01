@@ -227,6 +227,27 @@ Forge 1.20.1 的默认模式不需要第二个账号或开放局域网：进入�
 
 Dashboard 与 MCP 都可对 NPC 执行 `summon`、`recall`、`follow`、`stay`。MCP 工具名为 `mc_control_companion`。
 
+## 在多人服务器上使用（NeoForge 1.21.1）
+
+服务端和每个玩家的客户端都要安装同一个桥接 JAR。同伴 NPC 和任务引擎运行在服务端；每个玩家仍在自己电脑上运行控制服务和 AI，API Key 不会离开本机。
+
+1. 把 `minecraft_codex_bridge-neoforge-1.21.1-*.jar` 放进专用服务器的 `mods` 目录并启动一次，服务端会生成 `config/minecraft-codex-companion-server.json`。
+2. 需要同伴的玩家照常安装 EXE 并启动本机控制服务，然后进入服务器。客户端会把 Dashboard 里设置的同伴名字、材料模式和常备口粮发给服务器，每个玩家的同伴互不影响。
+
+服务端配置项：
+
+| 字段 | 默认值 | 作用 |
+| --- | --- | --- |
+| `allowedPlayers` | `[]` | 允许拥有同伴的玩家名；空表示所有人 |
+| `maxCompanions` | `8` | 全服同时存在的同伴上限，`0` 表示不限制 |
+| `creativeMaterials` | `"ops"` | 谁能让同伴使用创造模式材料：`ops`（管理员）、`never`、`all` |
+| `taskCooldownTicks` | `20` | 同一玩家两次提交任务的最小间隔（tick） |
+| `speechBroadcastRadius` | `24` | 附近多少格内的其他玩家能看到同伴说话，`0` 表示只发给主人 |
+| `forceLoadTaskChunks` | `true` | 同伴干活时是否强加载所在区块；不会解除管理员用 `/forceload` 加载的区块 |
+| `liveFixturesRequireOp` | `true` | 实机测试动作只允许管理员触发 |
+
+单人世界和局域网世界不读取这个文件，行为与以前一致。
+
 ## 启动 1 到 3 个 Mineflayer 同伴
 
 Mineflayer 适合原版或协议兼容服务器，需要可连接的服务器地址；单人世界必须先开放到局域网。复杂客户端模组交互应使用 Forge/NeoForge 完整客户端桥。
