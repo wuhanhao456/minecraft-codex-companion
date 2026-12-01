@@ -17,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,6 +38,8 @@ final class MachineTaskRunner {
     static final double REACH = 4.0D;
     static final int DROP_PICKUP_RADIUS = 3;
     static final int POLL_INTERVAL_TICKS = 20;
+    /** Extra distance past {@link #REACH} before an arrived NPC must walk back, so it does not jitter at the edge. */
+    static final double REACH_SLACK = 1.0D;
 
     sealed interface Step permits Approach, Progress, Done, Failed {
     }
@@ -65,8 +68,9 @@ final class MachineTaskRunner {
     private int waitedTicks;
     private @Nullable MachineAccess.CraftRequest craft;
 
-    private MachineTaskRunner(String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request) {
+    private MachineTaskRunner(String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request, int alreadyMoved) {
         this.kind = kind;
+        this.moved = Math.max(0, alreadyMoved);
         this.spec = spec;
         this.npc = npc;
         this.request = request;
@@ -79,8 +83,12 @@ final class MachineTaskRunner {
         return MachineTaskPolicy.KINDS.contains(kind);
     }
 
-    static MachineTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc) {
-        return new MachineTaskRunner(kind, spec, npc, MachineTaskPolicy.request(kind, spec));
+    /**
+     * @param alreadyMoved items this task already moved before a save and reload (the work's
+     *     persisted checkpoint), so a resumed task only moves what is still missing
+     */
+    static MachineTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyMoved) {
+        return new MachineTaskRunner(kind, spec, npc, MachineTaskPolicy.request(kind, spec), alreadyMoved);
     }
 
     void arrived() {
@@ -100,6 +108,8 @@ final class MachineTaskRunner {
             target = findMachine(level, owner);
             if (target == null) return new Failed(MachineTaskPolicy.notFoundMessage(kind, request), "MACHINE_NOT_FOUND", moved);
         }
+        // A paused task can resume after the NPC walked elsewhere: never touch the machine from afar.
+        if (arrived && npc.position().distanceTo(Vec3.atCenterOf(target)) > REACH + REACH_SLACK) arrived = false;
         if (!arrived) return new Approach(target);
         Optional<MachineAccess> opened = MachineAccessRegistry.open(level, target, null, owner);
         if (opened.isEmpty()) return new Failed("目标位置 " + target.toShortString() + " 不是可读取的机器", "MACHINE_UNSUPPORTED", moved);

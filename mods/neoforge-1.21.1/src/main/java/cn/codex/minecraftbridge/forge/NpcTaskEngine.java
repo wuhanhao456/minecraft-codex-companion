@@ -4199,7 +4199,7 @@ public final class NpcTaskEngine {
     }
 
     private void tickMachineTask(ActiveWork work) {
-        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc);
+        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc, work.completed);
         MachineTaskRunner.Step step = work.machineTask.tick();
         if (step instanceof MachineTaskRunner.Approach approach) {
             if (approach(work, approach.target(), MachineTaskRunner.REACH, 1.0D)) work.machineTask.arrived();
