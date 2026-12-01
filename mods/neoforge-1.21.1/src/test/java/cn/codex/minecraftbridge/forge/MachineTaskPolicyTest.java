@@ -92,4 +92,12 @@ final class MachineTaskPolicyTest {
         assertEquals(0, request.waitTicks());
         assertTrue(MachineTaskPolicy.notFoundMessage("logistics-stock", request).contains("Stock Ticker"));
     }
+
+    @Test
+    void logisticsOrderSurvivesACheckpointRoundTrip() {
+        MachineTaskRunner.LogisticsOrder order = new MachineTaskRunner.LogisticsOrder(16, 4, "Base");
+        assertEquals(order, MachineTaskRunner.LogisticsOrder.fromJson(order.toJson()));
+        assertNull(MachineTaskRunner.LogisticsOrder.fromJson(null));
+        assertNull(MachineTaskRunner.LogisticsOrder.fromJson(json("{\"orderedCount\":3,\"address\":\" \"}")));
+    }
 }

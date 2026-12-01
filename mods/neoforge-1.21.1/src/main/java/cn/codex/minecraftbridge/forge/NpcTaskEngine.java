@@ -4226,7 +4226,8 @@ public final class NpcTaskEngine {
     }
 
     private void tickMachineTask(ActiveWork work) {
-        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc, work.completed, work.machineCraftOutstanding);
+        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(
+            work.kind, work.spec, npc, work.completed, work.machineCraftOutstanding, work.machineLogisticsOrder);
         MachineTaskRunner.Step step = work.machineTask.tick();
         if (step instanceof MachineTaskRunner.Approach approach) {
             if (approach(work, approach.target(), MachineTaskRunner.REACH, 1.0D)) work.machineTask.arrived();
@@ -16206,6 +16207,9 @@ public final class NpcTaskEngine {
         checkpoint.addProperty("gatherTreeCluster", work.gatherTreeCluster);
         checkpoint.addProperty("machineCraftOutstanding",
             work.machineTask != null ? work.machineTask.craftOutstanding() : work.machineCraftOutstanding);
+        MachineTaskRunner.LogisticsOrder logisticsOrder =
+            work.machineTask != null ? work.machineTask.logisticsOrder() : work.machineLogisticsOrder;
+        if (logisticsOrder != null) checkpoint.add("machineLogisticsOrder", logisticsOrder.toJson());
         checkpoint.addProperty("gatherClusterReached", work.gatherClusterReached);
         checkpoint.addProperty("gatherTreeRetryPasses", work.gatherTreeRetryPasses);
         checkpoint.addProperty("gatherAccessTarget", work.gatherAccessTarget);
@@ -16365,6 +16369,7 @@ public final class NpcTaskEngine {
         work.gatherExcursions = Math.max(0, integer(value, "gatherExcursions", 0));
         work.gatherTreeCluster = value.has("gatherTreeCluster") && value.get("gatherTreeCluster").getAsBoolean();
         work.machineCraftOutstanding = value.has("machineCraftOutstanding") && value.get("machineCraftOutstanding").getAsBoolean();
+        work.machineLogisticsOrder = MachineTaskRunner.LogisticsOrder.fromJson(value.get("machineLogisticsOrder"));
         work.gatherClusterReached = value.has("gatherClusterReached") && value.get("gatherClusterReached").getAsBoolean();
         work.gatherTreeRetryPasses = Math.max(0, integer(value, "gatherTreeRetryPasses", 0));
         work.gatherAccessTarget = value.has("gatherAccessTarget") && value.get("gatherAccessTarget").getAsBoolean();
@@ -17047,6 +17052,8 @@ public final class NpcTaskEngine {
         private MagicTaskRunner magicTask;
         /** Restored from a save: an ME job was in flight, so the new runner re-attaches before ordering. */
         private boolean machineCraftOutstanding;
+        /** Restored from a save: the Create logistics order this task already placed. */
+        private MachineTaskRunner.LogisticsOrder machineLogisticsOrder;
         private BlockPos taskOwnedWorkstation;
         private BlockPos pendingWorkstationPlacement;
         private BlockPos buildOrigin;

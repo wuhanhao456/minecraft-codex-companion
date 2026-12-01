@@ -86,10 +86,39 @@ final class MachineTaskRunner {
     private int logisticsMovedAtOrder;
     private @Nullable String logisticsAddress;
 
+    /** A Create order that went out: how many items, the item count already moved then, and the address. */
+    record LogisticsOrder(int orderedCount, int movedAtOrder, String address) {
+        JsonObject toJson() {
+            JsonObject json = new JsonObject();
+            json.addProperty("orderedCount", orderedCount);
+            json.addProperty("movedAtOrder", movedAtOrder);
+            json.addProperty("address", address);
+            return json;
+        }
+
+        static @Nullable LogisticsOrder fromJson(@Nullable com.google.gson.JsonElement value) {
+            if (value == null || !value.isJsonObject()) return null;
+            JsonObject json = value.getAsJsonObject();
+            if (!json.has("orderedCount") || !json.has("address")) return null;
+            String address = json.get("address").getAsString();
+            if (address.isBlank()) return null;
+            int movedAt = json.has("movedAtOrder") ? json.get("movedAtOrder").getAsInt() : 0;
+            return new LogisticsOrder(Math.max(0, json.get("orderedCount").getAsInt()), Math.max(0, movedAt), address);
+        }
+    }
+
     private MachineTaskRunner(
-        String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request, int alreadyMoved, boolean resumeCraft
+        String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request, int alreadyMoved, boolean resumeCraft,
+        @Nullable LogisticsOrder restoredOrder
     ) {
         this.kind = kind;
+        if (restoredOrder != null) {
+            // The exact order from before the reload: same amount, same address, never ordered again.
+            this.logisticsOrdered = true;
+            this.logisticsOrderedCount = restoredOrder.orderedCount();
+            this.logisticsMovedAtOrder = restoredOrder.movedAtOrder();
+            this.logisticsAddress = restoredOrder.address();
+        }
         this.moved = Math.max(0, alreadyMoved);
         this.resumeCraft = resumeCraft;
         this.spec = spec;
@@ -109,8 +138,16 @@ final class MachineTaskRunner {
      *     persisted checkpoint), so a resumed task only moves what is still missing
      * @param resumeCraft the task had an ME crafting job in flight when it was saved
      */
-    static MachineTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyMoved, boolean resumeCraft) {
-        return new MachineTaskRunner(kind, spec, npc, MachineTaskPolicy.request(kind, spec), alreadyMoved, resumeCraft);
+    static MachineTaskRunner start(
+        String kind, JsonObject spec, CodexNpcEntity npc, int alreadyMoved, boolean resumeCraft, @Nullable LogisticsOrder restoredOrder
+    ) {
+        return new MachineTaskRunner(kind, spec, npc, MachineTaskPolicy.request(kind, spec), alreadyMoved, resumeCraft, restoredOrder);
+    }
+
+    /** The Create order this task placed, persisted with the work so a reload waits for exactly that order. */
+    @Nullable LogisticsOrder logisticsOrder() {
+        if (!logisticsOrdered || logisticsAddress == null) return null;
+        return new LogisticsOrder(logisticsOrderedCount, logisticsMovedAtOrder, logisticsAddress);
     }
 
     /** True while an ME crafting job this task ordered may still be running; persisted with the work. */
@@ -304,8 +341,8 @@ final class MachineTaskRunner {
             }
             logisticsAddress = address;
         }
-        if (resumeCraft) {
-            // Ordered before a save and reload: only collect, never order twice.
+        if (resumeCraft && !logisticsOrdered) {
+            // Ordered before a save that predates the stored order details: only collect, never order twice.
             resumeCraft = false;
             logisticsOrdered = true;
             logisticsOrderedCount = request.count() - moved;
