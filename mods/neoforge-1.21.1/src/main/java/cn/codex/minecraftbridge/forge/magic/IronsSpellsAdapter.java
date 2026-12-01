@@ -141,14 +141,14 @@ final class IronsSpellsAdapter implements MagicAdapter {
         Object casterData = data(caster);
         Object npcData = data(npc);
         magic.faceNpc(aim);
-        if (!magic.creative() && !known.scroll()) {
-            double mana = number(call(magicData, casterData, "getMana"));
-            if (mana < known.manaCost()) return Optional.of("法力不足");
-            call(magicData, casterData, "setMana", (float) (mana - known.manaCost()));
-        }
+        boolean paysMana = !magic.creative() && !known.scroll();
+        double mana = paysMana ? number(call(magicData, casterData, "getMana")) : 0.0D;
+        if (paysMana && mana < known.manaCost()) return Optional.of("法力不足");
         boolean ready = Boolean.TRUE.equals(magic.resolving(() ->
             call(spellType, spell, "checkPreCastConditions", level, known.level(), npc, npcData)));
         if (!ready) return Optional.of(known.displayName() + " 当前没有可作用的目标");
+        // Charge mana only once the spell can actually start.
+        if (paysMana) call(magicData, casterData, "setMana", (float) (mana - known.manaCost()));
         Object castTime = call(spellType, spell, "getEffectiveCastTime", known.level(), npc);
         Object mob = enumConstant("CastSource", "MOB");
         call(magicData, npcData, "initiateCast", spell, known.level(), castTime instanceof Integer value ? value : 0, mob, SLOT_ID);

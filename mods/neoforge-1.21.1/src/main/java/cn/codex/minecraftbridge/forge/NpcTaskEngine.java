@@ -15295,6 +15295,7 @@ public final class NpcTaskEngine {
     }
 
     private boolean containerHasSpace(Container container) {
+        if (container instanceof ItemHandlerContainer handler) return handler.hasSpace();
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             ItemStack stack = container.getItem(slot);
             if (stack.isEmpty() || stack.getCount() < Math.min(stack.getMaxStackSize(), container.getMaxStackSize())) return true;

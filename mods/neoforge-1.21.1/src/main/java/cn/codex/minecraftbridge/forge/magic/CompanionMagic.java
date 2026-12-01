@@ -351,8 +351,14 @@ public final class CompanionMagic {
         boolean running;
         try {
             LivingEntity target = current.aim().entity();
-            if (target != null && !target.isAlive()) running = false;
-            else running = current.adapter().tickCast(this, current.spell(), current.aim());
+            if (target != null && !target.isAlive()) {
+                // Finish the mod's own casting state before the session (and its adapter state) is dropped.
+                safely(() -> current.adapter().cancel(this));
+                running = false;
+                lastResult = "目标已消失，" + current.spell().displayName() + " 施法中断";
+            } else {
+                running = current.adapter().tickCast(this, current.spell(), current.aim());
+            }
         } catch (RuntimeException | LinkageError error) {
             running = false;
             lastResult = "施法中断：" + error.getClass().getSimpleName();
@@ -364,8 +370,11 @@ public final class CompanionMagic {
         if (!running) {
             session = null;
             adapterState = null;
-            if (current.spell().scroll()) consumeScroll(current.spell());
-            if (lastResult.startsWith("正在施放")) lastResult = "已施放 " + current.spell().displayName();
+            if (lastResult.startsWith("正在施放")) {
+                // Only a cast that ran to the end spends a scroll and counts as done.
+                if (current.spell().scroll()) consumeScroll(current.spell());
+                lastResult = "已施放 " + current.spell().displayName();
+            }
             invalidateSpells();
         }
     }

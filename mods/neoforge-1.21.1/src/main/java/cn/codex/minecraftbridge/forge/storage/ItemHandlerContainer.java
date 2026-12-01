@@ -70,6 +70,20 @@ public final class ItemHandlerContainer implements Container {
         changed.run();
     }
 
+    /**
+     * True when some slot can take more items. Stack upgrades raise the per-slot limit above a
+     * normal stack, so this uses the handler's slot limit instead of the item's stack size.
+     */
+    public boolean hasSpace() {
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack stack = handler.getStackInSlot(slot);
+            if (stack.isEmpty()) return true;
+            int limit = stack.getMaxStackSize() <= 1 ? 1 : Math.max(stack.getMaxStackSize(), handler.getSlotLimit(slot));
+            if (stack.getCount() < limit) return true;
+        }
+        return false;
+    }
+
     @Override
     public int getContainerSize() {
         return handler.getSlots();
