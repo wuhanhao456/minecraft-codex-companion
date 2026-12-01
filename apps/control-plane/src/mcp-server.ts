@@ -25,7 +25,7 @@ import {
 } from "@mc/protocol";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { MinecraftControlApi } from "./control-api.js";
+import { isTerminalTask, MAX_TASK_WAIT_SECONDS, type MinecraftControlApi } from "./control-api.js";
 import { ControlError } from "./errors.js";
 import { assertNoSensitiveData, redactSensitiveData, redactSensitiveText } from "./skill-security.js";
 
@@ -50,10 +50,46 @@ const DESTRUCTIVE = {
   openWorldHint: false,
 } as const;
 
-function success(structuredContent: Record<string, unknown>, summary: string) {
+const companionSummarySchema = companionSchema.omit({ snapshot: true, entityUuid: true });
+const tacticalSnapshotSchema = worldSnapshotSchema.pick({
+  worldId: true,
+  dimension: true,
+  capturedAt: true,
+  sequence: true,
+  position: true,
+  ownerPosition: true,
+  ownerDistance: true,
+  health: true,
+  maxHealth: true,
+  food: true,
+  maxFood: true,
+  air: true,
+  maxAir: true,
+  gameMode: true,
+  timeOfDay: true,
+  weather: true,
+  clientUiState: true,
+  npcDowned: true,
+  stance: true,
+  status: true,
+});
+const goalSummarySchema = goalRecordSchema.pick({
+  id: true,
+  companionId: true,
+  worldId: true,
+  status: true,
+  progress: true,
+  message: true,
+  error: true,
+}).extend({ title: goalSpecSchema.shape.title });
+
+function success(structuredContent: Record<string, unknown>, summary?: string) {
   const safeContent = redactSensitiveData(structuredContent) as Record<string, unknown>;
   return {
-    content: [{ type: "text" as const, text: redactSensitiveText(summary) }],
+    content: [{
+      type: "text" as const,
+      text: summary === undefined ? JSON.stringify(safeContent) : redactSensitiveText(summary),
+    }],
     structuredContent: safeContent,
   };
 }
@@ -97,6 +133,12 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
   const server = new McpServer({
     name: "minecraft-codex-companion",
     version: "0.1.6",
+  }, {
+    instructions: "Start with mc_get_context to select a connected companion and inspect its situation. "
+      + "Use the same explicit owner for the lease and subsequent mutations. Use mc_submit_goal and "
+      + "mc_advance_goal for multi-step work, or mc_assign_task for one typed action. "
+      + "Tasks run in Minecraft after the tool returns. Use mc_wait_task only when a dependent "
+      + "action needs a verified result. Read mc_observe for inventory slots, item evidence, and mod state.",
   });
 
   server.registerTool("mc_list_companions", {
@@ -107,6 +149,51 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
   }, async () => handleTool(async () => {
     const companions = await control.listCompanions();
     return success({ companions }, `找到 ${companions.length} 个 Minecraft 陪玩角色。`);
+  }));
+
+  server.registerTool("mc_get_context", {
+    title: "Get compact Minecraft companion context",
+    description: "Start here. Returns companion IDs, connection status, capabilities and lease owners. With an explicit companionId or exactly one connected companion, includes its live position, vitals, active task ID, nearby entities, and optional inventory counts. Use mc_observe for full detail, equipment, and item transaction evidence.",
+    inputSchema: {
+      companionId: z.string().min(1).optional(),
+      entityLimit: z.number().int().min(0).max(24).default(8),
+      includeInventory: z.boolean().default(false),
+    },
+    outputSchema: {
+      companions: z.array(companionSummarySchema),
+      selectedCompanionId: z.string().nullable(),
+      snapshot: tacticalSnapshotSchema.extend({
+        nearbyEntityCount: z.number().int().nonnegative(),
+        nearbyEntities: worldSnapshotSchema.shape.nearbyEntities,
+        inventory: z.array(z.object({ id: z.string(), count: z.number().int().positive() })).optional(),
+      }).nullable(),
+    },
+    annotations: READ_ONLY,
+  }, async ({ companionId, entityLimit, includeInventory }) => handleTool(async () => {
+    const companions = companionId ? [await control.getCompanion(companionId)] : await control.listCompanions();
+    const connected = companions.filter((companion) => companion.connected);
+    const selected = companionId ? companions[0] : connected.length === 1 ? connected[0] : undefined;
+    const source = selected?.connected ? selected.snapshot : undefined;
+    const counts = new Map<string, number>();
+    if (source && includeInventory) {
+      for (const item of source.inventory) {
+        // Count backpack slots only. mc_observe exposes the separate equipment slots.
+        if (item.count > 0 && (!item.slotType || item.slotType === "backpack")) {
+          counts.set(item.id, (counts.get(item.id) ?? 0) + item.count);
+        }
+      }
+    }
+    const snapshot = source ? {
+      ...tacticalSnapshotSchema.parse(source),
+      nearbyEntityCount: source.nearbyEntities.length,
+      nearbyEntities: [...source.nearbyEntities].sort((a, b) => a.distance - b.distance).slice(0, entityLimit),
+      ...(includeInventory ? { inventory: Array.from(counts, ([id, count]) => ({ id, count })) } : {}),
+    } : null;
+    return success({
+      companions: companions.map(({ snapshot: _snapshot, entityUuid: _entityUuid, ...summary }) => summary),
+      selectedCompanionId: selected?.id ?? null,
+      snapshot,
+    });
   }));
 
   server.registerTool("mc_list_chat_messages", {
@@ -245,7 +332,28 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
   }, async ({ companionId, spec, owner }) => handleTool(async () => {
     const goal = await control.submitGoal(companionId, spec, owner);
     const plan = await control.getPlan(goal.id);
-    return success({ goal, plan }, `Agent 目标 ${goal.id} 已记录，生成 ${plan.nodes.length} 个工作节点。`);
+    return success({ goal, plan });
+  }));
+
+  server.registerTool("mc_list_goals", {
+    title: "Find existing Minecraft Agent goals",
+    description: "Find recent persisted goals before recreating work. Optionally filter by companion, world or status. Use mc_get_goal and mc_get_plan for detail.",
+    inputSchema: {
+      companionId: z.string().min(1).optional(),
+      worldId: z.string().min(1).optional(),
+      status: goalRecordSchema.shape.status.optional(),
+      limit: z.number().int().min(1).max(30).default(10),
+    },
+    outputSchema: { goals: z.array(goalSummarySchema), total: z.number().int().nonnegative() },
+    annotations: READ_ONLY,
+  }, async ({ companionId, worldId, status, limit }) => handleTool(async () => {
+    const matching = (await control.listGoals()).filter((goal) =>
+      (!companionId || goal.companionId === companionId) &&
+      (!worldId || goal.worldId === worldId) &&
+      (!status || goal.status === status));
+    const goals = matching.slice(0, limit).map((goal) =>
+      goalSummarySchema.parse({ ...goal, title: goal.spec.title }));
+    return success({ goals, total: matching.length });
   }));
 
   server.registerTool("mc_get_goal", {
@@ -256,7 +364,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: READ_ONLY,
   }, async ({ goalId }) => handleTool(async () => {
     const goal = await control.getGoal(goalId);
-    return success({ goal }, `Agent 目标 ${goal.id}: ${goal.status}。`);
+    return success({ goal });
   }));
 
   server.registerTool("mc_get_plan", {
@@ -267,7 +375,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: READ_ONLY,
   }, async ({ goalId }) => handleTool(async () => {
     const plan = await control.getPlan(goalId);
-    return success({ plan }, `Agent 工作图 ${plan.id}: ${plan.nodes.length} 个节点。`);
+    return success({ plan });
   }));
 
   server.registerTool("mc_advance_goal", {
@@ -281,9 +389,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: MUTATING,
   }, async ({ goalId, owner }) => handleTool(async () => {
     const result = await control.advanceGoal(goalId, owner);
-    return success({ ...result }, result.task
-      ? `Agent 目标 ${result.goal.id} 已推进到节点 ${result.advancedNodeId ?? "unknown"}，任务 ${result.task.id} 已入队。`
-      : `Agent 目标 ${result.goal.id} 已推进：${result.goal.status}。`);
+    return success({ ...result });
   }));
 
   server.registerTool("mc_pause_goal", {
@@ -367,8 +473,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: READ_ONLY,
   }, async ({ companionId, query, limit }) => handleTool(async () => {
     const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "find-item", query, limit });
-    const count = result.kind === "find-item" ? result.items.length : 0;
-    return success({ result }, `找到 ${count} 个匹配“${query}”的物品。`);
+    return success({ result });
   }));
 
   server.registerTool("mc_recipe_lookup", {
@@ -393,9 +498,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
       offset,
       includeViewer,
     });
-    const shown = result.kind === "recipes" ? result.recipes.length : 0;
-    const total = result.kind === "recipes" ? result.total : 0;
-    return success({ result }, `${itemId} 共有 ${total} 条${role === "output" ? "制作" : "用途"}配方，返回 ${shown} 条。`);
+    return success({ result });
   }));
 
   server.registerTool("mc_item_sources", {
@@ -410,8 +513,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: READ_ONLY,
   }, async ({ companionId, itemId, limit }) => handleTool(async () => {
     const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "sources", itemId, limit });
-    const total = result.kind === "sources" ? result.total : 0;
-    return success({ result }, `${itemId} 有 ${total} 个掉落来源。`);
+    return success({ result });
   }));
 
   server.registerTool("mc_recipe_index_status", {
@@ -422,10 +524,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: READ_ONLY,
   }, async ({ companionId }) => handleTool(async () => {
     const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "status" });
-    const status = result.kind === "status" ? result.status : undefined;
-    return success({ result }, status
-      ? `已加载 ${status.recipeCount} 条配方：新增 ${status.added}、修改 ${status.modified}、删除 ${status.removed}。`
-      : "配方索引状态不可用。");
+    return success({ result });
   }));
 
   server.registerTool("mc_acquisition_plan", {
@@ -503,7 +602,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
 
   server.registerTool("mc_assign_task", {
     title: "Assign Minecraft task",
-    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. Do not poll mc_get_task in the same turn: the game keeps running independently and sends the terminal result back to Minecraft chat.",
+    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. The game keeps running independently. When another action depends on the result, call mc_wait_task with the returned task ID.",
     inputSchema: {
       companionId: z.string().min(1),
       spec: taskSpecSchema,
@@ -513,7 +612,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: MUTATING,
   }, async ({ companionId, spec, owner }) => handleTool(async () => {
     const task = await control.assignTask(companionId, spec, owner);
-    return success({ task }, `任务 ${task.id} 已加入队列：${task.spec.kind}。`);
+    return success({ task });
   }));
 
   server.registerTool("mc_get_task", {
@@ -524,7 +623,35 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     annotations: READ_ONLY,
   }, async ({ taskId }) => handleTool(async () => {
     const task = await control.getTask(taskId);
-    return success({ task }, `任务 ${task.id}: ${task.status}，${Math.round(task.progress * 100)}%。`);
+    return success({ task });
+  }));
+
+  server.registerTool("mc_wait_task", {
+    title: "Wait for a Minecraft task result",
+    description: "Wait on the local executor for success, failure, or cancellation. Returns the current task and timedOut=true if still queued, running, or paused at the deadline. The game task keeps running after timeout or cancellation of the MCP request. Use only if an action depends on the outcome.",
+    inputSchema: {
+      taskId: z.string().uuid(),
+      waitSeconds: z.number().int().min(1).max(MAX_TASK_WAIT_SECONDS).default(10),
+    },
+    outputSchema: { task: taskRecordSchema, timedOut: z.boolean() },
+    annotations: READ_ONLY,
+  }, async ({ taskId, waitSeconds }, { signal }) => handleTool(async () => {
+    const task = await control.waitForTask(taskId, waitSeconds, signal);
+    return success({ task, timedOut: !isTerminalTask(task) });
+  }));
+
+  server.registerTool("mc_retry_task", {
+    title: "Retry a recoverable Minecraft task",
+    description: "Resume a failed task with error.retryable=true using its existing task ID and game checkpoint when available. Resolve the cause first and use the same owner as the original task.",
+    inputSchema: {
+      taskId: z.string().uuid(),
+      owner: z.string().min(1).default("codex"),
+    },
+    outputSchema: { task: taskRecordSchema },
+    annotations: { ...MUTATING, idempotentHint: true },
+  }, async ({ taskId, owner }) => handleTool(async () => {
+    const task = await control.retryTask(taskId, owner);
+    return success({ task });
   }));
 
   server.registerTool("mc_cancel_task", {

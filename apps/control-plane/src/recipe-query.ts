@@ -32,7 +32,9 @@ export class RecipeQueryCache {
   readonly #ttlMs: number;
   readonly #now: () => number;
   readonly #entries = new Map<string, { result: RecipeQueryResult; storedAt: number }>();
+  readonly #pending = new Map<string, Promise<RecipeQueryResult>>();
   #fingerprint: string | undefined;
+  #generation = 0;
 
   constructor(maxEntries = DEFAULT_CACHE_ENTRIES, ttlMs = DEFAULT_CACHE_TTL_MS, now: () => number = Date.now) {
     this.#maxEntries = Math.max(1, maxEntries);
@@ -50,16 +52,13 @@ export class RecipeQueryCache {
 
   clear(): void {
     this.#entries.clear();
+    this.#pending.clear();
     this.#fingerprint = undefined;
+    this.#generation++;
   }
 
   async query(input: RecipeQueryInput, run: RecipeQueryRunner): Promise<RecipeQueryResult> {
     const query = recipeQuerySchema.parse(input);
-    if (query.kind === "status") {
-      const result = await run(query);
-      if (result.kind === "status") this.#observeFingerprint(result.status.fingerprint);
-      return result;
-    }
     const key = JSON.stringify(query);
     const cached = this.#entries.get(key);
     if (cached && this.#now() - cached.storedAt < this.#ttlMs) {
@@ -69,9 +68,28 @@ export class RecipeQueryCache {
       return cached.result;
     }
     if (cached) this.#entries.delete(key);
+    const pending = this.#pending.get(key);
+    if (pending) return pending;
+    const request = this.#fetch(query, key, run, this.#generation);
+    this.#pending.set(key, request);
+    try {
+      return await request;
+    } finally {
+      if (this.#pending.get(key) === request) this.#pending.delete(key);
+    }
+  }
+
+  async #fetch(query: RecipeQuery, key: string, run: RecipeQueryRunner, generation: number): Promise<RecipeQueryResult> {
     const result = await run(query);
-    const fingerprint = "fingerprint" in result ? result.fingerprint : undefined;
-    if (fingerprint) this.#observeFingerprint(fingerprint);
+    // A reply from a departed world or a previous recipe index cannot seed the new cache.
+    if (this.#generation !== generation) return result;
+    const fingerprint = result.kind === "status" ? result.status.fingerprint
+      : "fingerprint" in result ? result.fingerprint : undefined;
+    if (fingerprint) {
+      if (this.#fingerprint !== undefined && this.#fingerprint !== fingerprint) this.clear();
+      this.#fingerprint = fingerprint;
+    }
+    if (query.kind === "status") return result;
     this.#entries.set(key, { result, storedAt: this.#now() });
     while (this.#entries.size > this.#maxEntries) {
       const oldest = this.#entries.keys().next().value;
@@ -79,11 +97,6 @@ export class RecipeQueryCache {
       this.#entries.delete(oldest);
     }
     return result;
-  }
-
-  #observeFingerprint(fingerprint: string): void {
-    if (this.#fingerprint !== undefined && this.#fingerprint !== fingerprint) this.#entries.clear();
-    this.#fingerprint = fingerprint;
   }
 }
 

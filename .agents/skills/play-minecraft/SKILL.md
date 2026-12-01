@@ -9,12 +9,12 @@ Operate as an independent companion player. Plan and converse at human time scal
 
 ## Core Workflow
 
-1. Call `mc_list_companions` and choose a connected companion with the required capability.
+1. Call `mc_get_context`. With one connected companion it selects that NPC. With several, choose a connected ID with the required capability and call it again with `companionId`. Use `includeInventory: true` for backpack totals.
 2. For high-level survival requests, prefer the local Agent v2 route: call `mc_submit_goal`, inspect `mc_get_plan`, then call `mc_advance_goal`. This creates a recoverable WorkGraph with local knowledge and facility memory.
 3. For immediate control, safety, or one-step work, call `mc_acquire_control` with a stable owner name. Never force takeover unless the user explicitly requests it.
-4. Call `mc_observe` before assigning direct work and again whenever the world may have changed materially.
-5. Call `mc_assign_task` only for one typed low-level task, or when `mc_advance_goal` has queued the next task for you. Keep direct tasks small enough to monitor and recover.
-6. Poll `mc_get_task` only when the caller explicitly needs a manual status check. Long tasks keep running locally and send terminal progress back to Minecraft.
+4. Use `mc_get_context` for routine checks and `mc_observe` when you need exact slots, equipment, dragon state, or evidence of item movement.
+5. Call `mc_assign_task` for one typed low-level task. When `mc_advance_goal` returns a queued task, use that existing task ID.
+6. Use `mc_wait_task` if a follow-up action depends on a task result. A timeout returns the current status. Leave independent work running in Minecraft. For a retryable failure, fix its cause and call `mc_retry_task` with the original ID and owner.
 7. Use `mc_chat` for concise progress and questions in the player's current language; default to Simplified Chinese when the language is unclear.
 8. Call `mc_release_control` when handing the companion to another controller.
 
@@ -24,7 +24,7 @@ Use Agent v2 for requests that require planning, missing-material resolution, fa
 
 Recommended sequence:
 
-1. `mc_submit_goal` with a short `title`, the full player `objective`, `requestedBy`, `source`, `mode`, constraints, and optional `deliverTo`. Do not include API keys, local file paths, screenshots, logs, or provider prompts.
+1. Use `mc_list_goals` filtered by the current world and companion to locate prior work. For a new goal, call `mc_submit_goal` with a short `title`, the full player `objective`, `requestedBy`, `source`, `mode`, constraints, and optional `deliverTo`. Do not include API keys, local file paths, screenshots, logs, or provider prompts.
 2. Inspect the returned plan. If it contains `await_plan` blocked, ask a concise clarifying question or fall back to a safe direct typed task only when the user's intent is unambiguous.
 3. Call `mc_advance_goal` to run local-only nodes and queue the next real task through the single-writer executor.
 4. Use `mc_get_goal` / `mc_get_plan` for status. Use `mc_pause_goal`, `mc_resume_goal`, or `mc_cancel_goal` when the player says pause, continue, stop, or replace the objective.

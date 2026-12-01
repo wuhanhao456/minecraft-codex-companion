@@ -6,6 +6,7 @@ import cn.codex.minecraftbridge.client.CompanionActor;
 import cn.codex.minecraftbridge.client.BridgeTaskDetails;
 import cn.codex.minecraftbridge.forge.CodexNetwork;
 import cn.codex.minecraftbridge.forge.CodexNpcEntity;
+import cn.codex.minecraftbridge.network.SnapshotWire;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
@@ -20,7 +21,7 @@ public final class ForgeNpcActor implements CompanionActor {
     private final ProgressSink progressSink;
     private final ResultSink resultSink;
     private final BridgeConfig config;
-    private JsonObject latestSnapshot;
+    private final SnapshotWire.Subscriber snapshots = new SnapshotWire.Subscriber();
     private int ticks;
     private String sentSettings = "";
 
@@ -33,29 +34,31 @@ public final class ForgeNpcActor implements CompanionActor {
 
     @Override
     public void onLogin() {
-        latestSnapshot = null;
+        snapshots.reset();
         sentSettings = "";
         ticks = 0;
     }
 
     @Override
     public void onLogout() {
-        latestSnapshot = null;
+        snapshots.reset();
         ClientRecipeQueries.clear();
     }
 
     @Override
     public boolean ready(Minecraft minecraft) {
-        return latestSnapshot != null;
+        return snapshots.current() != null;
     }
 
     @Override
     public void tick(Minecraft minecraft) {
         ticks++;
-        if (latestSnapshot == null && ticks % 20 == 1) sendEnsure();
-        else if (ticks % 100 == 0) {
-            if (!ownerSettings().toString().equals(sentSettings)) sendEnsure();
-            else CodexNetwork.sendToServer("snapshot", new JsonObject());
+        if (ticks == 1 || snapshots.current() == null) {
+            if (ticks % 20 == 1) sendEnsure();
+        } else if (ticks % 100 == 0 && !ownerSettings().toString().equals(sentSettings)) {
+            sendEnsure();
+        } else if (snapshots.isStale(ticks)) {
+            requestSnapshot();
         }
     }
 
@@ -66,7 +69,7 @@ public final class ForgeNpcActor implements CompanionActor {
      */
     private void sendEnsure() {
         JsonObject settings = ownerSettings();
-        JsonObject payload = new JsonObject();
+        JsonObject payload = SnapshotWire.request();
         payload.add("settings", settings);
         sentSettings = settings.toString();
         CodexNetwork.sendToServer("ensure", payload);
@@ -80,8 +83,13 @@ public final class ForgeNpcActor implements CompanionActor {
         return settings;
     }
 
+    private void requestSnapshot() {
+        if (snapshots.tryRequest(ticks)) CodexNetwork.sendToServer(SnapshotWire.FULL, SnapshotWire.request());
+    }
+
     @Override
     public JsonObject snapshot(Minecraft minecraft) {
+        JsonObject latestSnapshot = snapshots.current();
         if (latestSnapshot == null) throw new IllegalStateException("Codex NPC snapshot is not ready");
         JsonObject snapshot = latestSnapshot.deepCopy();
         snapshot.addProperty("clientUiState", clientUiState(minecraft));
@@ -101,6 +109,7 @@ public final class ForgeNpcActor implements CompanionActor {
     public void decorateDescriptor(JsonObject companion) {
         companion.addProperty("embodiment", "in-world-npc");
         companion.addProperty("ownerName", config.ownerName);
+        JsonObject latestSnapshot = snapshots.current();
         if (latestSnapshot != null && latestSnapshot.has("npcEntityUuid")) {
             companion.addProperty("entityUuid", latestSnapshot.get("npcEntityUuid").getAsString());
         }
@@ -178,7 +187,10 @@ public final class ForgeNpcActor implements CompanionActor {
         ForgeNpcActor actor = active;
         if (actor == null) return;
         switch (type) {
-            case "snapshot" -> actor.latestSnapshot = payload;
+            case SnapshotWire.FULL -> actor.snapshots.acceptFull(payload, actor.ticks);
+            case SnapshotWire.DELTA -> {
+                if (!actor.snapshots.acceptDelta(payload, actor.ticks)) actor.requestSnapshot();
+            }
             case "task-progress" -> actor.progressSink.send(
                 payload.get("taskId").getAsString(),
                 payload.get("progress").getAsDouble(),

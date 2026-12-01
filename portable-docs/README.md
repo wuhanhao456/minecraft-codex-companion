@@ -1,20 +1,20 @@
-# Minecraft Codex Companion EXE Edition
+# Minecraft Codex Companion Portable Edition
 
 [简体中文](README.zh-CN.md)
 
 ### Choose an edition
 
-- `MinecraftCodexCompanion-Setup.exe` is the normal user entry point. The single-file installer contains the local Companion service, Dashboard, Forge 1.20.1 in-world NPC bridge, NeoForge 1.21.1 client bridge, and setup application. It does not require a separate Node.js installation or manual JAR build.
-- `MinecraftCodexCompanion-AgentKit-v0.1.14.zip` is an optional AI integration package. Download it when importing the Minecraft Skill/MCP configuration into Codex, Claude, Antigravity, or another AI client. It does not replace the EXE or the in-game mod.
+- `MinecraftCodexCompanion-Portable-win-x64.zip` contains the Windows launcher, Node.js, local control service, Dashboard, and Forge 1.20.1 and NeoForge 1.21.1 NPC bridges.
+- `MinecraftCodexCompanion-AgentKit-v0.1.15.zip` is an optional AI integration package. Download it when importing the Minecraft Skill/MCP configuration into Codex, Claude, Antigravity, or another AI client. Use AgentKit with the running portable app and game bridge.
 
-The EXE does not include a Minecraft account, the Minecraft game, or HMCL login state. Prepare an HMCL environment that can enter either a Forge 1.20.1 or NeoForge 1.21.1 world. The Forge bridge provides an independent in-world NPC; the NeoForge bridge controls the current client player while preserving the same local service, fixed Antigravity conversation, and `T`-chat path.
+Use your existing Minecraft account, game installation, and HMCL login. Prepare an HMCL environment that can enter either a Forge 1.20.1 or NeoForge 1.21.1 world. Both bridges provide an independent in-world NPC and share the same local service and `T`-chat path.
 
 ### Optional supported dragon mods
 
 - Book of Dragons (`bookofdragons`), live-tested with `bookofdragons-1.31-1.20.1`.
 - Saints Dragons (`saintsdragons`), live-tested with `saintsdragons-0.8.2+forge-1.20.1-alpha`.
 
-Both adapters support state/ownership observation, feeding, healing, taming, egg care, follow/stay, mount/dismount, shared riding, flight, landing, recall, terrain recovery, and combat assistance. These third-party JARs are not bundled. Place a compatible version in the HMCL source instance that the EXE will launch directly. Versions other than the two tested builds are not guaranteed.
+Both adapters support state/ownership observation, feeding, healing, taming, egg care, follow/stay, mount/dismount, shared riding, flight, landing, recall, terrain recovery, and combat assistance. These third-party JARs are not bundled. Place a compatible version in the HMCL source instance that the portable launcher will launch directly. Versions other than the two tested builds are not guaranteed.
 
 ### Security and privacy
 
@@ -30,8 +30,8 @@ This development release is not Authenticode-signed, so Windows SmartScreen or a
 
 ### First-time setup
 
-1. Run `MinecraftCodexCompanion-Setup.exe` from the GitHub Release. It verifies and installs the portable runtime, then opens the setup application.
-2. Later, launch `MinecraftCodexCompanion.exe` from the Start menu or installation directory. It starts the loopback control service and serves the Dashboard at `http://127.0.0.1:8765`.
+1. Extract the complete `MinecraftCodexCompanion-Portable-win-x64.zip` and open `MinecraftCodexCompanion.exe` from the extracted folder.
+2. Keep the extracted folder intact. The launcher starts the control service and Dashboard at `http://127.0.0.1:8765`.
 3. Select HMCL, the Minecraft root, and a Forge 1.20.1 or NeoForge 1.21.1 source instance. The app identifies the loader from that instance's version metadata; use Browse when bounded automatic discovery is missing or incorrect.
 4. Enter the exact Minecraft player name and the NPC name. An incorrect player name prevents reliable free-chat routing and delivery.
 5. Inherit the current AI persona or add a Minecraft-specific overlay. A `128x64` PNG NPC skin may also be imported and changed later.
@@ -82,13 +82,13 @@ Automatic builds use the complete blueprint boundary relative to the remembered 
 - The Minecraft mod includes both `zh_cn` and `en_us` language resources.
 - AI free chat can respond in Chinese or English depending on the selected provider and persona.
 - The Dashboard, portable setup UI, and deterministic local action phrases are currently Chinese-first. Complex English requests should use Smart AI. This release does not claim a fully localized bilingual UI.
-- Documentation included with both the EXE and AgentKit is bilingual.
+- Documentation included with both ZIPs is bilingual.
 
 ### Troubleshooting
 
-**The Dashboard is unreachable:** start the installed `MinecraftCodexCompanion.exe`, then check `http://127.0.0.1:8765/api/health`. Resolve a local port conflict before restarting Companion.
+**The Dashboard is unreachable:** start `MinecraftCodexCompanion.exe` from the extracted folder, then check `http://127.0.0.1:8765/api/health`. Resolve a local port conflict before restarting Companion.
 
-**The service is healthy but no companion is listed:** enter the selected Forge 1.20.1 or NeoForge 1.21.1 source instance and a world, then verify the loader-specific bridge JAR. Recall applies to the Forge in-world NPC; NeoForge exposes the current client player instead.
+**The service is healthy but no companion is listed:** enter the selected Forge 1.20.1 or NeoForge 1.21.1 source instance and a world, then verify the loader-specific bridge JAR. Confirm its NPC has spawned in the active world.
 
 **Minecraft chat receives no reply:** verify free chat, the exact player name, and the selected provider. Antigravity must also be running and bound to the exact intended conversation title.
 

@@ -28,6 +28,7 @@ import {
 } from "./antigravity-agent-bridge.js";
 import { CodexDriver } from "./codex-driver.js";
 import { BridgeManager } from "./bridge-manager.js";
+import { MAX_TASK_WAIT_SECONDS } from "./control-api.js";
 import { ControlService } from "./control-service.js";
 import { registerDashboardAssets } from "./dashboard-static.js";
 import { ControlError } from "./errors.js";
@@ -305,7 +306,23 @@ app.get<{ Params: { id: string } }>("/api/companions/:id", async (request) => se
 app.get<{ Params: { id: string } }>("/api/companions/:id/snapshot", async (request) => service.getSnapshot(request.params.id));
 if (liveFixturesEnabled()) registerLiveFixtureRoute(app, service);
 app.get("/api/tasks", async () => ({ tasks: service.listTasks() }));
-app.get<{ Params: { id: string } }>("/api/tasks/:id", async (request) => service.getTask(request.params.id));
+app.get<{ Params: { id: string }; Querystring: { waitSeconds?: string } }>("/api/tasks/:id", async (request, reply) => {
+  const waitSeconds = z.coerce.number().int().min(0).max(MAX_TASK_WAIT_SECONDS).default(0)
+    .parse(request.query.waitSeconds);
+  if (!waitSeconds) return service.getTask(request.params.id);
+
+  const controller = new AbortController();
+  const close = () => controller.abort();
+  reply.raw.once("close", close);
+  try {
+    return await service.waitForTask(request.params.id, waitSeconds, controller.signal);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    reply.hijack();
+  } finally {
+    reply.raw.off("close", close);
+  }
+});
 app.get<{ Querystring: { companionId?: string } }>("/api/chat/settings", async (request) => (
   service.getChatSettings(request.query.companionId)
 ));
@@ -610,6 +627,8 @@ app.all<{ Body: unknown }>("/mcp", async (request, reply) => {
   const mcpServer = createMinecraftMcpServer(service);
   const transport = new StreamableHTTPServerTransport();
   reply.hijack();
+  const close = () => void mcpServer.close().catch(() => undefined);
+  reply.raw.once("close", close);
   try {
     await mcpServer.connect(transport as unknown as Transport);
     await transport.handleRequest(request.raw, reply.raw, request.body);
@@ -624,7 +643,7 @@ app.all<{ Body: unknown }>("/mcp", async (request, reply) => {
       }));
     }
   } finally {
-    await transport.close().catch(() => undefined);
+    reply.raw.off("close", close);
     await mcpServer.close().catch(() => undefined);
   }
 });

@@ -132,6 +132,43 @@ describe("recipe query protocol", () => {
 });
 
 describe("RecipeQueryCache", () => {
+  it("shares an outstanding game query and retries after a failure", async () => {
+    const cache = new RecipeQueryCache();
+    const game = fakeGame();
+    const query = { kind: "recipes", itemId: "minecraft:stick" } as const;
+    const run = async (input: RecipeQuery) => game.run(input);
+    const results = await Promise.all(Array.from({ length: 8 }, () => cache.query(query, run)));
+    expect(game.calls).toHaveLength(1);
+    expect(results.every((result) => result === results[0])).toBe(true);
+
+    cache.clear();
+    let failures = 0;
+    const fail = async () => {
+      failures++;
+      throw new Error("bridge disconnected");
+    };
+    const failed = await Promise.allSettled([cache.query(query, fail), cache.query(query, fail)]);
+    expect(failed.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+    expect(failures).toBe(1);
+    await expect(cache.query(query, run)).resolves.toMatchObject({ kind: "recipes" });
+    expect(game.calls).toHaveLength(2);
+  });
+
+  it("keeps a late response from a previous connection out of the new cache", async () => {
+    const cache = new RecipeQueryCache();
+    const query = { kind: "recipes", itemId: "minecraft:stick" } as const;
+    let finishOld!: (result: RecipeQueryResult) => void;
+    const old = cache.query(query, () => new Promise((resolve) => { finishOld = resolve; }));
+    cache.clear();
+    const currentGame = fakeGame("current-index");
+    await cache.query(query, currentGame.run);
+    finishOld(await fakeGame("old-index").run({ ...query, role: "output", limit: 20, offset: 0, includeViewer: true }));
+    await old;
+    const cached = await cache.query(query, currentGame.run);
+    expect(cached).toMatchObject({ fingerprint: "current-index" });
+    expect(currentGame.calls).toHaveLength(1);
+  });
+
   it("serves repeated queries from cache and clears on a new fingerprint", async () => {
     let fingerprint = "fp-1";
     let runs = 0;

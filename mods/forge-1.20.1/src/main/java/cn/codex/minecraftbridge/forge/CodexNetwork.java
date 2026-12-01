@@ -3,6 +3,7 @@ package cn.codex.minecraftbridge.forge;
 import cn.codex.minecraftbridge.MinecraftCodexBridge;
 import cn.codex.minecraftbridge.client.BridgeConfig;
 import cn.codex.minecraftbridge.forge.client.ForgeNpcActor;
+import cn.codex.minecraftbridge.network.SnapshotWire;
 import com.mojang.logging.LogUtils;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -10,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
@@ -36,6 +38,7 @@ public final class CodexNetwork {
     private static final int MAX_PAYLOAD = 1_048_576;
     private static final BridgeConfig CONFIG = BridgeConfig.load();
     private static final NpcSnapshotFactory SNAPSHOTS = new NpcSnapshotFactory();
+    private static final SnapshotWire.Publisher<ServerGamePacketListenerImpl> SNAPSHOT_WIRE = new SnapshotWire.Publisher<>();
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final long BACKGROUND_PAUSE_LEASE_MILLIS = 30_000L;
 
@@ -74,7 +77,12 @@ public final class CodexNetwork {
     }
 
     public static void sendSnapshot(ServerPlayer player, CodexNpcEntity npc) {
-        send(player, "snapshot", SNAPSHOTS.capture(npc, player, CONFIG));
+        sendSnapshot(player, npc, false);
+    }
+
+    private static void sendSnapshot(ServerPlayer player, CodexNpcEntity npc, boolean forceFull) {
+        SnapshotWire.Frame frame = SNAPSHOT_WIRE.publish(player.connection, SNAPSHOTS.capture(npc, player, CONFIG), forceFull);
+        send(player, new ServerMessage(frame.type(), frame.payload()));
     }
 
     public static void sendProgress(CodexNpcEntity npc, String taskId, double progress, String message) {
@@ -201,7 +209,11 @@ public final class CodexNetwork {
     }
 
     private static void send(ServerPlayer player, String type, JsonObject payload) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new ServerMessage(type, payload.toString()));
+        send(player, new ServerMessage(type, payload.toString()));
+    }
+
+    private static void send(ServerPlayer player, ServerMessage message) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
     }
 
     private static void handleClientMessage(ClientMessage message, Supplier<net.minecraftforge.network.NetworkEvent.Context> contextSupplier) {
@@ -216,7 +228,10 @@ public final class CodexNetwork {
         }
         CodexNpcEntity npc = NpcManager.find(player);
         switch (message.type) {
-            case "ensure" -> NpcManager.ensure(player);
+            case "ensure" -> {
+                SNAPSHOT_WIRE.negotiate(player.connection, payload);
+                NpcManager.ensure(player);
+            }
             case "set-food-reserve" -> {
                 if (!payload.has("count") || !payload.get("count").isJsonPrimitive()
                     || !payload.getAsJsonPrimitive("count").isNumber()) break;
@@ -236,9 +251,10 @@ public final class CodexNetwork {
                     ? "已关闭常备安全口粮，不再自动外出补粮。明确找粮和下矿必需补给仍按任务要求执行。"
                     : "已开启常备安全口粮，目标 " + count + " 份。");
             }
-            case "snapshot" -> {
-                if (npc == null) npc = NpcManager.ensure(player);
-                if (npc != null) sendSnapshot(player, npc);
+            case SnapshotWire.FULL -> {
+                SNAPSHOT_WIRE.negotiate(player.connection, payload);
+                if (npc == null) NpcManager.ensure(player);
+                else sendSnapshot(player, npc, true);
             }
             case "run-task" -> {
                 if (npc == null) npc = NpcManager.ensure(player);

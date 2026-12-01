@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$Archive = ""
+    [string]$Archive = "",
+    [switch]$SkipDesktopUi
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,7 +10,7 @@ if (-not $Archive) {
     $Archive = Join-Path $projectRoot "build\portable\MinecraftCodexCompanion-Portable-win-x64.zip"
 }
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
-$testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("mc-codex-portable-test-" + [Guid]::NewGuid().ToString("N"))
+$testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("mc codex portable test-" + [Guid]::NewGuid().ToString("N"))
 $testRoot = [System.IO.Path]::GetFullPath($testRoot)
 $tempPrefix = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
 if (-not $testRoot.StartsWith($tempPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -214,31 +215,32 @@ try {
     Assert-True ($bootstrap.config.persona.mode -eq 'inherit') "portable launcher persona default is incorrect"
 
     Add-Type -AssemblyName System.Net.Http
-    $browseClient = [System.Net.Http.HttpClient]::new()
-    $browseClient.DefaultRequestHeaders.Add('x-companion-session', $sessionValue)
-    $browseContent = [System.Net.Http.StringContent]::new(
-        '{"current":""}',
-        [System.Text.Encoding]::UTF8,
-        'application/json'
-    )
-    $browseTask = $browseClient.PostAsync($baseUrl + '/api/browse-launcher', $browseContent)
+    if (-not $SkipDesktopUi) {
+        $browseClient = [System.Net.Http.HttpClient]::new()
+        $browseClient.DefaultRequestHeaders.Add('x-companion-session', $sessionValue)
+        $browseContent = [System.Net.Http.StringContent]::new(
+            '{"current":""}',
+            [System.Text.Encoding]::UTF8,
+            'application/json'
+        )
+        $browseTask = $browseClient.PostAsync($baseUrl + '/api/browse-launcher', $browseContent)
 
-    $pickerDeadline = [DateTime]::UtcNow.AddSeconds(10)
-    $pickerInfo = $null
-    while ([DateTime]::UtcNow -lt $pickerDeadline -and -not $pickerInfo) {
-        $pickerInfo = Get-BoundedProcessInfo -Names @('MinecraftCodexPicker') | Where-Object {
-            $_.Name -eq 'MinecraftCodexPicker.exe' -and
-            $_.ExecutablePath -and
-            $_.ExecutablePath.Equals($nativePicker, [System.StringComparison]::OrdinalIgnoreCase)
-        } | Select-Object -First 1
-        if (-not $pickerInfo) { Start-Sleep -Milliseconds 150 }
-    }
-    Assert-True ($null -ne $pickerInfo) "browse API did not start the native path picker"
-    $pickerProcessId = $pickerInfo.ProcessId
+        $pickerDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        $pickerInfo = $null
+        while ([DateTime]::UtcNow -lt $pickerDeadline -and -not $pickerInfo) {
+            $pickerInfo = Get-BoundedProcessInfo -Names @('MinecraftCodexPicker') | Where-Object {
+                $_.Name -eq 'MinecraftCodexPicker.exe' -and
+                $_.ExecutablePath -and
+                $_.ExecutablePath.Equals($nativePicker, [System.StringComparison]::OrdinalIgnoreCase)
+            } | Select-Object -First 1
+            if (-not $pickerInfo) { Start-Sleep -Milliseconds 150 }
+        }
+        Assert-True ($null -ne $pickerInfo) "browse API did not start the native path picker"
+        $pickerProcessId = $pickerInfo.ProcessId
 
-    Add-Type -AssemblyName UIAutomationClient
-    if (-not ("PortablePickerAutomation" -as [type])) {
-        Add-Type -TypeDefinition @"
+        Add-Type -AssemblyName UIAutomationClient
+        if (-not ("PortablePickerAutomation" -as [type])) {
+            Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
@@ -248,49 +250,50 @@ public static class PortablePickerAutomation
     public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
 }
 "@
-    }
-    $windowDeadline = [DateTime]::UtcNow.AddSeconds(10)
-    $pickerWindow = $null
-    $processCondition = New-Object System.Windows.Automation.PropertyCondition -ArgumentList @(
-        [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
-        [int]$pickerProcessId
-    )
-    while ([DateTime]::UtcNow -lt $windowDeadline -and -not $pickerWindow) {
-        $candidate = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $processCondition)
-        if ($candidate -and -not $candidate.Current.IsOffscreen) {
-            $bounds = $candidate.Current.BoundingRectangle
-            if ($bounds.Width -gt 0 -and $bounds.Height -gt 0) { $pickerWindow = $candidate }
         }
-        if (-not $pickerWindow) { Start-Sleep -Milliseconds 150 }
-    }
-    Assert-True ($null -ne $pickerWindow) "native path picker did not expose a visible window"
-    Assert-True (-not [string]::IsNullOrWhiteSpace($pickerWindow.Current.Name)) "native path picker window has no title"
-    $pickerWindowHandle = [IntPtr]$pickerWindow.Current.NativeWindowHandle
-    Assert-True ($pickerWindowHandle -ne [IntPtr]::Zero) "native path picker window has no native handle"
-    $closePosted = [PortablePickerAutomation]::PostMessage(
-        $pickerWindowHandle,
-        0x0111,
-        [IntPtr]2,
-        [IntPtr]::Zero
-    )
-    Assert-True $closePosted "native path picker did not accept the cancel command"
-    $pickerProcess = Get-Process -Id $pickerProcessId -ErrorAction SilentlyContinue
-    if ($pickerProcess) {
-        $pickerProcess.WaitForExit(5000) | Out-Null
-        Assert-True $pickerProcess.HasExited "native path picker ignored the cancel command"
-    }
+        $windowDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        $pickerWindow = $null
+        $processCondition = New-Object System.Windows.Automation.PropertyCondition -ArgumentList @(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
+            [int]$pickerProcessId
+        )
+        while ([DateTime]::UtcNow -lt $windowDeadline -and -not $pickerWindow) {
+            $candidate = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $processCondition)
+            if ($candidate -and -not $candidate.Current.IsOffscreen) {
+                $bounds = $candidate.Current.BoundingRectangle
+                if ($bounds.Width -gt 0 -and $bounds.Height -gt 0) { $pickerWindow = $candidate }
+            }
+            if (-not $pickerWindow) { Start-Sleep -Milliseconds 150 }
+        }
+        Assert-True ($null -ne $pickerWindow) "native path picker did not expose a visible window"
+        Assert-True (-not [string]::IsNullOrWhiteSpace($pickerWindow.Current.Name)) "native path picker window has no title"
+        $pickerWindowHandle = [IntPtr]$pickerWindow.Current.NativeWindowHandle
+        Assert-True ($pickerWindowHandle -ne [IntPtr]::Zero) "native path picker window has no native handle"
+        $closePosted = [PortablePickerAutomation]::PostMessage(
+            $pickerWindowHandle,
+            0x0111,
+            [IntPtr]2,
+            [IntPtr]::Zero
+        )
+        Assert-True $closePosted "native path picker did not accept the cancel command"
+        $pickerProcess = Get-Process -Id $pickerProcessId -ErrorAction SilentlyContinue
+        if ($pickerProcess) {
+            $pickerProcess.WaitForExit(5000) | Out-Null
+            Assert-True $pickerProcess.HasExited "native path picker ignored the cancel command"
+        }
 
-    Assert-True ($browseTask.Wait(10000)) "browse API did not complete after the picker was cancelled"
-    $browseResponse = $browseTask.Result
-    $browseBody = $browseResponse.Content.ReadAsStringAsync().Result | ConvertFrom-Json
-    Assert-True $browseResponse.IsSuccessStatusCode "browse API returned an error"
-    Assert-True ([string]::IsNullOrEmpty($browseBody.path)) "cancelled picker unexpectedly selected a path"
-    $browseResponse.Dispose()
-    $browseContent.Dispose()
-    $browseContent = $null
-    $browseClient.Dispose()
-    $browseClient = $null
-    $pickerProcessId = $null
+        Assert-True ($browseTask.Wait(10000)) "browse API did not complete after the picker was cancelled"
+        $browseResponse = $browseTask.Result
+        $browseBody = $browseResponse.Content.ReadAsStringAsync().Result | ConvertFrom-Json
+        Assert-True $browseResponse.IsSuccessStatusCode "browse API returned an error"
+        Assert-True ([string]::IsNullOrEmpty($browseBody.path)) "cancelled picker unexpectedly selected a path"
+        $browseResponse.Dispose()
+        $browseContent.Dispose()
+        $browseContent = $null
+        $browseClient.Dispose()
+        $browseClient = $null
+        $pickerProcessId = $null
+    }
 
     $launcherConfigPort = Get-FreePort
     $saveBody = @{
@@ -361,47 +364,49 @@ public static class PortablePickerAutomation
     Assert-True $launcherProcess.HasExited "portable launcher did not close cleanly"
     $launcherProcess = $null
 
-    $desktopEndpointFile = Join-Path $testRoot "desktop-endpoint.json"
-    $env:MC_COMPANION_CLIENT_TEST_MUTEX_SUFFIX = [Guid]::NewGuid().ToString("N")
-    $desktopLauncherProcess = Start-Process -FilePath $launcherExe -ArgumentList @(
-        '--endpoint-file', ('"' + $desktopEndpointFile + '"')
-    ) -PassThru
-    Wait-ForFile $desktopEndpointFile
-    $clientDeadline = [DateTime]::UtcNow.AddSeconds(15)
-    $clientInfo = $null
-    while ([DateTime]::UtcNow -lt $clientDeadline -and -not $clientInfo) {
-        $clientInfo = Get-BoundedProcessInfo -Names @('MinecraftCodexClient') | Where-Object {
-            $_.Name -eq 'MinecraftCodexClient.exe' -and
-            $_.ExecutablePath -and
-            $_.ExecutablePath.Equals($nativeClient, [System.StringComparison]::OrdinalIgnoreCase)
-        } | Select-Object -First 1
-        if (-not $clientInfo) { Start-Sleep -Milliseconds 150 }
-    }
-    Assert-True ($null -ne $clientInfo) "portable launcher did not start the native desktop client"
-    $clientProcessId = $clientInfo.ProcessId
-
-    $clientWindowDeadline = [DateTime]::UtcNow.AddSeconds(15)
-    $clientWindow = $null
-    $clientCondition = New-Object System.Windows.Automation.PropertyCondition -ArgumentList @(
-        [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
-        [int]$clientProcessId
-    )
-    while ([DateTime]::UtcNow -lt $clientWindowDeadline -and -not $clientWindow) {
-        $candidate = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $clientCondition)
-        if ($candidate -and -not $candidate.Current.IsOffscreen) {
-            $bounds = $candidate.Current.BoundingRectangle
-            if ($bounds.Width -ge 900 -and $bounds.Height -ge 600) { $clientWindow = $candidate }
+    if (-not $SkipDesktopUi) {
+        $desktopEndpointFile = Join-Path $testRoot "desktop-endpoint.json"
+        $env:MC_COMPANION_CLIENT_TEST_MUTEX_SUFFIX = [Guid]::NewGuid().ToString("N")
+        $desktopLauncherProcess = Start-Process -FilePath $launcherExe -ArgumentList @(
+            '--endpoint-file', ('"' + $desktopEndpointFile + '"')
+        ) -PassThru
+        Wait-ForFile $desktopEndpointFile
+        $clientDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        $clientInfo = $null
+        while ([DateTime]::UtcNow -lt $clientDeadline -and -not $clientInfo) {
+            $clientInfo = Get-BoundedProcessInfo -Names @('MinecraftCodexClient') | Where-Object {
+                $_.Name -eq 'MinecraftCodexClient.exe' -and
+                $_.ExecutablePath -and
+                $_.ExecutablePath.Equals($nativeClient, [System.StringComparison]::OrdinalIgnoreCase)
+            } | Select-Object -First 1
+            if (-not $clientInfo) { Start-Sleep -Milliseconds 150 }
         }
-        if (-not $clientWindow) { Start-Sleep -Milliseconds 150 }
+        Assert-True ($null -ne $clientInfo) "portable launcher did not start the native desktop client"
+        $clientProcessId = $clientInfo.ProcessId
+
+        $clientWindowDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        $clientWindow = $null
+        $clientCondition = New-Object System.Windows.Automation.PropertyCondition -ArgumentList @(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
+            [int]$clientProcessId
+        )
+        while ([DateTime]::UtcNow -lt $clientWindowDeadline -and -not $clientWindow) {
+            $candidate = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $clientCondition)
+            if ($candidate -and -not $candidate.Current.IsOffscreen) {
+                $bounds = $candidate.Current.BoundingRectangle
+                if ($bounds.Width -ge 900 -and $bounds.Height -ge 600) { $clientWindow = $candidate }
+            }
+            if (-not $clientWindow) { Start-Sleep -Milliseconds 150 }
+        }
+        Assert-True ($null -ne $clientWindow) "native desktop client did not expose a usable window"
+        Assert-True ($clientWindow.Current.Name -eq 'Minecraft Codex Companion') "native desktop client window title is incorrect"
+        $clientWindowPattern = $clientWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
+        $clientWindowPattern.Close()
+        $desktopLauncherProcess.WaitForExit(10000) | Out-Null
+        Assert-True $desktopLauncherProcess.HasExited "portable launcher stayed alive after the native client closed"
+        $desktopLauncherProcess = $null
+        $clientProcessId = $null
     }
-    Assert-True ($null -ne $clientWindow) "native desktop client did not expose a usable window"
-    Assert-True ($clientWindow.Current.Name -eq 'Minecraft Codex Companion') "native desktop client window title is incorrect"
-    $clientWindowPattern = $clientWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
-    $clientWindowPattern.Close()
-    $desktopLauncherProcess.WaitForExit(10000) | Out-Null
-    Assert-True $desktopLauncherProcess.HasExited "portable launcher stayed alive after the native client closed"
-    $desktopLauncherProcess = $null
-    $clientProcessId = $null
 
     $port = Get-FreePort
     $controlState = Join-Path $testRoot "control-state"
@@ -432,8 +437,8 @@ public static class PortablePickerAutomation
     [PSCustomObject]@{
         Archive = $Archive
         ExtractedExecutable = $launcherExe
-        NativeDesktopClient = 'visible and passed'
-        NativePathPicker = 'visible and passed'
+        NativeDesktopClient = if ($SkipDesktopUi) { 'self-test passed' } else { 'visible and passed' }
+        NativePathPicker = if ($SkipDesktopUi) { 'self-test passed' } else { 'visible and passed' }
         LauncherPage = 'passed'
         PersonaSettings = 'passed'
         NpcNameAndSkin = 'passed'

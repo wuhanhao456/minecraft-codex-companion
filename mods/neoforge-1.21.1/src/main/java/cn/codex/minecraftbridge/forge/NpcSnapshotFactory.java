@@ -1,6 +1,7 @@
 package cn.codex.minecraftbridge.forge;
 
 import cn.codex.minecraftbridge.client.BridgeConfig;
+import cn.codex.minecraftbridge.network.FacilityScanOrder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
@@ -19,9 +20,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
 import java.util.UUID;
 
 @SuppressWarnings("deprecation")
@@ -186,17 +185,11 @@ public final class NpcSnapshotFactory {
 
     private JsonArray observedFacilities(CodexNpcEntity npc, BridgeConfig config) {
         JsonArray result = new JsonArray();
-        int radius = Math.min(16, Math.max(4, (int)Math.floor(config.observeRadius)));
         BlockPos center = npc.blockPosition();
-        List<BlockPos> candidates = new ArrayList<>();
-        for (BlockPos position : BlockPos.betweenClosed(
-            center.offset(-radius, -4, -radius),
-            center.offset(radius, 4, radius)
-        )) {
-            candidates.add(position.immutable());
-        }
-        candidates.sort(Comparator.comparingDouble(position -> position.distSqr(center)));
-        for (BlockPos position : candidates) {
+        BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos();
+        for (FacilityScanOrder.Offset offset : FacilityScanOrder.within(config.observeRadius)) {
+            position.set(center.getX() + offset.x(), center.getY() + offset.y(), center.getZ() + offset.z());
+            if (!npc.level().hasChunkAt(position)) continue;
             JsonObject facility = observedFacility(npc, position);
             if (facility == null) continue;
             result.add(facility);

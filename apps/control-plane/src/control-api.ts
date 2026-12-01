@@ -56,6 +56,12 @@ export interface AgentAdvanceResult {
   advancedNodeId?: string | undefined;
 }
 
+export const MAX_TASK_WAIT_SECONDS = 20;
+
+export function isTerminalTask(task: TaskRecord): boolean {
+  return task.status === "succeeded" || task.status === "failed" || task.status === "cancelled";
+}
+
 export interface MinecraftControlApi {
   listCompanions(): Companion[] | Promise<Companion[]>;
   getCompanion(id: string): Companion | Promise<Companion>;
@@ -87,6 +93,7 @@ export interface MinecraftControlApi {
   listChatMessages(afterSequence?: number, limit?: number): ChatMessage[] | Promise<ChatMessage[]>;
   listTasks(): TaskRecord[] | Promise<TaskRecord[]>;
   getTask(id: string): TaskRecord | Promise<TaskRecord>;
+  waitForTask(id: string, waitSeconds: number, signal: AbortSignal): Promise<TaskRecord>;
   assignTask(
     companionId: string,
     spec: TaskSpec,
@@ -267,6 +274,10 @@ export class HttpControlClient implements MinecraftControlApi {
 
   async getTask(id: string): Promise<TaskRecord> {
     return this.#request(`/api/tasks/${encodeURIComponent(id)}`);
+  }
+
+  async waitForTask(id: string, waitSeconds: number, signal: AbortSignal): Promise<TaskRecord> {
+    return this.#request(`/api/tasks/${encodeURIComponent(id)}?waitSeconds=${waitSeconds}`, { signal });
   }
 
   async assignTask(

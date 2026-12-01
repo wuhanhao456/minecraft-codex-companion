@@ -3,6 +3,7 @@ package cn.codex.minecraftbridge.forge;
 import cn.codex.minecraftbridge.MinecraftCodexBridge;
 import cn.codex.minecraftbridge.client.BridgeConfig;
 import cn.codex.minecraftbridge.forge.client.ForgeNpcActor;
+import cn.codex.minecraftbridge.network.SnapshotWire;
 import com.mojang.logging.LogUtils;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -12,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
@@ -40,10 +42,11 @@ public final class CodexNetwork {
     private static final int MAX_PAYLOAD = 1_048_576;
     private static final BridgeConfig CONFIG = BridgeConfig.load();
     private static final NpcSnapshotFactory SNAPSHOTS = new NpcSnapshotFactory();
+    private static final SnapshotWire.Publisher<ServerGamePacketListenerImpl> SNAPSHOT_WIRE = new SnapshotWire.Publisher<>();
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final long BACKGROUND_PAUSE_LEASE_MILLIS = 30_000L;
     private static final int MAX_RECIPE_QUERIES_PER_PLAYER = 8;
-    private static final java.util.Map<java.util.UUID, Integer> RECIPE_QUERIES_IN_FLIGHT =
+    private static final java.util.Map<ServerGamePacketListenerImpl, Integer> RECIPE_QUERIES_IN_FLIGHT =
         new java.util.concurrent.ConcurrentHashMap<>();
 
     private CodexNetwork() {
@@ -61,7 +64,12 @@ public final class CodexNetwork {
     }
 
     public static void sendSnapshot(ServerPlayer player, CodexNpcEntity npc) {
-        send(player, "snapshot", SNAPSHOTS.capture(npc, player, npc.settings()));
+        sendSnapshot(player, npc, false);
+    }
+
+    private static void sendSnapshot(ServerPlayer player, CodexNpcEntity npc, boolean forceFull) {
+        SnapshotWire.Frame frame = SNAPSHOT_WIRE.publish(player.connection, SNAPSHOTS.capture(npc, player, npc.settings()), forceFull);
+        send(player, new ServerMessage(frame.type(), frame.payload()));
     }
 
     public static void sendProgress(CodexNpcEntity npc, String taskId, double progress, String message) {
@@ -209,7 +217,11 @@ public final class CodexNetwork {
     }
 
     private static void send(ServerPlayer player, String type, JsonObject payload) {
-        PacketDistributor.sendToPlayer(player, new ServerMessage(type, payload.toString()));
+        send(player, new ServerMessage(type, payload.toString()));
+    }
+
+    private static void send(ServerPlayer player, ServerMessage message) {
+        PacketDistributor.sendToPlayer(player, message);
     }
 
     private static void handleClientMessage(ClientMessage message, IPayloadContext context) {
@@ -244,6 +256,7 @@ public final class CodexNetwork {
         CodexNpcEntity npc = NpcManager.find(player);
         switch (kind) {
             case "ensure" -> {
+                SNAPSHOT_WIRE.negotiate(player.connection, payload);
                 CodexNpcEntity ensured = NpcManager.ensure(player);
                 if (ensured != null) applyOwnerSettings(player, ensured, payload, dedicated, policy);
             }
@@ -268,9 +281,10 @@ public final class CodexNetwork {
                     ? "已关闭常备安全口粮，不再自动外出补粮。明确找粮和下矿必需补给仍按任务要求执行。"
                     : "已开启常备安全口粮，目标 " + count + " 份。");
             }
-            case "snapshot" -> {
-                if (npc == null) npc = NpcManager.ensure(player);
-                if (npc != null) sendSnapshot(player, npc);
+            case SnapshotWire.FULL -> {
+                SNAPSHOT_WIRE.negotiate(player.connection, payload);
+                if (npc == null) NpcManager.ensure(player);
+                else sendSnapshot(player, npc, true);
             }
             case "run-task" -> {
                 if (npc == null) npc = NpcManager.ensure(player);
@@ -326,9 +340,10 @@ public final class CodexNetwork {
         if (!payload.has("localId") || !payload.has("query") || !payload.get("query").isJsonObject()) return;
         String localId = payload.get("localId").getAsString();
         java.util.UUID playerId = player.getUUID();
-        int inFlight = RECIPE_QUERIES_IN_FLIGHT.merge(playerId, 1, Integer::sum);
+        ServerGamePacketListenerImpl connection = player.connection;
+        int inFlight = RECIPE_QUERIES_IN_FLIGHT.merge(connection, 1, Integer::sum);
         if (inFlight > MAX_RECIPE_QUERIES_PER_PLAYER) {
-            RECIPE_QUERIES_IN_FLIGHT.merge(playerId, -1, Integer::sum);
+            RECIPE_QUERIES_IN_FLIGHT.merge(connection, -1, Integer::sum);
             JsonObject busy = cn.codex.minecraftbridge.forge.recipe.RecipeQueryService.failure(
                 "RECIPE_QUERY_BUSY", "配方查询过多，请稍后再试");
             busy.addProperty("localId", localId);
@@ -338,9 +353,9 @@ public final class CodexNetwork {
         var server = player.getServer();
         if (server == null) return;
         cn.codex.minecraftbridge.forge.recipe.RecipeQueryService.handle(server, payload.getAsJsonObject("query"), response -> {
-            RECIPE_QUERIES_IN_FLIGHT.computeIfPresent(playerId, (ignored, count) -> count <= 1 ? null : count - 1);
+            RECIPE_QUERIES_IN_FLIGHT.computeIfPresent(connection, (ignored, count) -> count <= 1 ? null : count - 1);
             ServerPlayer target = server.getPlayerList().getPlayer(playerId);
-            if (target == null) return;
+            if (target == null || target.connection != connection) return;
             response.addProperty("localId", localId);
             send(target, "recipe-query-result", response);
         });
