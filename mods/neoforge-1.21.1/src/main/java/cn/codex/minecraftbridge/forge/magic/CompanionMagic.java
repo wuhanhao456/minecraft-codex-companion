@@ -53,7 +53,8 @@ public final class CompanionMagic {
     private final Map<String, Long> buffUseTicks = new HashMap<>();
     private final List<Mirrored> mirrored = new ArrayList<>();
     private List<MagicAdapter.KnownSpell> cachedSpells = List.of();
-    private long cachedSpellsTick = Long.MIN_VALUE;
+    private long cachedSpellsTick;
+    private boolean spellsCached;
     private String lastResult = "";
     /** Free slot for the adapter running the current cast. */
     public @Nullable Object adapterState;
@@ -228,7 +229,7 @@ public final class CompanionMagic {
 
     public List<MagicAdapter.KnownSpell> spells() {
         long now = npc.level().getGameTime();
-        if (now - cachedSpellsTick < SPELL_CACHE_TICKS) return cachedSpells;
+        if (spellsCached && now >= cachedSpellsTick && now - cachedSpellsTick < SPELL_CACHE_TICKS) return cachedSpells;
         List<MagicAdapter.KnownSpell> spells = new ArrayList<>();
         for (MagicAdapter adapter : ADAPTERS) {
             try {
@@ -239,11 +240,12 @@ public final class CompanionMagic {
         }
         cachedSpells = List.copyOf(spells);
         cachedSpellsTick = now;
+        spellsCached = true;
         return cachedSpells;
     }
 
     public void invalidateSpells() {
-        cachedSpellsTick = Long.MIN_VALUE;
+        spellsCached = false;
     }
 
     public Map<String, MagicAdapter.Mana> mana() {
@@ -326,8 +328,12 @@ public final class CompanionMagic {
     public void cancel() {
         Session current = session;
         session = null;
-        adapterState = null;
-        if (current != null) safely(() -> current.adapter().cancel(this));
+        try {
+            // The adapter reads its own state to finish the mod's cast, so clear it only afterwards.
+            if (current != null) safely(() -> current.adapter().cancel(this));
+        } finally {
+            adapterState = null;
+        }
     }
 
     /** Called once per server tick by the NPC. */
