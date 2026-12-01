@@ -228,10 +228,10 @@ public final class CompanionMagic {
         if (!offhand.isEmpty()) offhand.forEachModifier(EquipmentSlot.OFFHAND, (attribute, modifier) -> casterBonuses.add(player, attribute, modifier));
 
         ItemStack casting = castingSource();
-        ItemStack held = player.getMainHandItem();
-        // Between casts the caster still holds the last item it cast from; the NPC's own weapon counts then.
-        ItemStack wielded = casting != null && !held.isEmpty() && !CompanionEquipment.isSpellbook(held)
-            ? held
+        // A scroll or spell weapon being cast from is held like a player would; otherwise (a spellbook,
+        // or no cast) the NPC's own weapon counts. Never the caster's hand, which keeps the last cast's item.
+        ItemStack wielded = casting != null && !casting.isEmpty() && !CompanionEquipment.isSpellbook(casting)
+            ? casting
             : npc.inventory().getStackInSlot(CodexNpcEntity.MAIN_HAND_SLOT);
         if (!wielded.isEmpty() && !CompanionEquipment.isSpellbook(wielded)) {
             wielded.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> casterBonuses.add(player, attribute, modifier));
