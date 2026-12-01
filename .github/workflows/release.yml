@@ -242,7 +242,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           choco install clamav -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $clamscan = Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Filter clamscan.exe -ErrorAction SilentlyContinue |
+          # The package unpacks ClamAV under Chocolatey's lib folder (the
+          # copies in chocolatey\bin are shims, not the real programs).
+          $clamscan = Get-ChildItem -Path (Join-Path ($env:ChocolateyInstall ?? 'C:\ProgramData\chocolatey') 'lib\clamav') -Recurse -Filter clamscan.exe -ErrorAction SilentlyContinue |
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $clamscan) { throw 'clamscan.exe was not installed.' }
           $freshclam = Join-Path (Split-Path -Parent $clamscan) 'freshclam.exe'
