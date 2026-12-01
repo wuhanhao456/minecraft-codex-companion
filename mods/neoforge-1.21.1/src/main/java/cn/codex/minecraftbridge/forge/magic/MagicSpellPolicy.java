@@ -389,8 +389,24 @@ public final class MagicSpellPolicy {
      */
     static boolean blockAltering(Candidate candidate, Settings settings) {
         if (listed(candidate.spellId(), settings.blockAlteringSpells())) return true;
-        if (listed(candidate.spellId(), settings.trustedSpells())) return false;
+        if (trusted(candidate.spellId(), settings.trustedSpells())) return false;
         return candidate.blockAltering();
+    }
+
+    /**
+     * Trusted as harmless to blocks: the exact spell id or its namespace, or for an Ars recipe
+     * every block-altering glyph in it trusted one by one (trusting Break does not trust Explosion).
+     */
+    static boolean trusted(String spellId, Set<String> ids) {
+        if (ids.isEmpty()) return false;
+        String id = spellId.toLowerCase(Locale.ROOT);
+        if (ids.contains(id) || ids.contains(namespace(id) + ":*")) return true;
+        if (!id.startsWith(ARS + ":")) return false;
+        List<String> altering = List.of(id.substring(id.indexOf('/') + 1).split("\\+")).stream()
+            .map(MagicSpellPolicy::path)
+            .filter(ARS_BLOCK_ALTERING::contains)
+            .toList();
+        return !altering.isEmpty() && altering.stream().allMatch(glyph -> ids.contains(ARS + ":" + glyph));
     }
 
     /** Matches a spell id, or for Ars Nouveau any glyph id (such as {@code ars_nouveau:glyph_explosion}) it contains. */

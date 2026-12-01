@@ -189,4 +189,16 @@ final class MagicSpellPolicyTest {
         assertTrue(MagicSpellPolicy.rejectReason(addon("iss_magicfromtheeast:jade_bullet", false), settings, false).orElseThrow().contains("禁用"));
         assertTrue(MagicSpellPolicy.rejectReason(irons("fireball", 1, 1, 100), settings, false).isEmpty());
     }
+
+    @Test
+    void trustingOneArsGlyphDoesNotTrustTheOtherBlockAlteringGlyphs() {
+        List<String> glyphs = List.of("ars_nouveau:glyph_projectile", "ars_nouveau:glyph_break", "ars_nouveau:glyph_explosion");
+        MagicSpellPolicy.Candidate spell = new MagicSpellPolicy.Candidate(MagicSpellPolicy.ARS, MagicSpellPolicy.arsSpellId(1, glyphs), 1,
+            MagicSpellPolicy.arsRole(glyphs), MagicSpellPolicy.arsBlockAltering(glyphs), false, 10, 100, false, MagicSpellPolicy.arsRange(glyphs));
+        MagicSpellPolicy.Settings breakOnly = new MagicSpellPolicy.Settings(true, false, Set.of(), 0, Set.of(), Set.of("ars_nouveau:glyph_break"));
+        assertTrue(MagicSpellPolicy.rejectReason(spell, breakOnly, false).isPresent(), "explosion is still untrusted");
+        MagicSpellPolicy.Settings both = new MagicSpellPolicy.Settings(true, false, Set.of(), 0, Set.of(),
+            Set.of("ars_nouveau:glyph_break", "ars_nouveau:glyph_explosion"));
+        assertTrue(MagicSpellPolicy.rejectReason(spell, both, false).isEmpty());
+    }
 }
