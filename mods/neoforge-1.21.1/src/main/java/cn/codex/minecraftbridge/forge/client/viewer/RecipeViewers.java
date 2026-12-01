@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
+import cn.codex.minecraftbridge.forge.recipe.RecipeNormalizer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -66,19 +67,31 @@ public final class RecipeViewers {
             return;
         }
         if (viewerEntries == null) return;
-        merge(result, viewerEntries, viewer, limit, RecipeViewers::isServerRecipe);
+        String itemId = key.toString();
+        merge(result, viewerEntries, viewer, limit, id -> serverIndexes(id, itemId, output));
     }
 
     /**
-     * True when the id names a RecipeManager recipe. NeoForge 1.21.1 syncs the
-     * whole RecipeManager to clients, so such recipes belong to the server
-     * answer (possibly on another page) and must not be appended as viewer-only.
+     * True when the server index lists this recipe under the queried item, so it
+     * belongs to the server answer (possibly on another page). NeoForge 1.21.1
+     * syncs the whole RecipeManager to clients, and the client runs the same
+     * normalization, so a recipe whose outputs the server could not read is kept
+     * from the viewer instead of being lost.
      */
-    private static boolean isServerRecipe(String id) {
-        ResourceLocation key = ResourceLocation.tryParse(id);
+    private static boolean serverIndexes(String recipeId, String itemId, boolean output) {
+        ResourceLocation key = ResourceLocation.tryParse(recipeId);
         if (key == null) return false;
         var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
-        return connection != null && connection.getRecipeManager().byKey(key).isPresent();
+        if (connection == null) return false;
+        var holder = connection.getRecipeManager().byKey(key).orElse(null);
+        if (holder == null) return false;
+        try {
+            if (!output) return RecipeNormalizer.inputIndexIds(holder.value()).contains(itemId);
+            return RecipeNormalizer.outputIndexIds(RecipeNormalizer.normalize(holder, connection.registryAccess()))
+                .contains(itemId);
+        } catch (RuntimeException | LinkageError error) {
+            return false;
+        }
     }
 
     static void merge(
@@ -106,8 +119,8 @@ public final class RecipeViewers {
                 if (entry.has("hiddenInViewer")) server.add("hiddenInViewer", entry.get("hiddenInViewer"));
                 continue;
             }
-            // Viewer-only entries: categories outside the RecipeManager. Recipes that exist
-            // in the RecipeManager but are not on this page are left to server paging.
+            // Viewer-only entries: categories outside the RecipeManager, or recipes the server
+            // index could not file under this item. Indexed recipes are left to server paging.
             if (appended < limit && (id.startsWith("viewer:") || !isServerRecipe.test(id))) {
                 recipes.add(entry);
                 appended++;

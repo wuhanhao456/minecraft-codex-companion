@@ -330,6 +330,10 @@ export async function planAcquisition(
         }
         children.push(await expand(option, total, depth + 1, [...path, id]));
       }
+      // Leftover output (e.g. 4 planks per log when 2 were needed) goes back to the
+      // shared inventory so later branches reuse it instead of crafting again.
+      const surplus = Math.floor(crafts * perCraft - remaining);
+      if (surplus > 0) inventory.set(id, (inventory.get(id) ?? 0) + surplus);
       return {
         itemId: id,
         count: needed,

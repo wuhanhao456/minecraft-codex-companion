@@ -157,6 +157,29 @@ public final class RecipeNormalizer {
         );
     }
 
+    /** Item ids the server index files a normalized recipe under as an output. */
+    public static Set<String> outputIndexIds(Normalized entry) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (Output output : entry.outputs()) {
+            if (output.kind().equals("item")) ids.add(output.id());
+        }
+        return ids;
+    }
+
+    /** Item ids the server index files a recipe under as an input. */
+    public static Set<String> inputIndexIds(Recipe<?> recipe) {
+        Set<String> ids = new LinkedHashSet<>();
+        try {
+            for (Ingredient ingredient : recipe.getIngredients()) {
+                if (ingredient == null || ingredient.isEmpty()) continue;
+                ids.addAll(ingredientItemIds(ingredient, 4096));
+            }
+        } catch (RuntimeException ignored) {
+            // Recipes with broken ingredients are still listed by output.
+        }
+        return ids;
+    }
+
     /** Item ids an ingredient accepts (bounded), used for the input index. */
     public static List<String> ingredientItemIds(Ingredient ingredient, int limit) {
         Set<String> ids = new LinkedHashSet<>();

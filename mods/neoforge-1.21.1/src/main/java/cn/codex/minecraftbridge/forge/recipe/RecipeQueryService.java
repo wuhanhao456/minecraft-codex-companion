@@ -17,7 +17,6 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -31,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -207,21 +205,12 @@ public final class RecipeQueryService {
                     continue;
                 }
                 normalized.put(holder.id(), entry);
-                for (RecipeNormalizer.Output output : entry.outputs()) {
-                    if (output.kind().equals("item")) {
-                        byOutput.computeIfAbsent(output.id(), ignored -> new ArrayList<>()).add(holder);
-                    }
+                for (String id : RecipeNormalizer.outputIndexIds(entry)) {
+                    byOutput.computeIfAbsent(id, ignored -> new ArrayList<>()).add(holder);
                 }
-                Set<String> inputIds = new LinkedHashSet<>();
-                try {
-                    for (Ingredient ingredient : holder.value().getIngredients()) {
-                        if (ingredient == null || ingredient.isEmpty()) continue;
-                        inputIds.addAll(RecipeNormalizer.ingredientItemIds(ingredient, 4096));
-                    }
-                } catch (RuntimeException ignored) {
-                    // Recipes with broken ingredients are still listed by output.
+                for (String id : RecipeNormalizer.inputIndexIds(holder.value())) {
+                    byInput.computeIfAbsent(id, ignored -> new ArrayList<>()).add(holder);
                 }
-                for (String id : inputIds) byInput.computeIfAbsent(id, ignored -> new ArrayList<>()).add(holder);
             }
             this.recipeCount = holders.size();
             this.recipeTypes = types.size();

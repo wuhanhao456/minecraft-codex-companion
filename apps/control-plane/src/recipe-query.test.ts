@@ -230,6 +230,37 @@ describe("planAcquisition", () => {
     ]);
   });
 
+  it("reuses surplus output from one branch in later branches", async () => {
+    const { run: base } = fakeGame();
+    const extra: Record<string, RecipeEntry> = {
+      "mod:widget": recipe({
+        id: "mod:widget",
+        type: "minecraft:crafting",
+        executor: "npc",
+        inputs: [slot(["minecraft:stick"]), slot(["mod:handle"])],
+        outputs: [{ kind: "item", id: "mod:widget", count: 1 }],
+      }),
+      "mod:handle": recipe({
+        id: "mod:handle",
+        type: "minecraft:crafting",
+        executor: "npc",
+        inputs: [slot(["minecraft:stick"])],
+        outputs: [{ kind: "item", id: "mod:handle", count: 1 }],
+      }),
+    };
+    const run = async (query: RecipeQuery): Promise<RecipeQueryResult> => {
+      const own = query.kind === "recipes" ? extra[query.itemId] : undefined;
+      if (own && query.kind === "recipes") {
+        return { kind: "recipes", fingerprint: "fp-1", itemId: query.itemId, role: query.role, total: 1, recipes: [own] };
+      }
+      return base(query);
+    };
+    const plan = await planAcquisition("mod:widget", 1, run, { inventory: { "minecraft:oak_planks": 2 } });
+    expect(plan.rawMaterials).toEqual([]);
+    const handle = plan.root.children.find((child) => child.itemId === "mod:handle");
+    expect(handle?.children[0]).toEqual(expect.objectContaining({ itemId: "minecraft:stick", method: "inventory" }));
+  });
+
   it("stops at the query budget and reports truncation", async () => {
     const { run } = fakeGame();
     const plan = await planAcquisition("minecraft:iron_pickaxe", 1, run, { maxQueries: 1 });
