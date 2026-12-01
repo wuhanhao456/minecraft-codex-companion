@@ -25,7 +25,7 @@ const SERVICE_PORT_SEARCH_LIMIT = 32;
 // Process discovery and agentapi startup can exceed two seconds on Windows.
 const ANTIGRAVITY_STATUS_TIMEOUT_MS = 15_000;
 const REQUIRED_FORGE_BRIDGE_VERSION = "0.2.3";
-const REQUIRED_NEOFORGE_BRIDGE_VERSION = "0.1.0";
+const REQUIRED_NEOFORGE_BRIDGE_VERSION = "0.3.0";
 const REQUIRED_BRIDGE_VERSIONS = Object.freeze({
   forge: REQUIRED_FORGE_BRIDGE_VERSION,
   neoforge: REQUIRED_NEOFORGE_BRIDGE_VERSION,

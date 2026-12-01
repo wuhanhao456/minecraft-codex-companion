@@ -119,6 +119,6 @@ function Invoke-CloneCase(
 
 Write-TestFile -Path $launcher -Content "fixture launcher"
 Invoke-CloneCase -SourceVersion "Fixture_Forge_1.20.1" -ExpectedLoader "forge" -BridgeName "minecraft_codex_bridge-forge-1.20.1-0.1.0.jar" -InstallBaritone $true
-Invoke-CloneCase -SourceVersion "Fixture_1.21.1-NeoForge" -ExpectedLoader "neoforge" -BridgeName "minecraft_codex_bridge-neoforge-1.21.1-0.1.0.jar" -InstallBaritone $false
+Invoke-CloneCase -SourceVersion "Fixture_1.21.1-NeoForge" -ExpectedLoader "neoforge" -BridgeName "minecraft_codex_bridge-neoforge-1.21.1-0.3.0.jar" -InstallBaritone $false
 
 Write-Output "HMCL Forge and NeoForge clone installer integration tests passed: $testRoot"

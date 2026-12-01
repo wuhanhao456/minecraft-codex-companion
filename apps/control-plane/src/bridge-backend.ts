@@ -380,7 +380,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
   async control(action: CompanionAction): Promise<void> {
     const baselineSequence = this.#snapshot.sequence;
     await this.sendBridgeCommand({ type: "npc-control", action });
-    if (this.#base.backend !== "forge-1.20.1") return;
+    if (!["forge-1.20.1", "neoforge-1.21.1"].includes(this.#base.backend)) return;
     await new Promise<void>((resolve, reject) => {
       const pending: PendingControl = {
         action,

@@ -23,7 +23,7 @@ test("startup preserves a slow current service and recovers its recorded port", 
     "apps/portable-launcher/src/instance-manager.cjs", "apps/control-plane/dist/server.js",
     "apps/control-plane/dist/mcp-stdio.js", "apps/dashboard/dist/index.html", "scripts/mcp-portable-smoke.mjs",
     "mods/forge-1.20.1/build/libs/minecraft_codex_bridge-forge-1.20.1-0.2.3.jar",
-    "mods/neoforge-1.21.1/build/libs/minecraft_codex_bridge-neoforge-1.21.1-0.1.0.jar",
+    "mods/neoforge-1.21.1/build/libs/minecraft_codex_bridge-neoforge-1.21.1-0.3.0.jar",
     "vendor/baritone/baritone-api-forge-1.20.1-1.0.jar",
   ];
   for (const relative of paths) {

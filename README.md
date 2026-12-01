@@ -52,7 +52,7 @@ The installer does not embed or migrate accounts, API keys, Antigravity conversa
 
 1. Download the Windows Setup EXE from the latest release and verify the published SHA-256.
 2. Select the detected HMCL launcher and a Forge 1.20.1 or NeoForge 1.21.1 source instance, then choose your player name, companion name, persona, and optional 128×64 Forge NPC skin.
-3. Let the EXE update and directly launch that exact HMCL source instance, then enter a disposable world for the first check. Forge provides an independent in-world NPC; NeoForge exposes the current client player through the same bridge protocol.
+3. Let the EXE update and directly launch that exact HMCL source instance, then enter a disposable world for the first check. Forge 1.20.1 and NeoForge 1.21.1 (bridge 0.3.0 and later) both provide an independent in-world NPC.
 4. Open the local Dashboard, select Codex, a Claude-compatible provider, or Antigravity MCP, and configure free chat and optional Smart AI. Press `T` in Minecraft to start talking or assigning work.
 
 ## Compatibility and automatic discovery
@@ -126,7 +126,7 @@ The control service listens on loopback by default:
 
 The current EXE does not create or launch a `-Codex` clone. It installs or updates only the managed bridge/configuration files in the selected Forge 1.20.1 or NeoForge 1.21.1 source instance, switches HMCL to that exact instance, verifies the launch-button instance name, and starts it directly. Back up important worlds and use a disposable test world for the first check.
 
-The Forge NPC has independent health, hunger, equipment, and inventory. Right-click to open its inventory; sneak-right-click toggles follow and stay. Dashboard and MCP controls also provide summon, recall, follow, and stay actions. NeoForge 1.21.1 uses the current client player rather than spawning the Forge NPC; its `T` chat, observations, and compatible task actions still use the same loopback service.
+The Forge NPC has independent health, hunger, equipment, and inventory. Right-click to open its inventory; sneak-right-click toggles follow and stay. Dashboard and MCP controls also provide summon, recall, follow, and stay actions. Since bridge 0.3.0 the NeoForge 1.21.1 bridge ships the same NPC, task engine and network protocol, ported from the Forge module.
 
 ## In-game chat
 

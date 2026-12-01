@@ -52,7 +52,7 @@ GitHub Releases 提供两种下载：
 
 1. 从最新 Release 下载 Windows 安装程序 EXE，并核对页面公布的 SHA-256。
 2. 选择自动发现的 HMCL 与 Forge 1.20.1 或 NeoForge 1.21.1 源实例，再设置玩家名、同伴名字、人格和可选的 Forge NPC 128×64 皮肤。
-3. 让 EXE 更新并直接启动所选的精确 HMCL 源实例，先进入临时世界检查。Forge 会生成独立游戏内 NPC；NeoForge 通过同一协议控制当前客户端玩家。
+3. 让 EXE 更新并直接启动所选的精确 HMCL 源实例，先进入临时世界检查。Forge 1.20.1 与 NeoForge 1.21.1（桥版本 0.3.0 起）都会生成独立游戏内 NPC。
 4. 打开本地 Dashboard，选择 Codex、Claude 兼容服务或反重力 MCP，按需开启自由聊天与智能 AI；回到游戏按 `T` 即可聊天或下达任务。
 
 首次运行会在本机有限的用户级候选目录中自动发现：
@@ -97,7 +97,7 @@ API Key 只保存在本机状态目录，并在 Windows 上通过当前用户的
 - `apps/control-plane`：本地控制服务、Dashboard 静态服务、WebSocket 桥和 MCP 服务。
 - `apps/dashboard`：同伴、任务、AI 服务和建筑预览界面。
 - `mods/forge-1.20.1`：Minecraft 1.20.1 Forge 47.4.21 游戏内 NPC 与客户端桥。
-- `mods/neoforge-1.21.1`：Minecraft 1.21.1 NeoForge 21.1.182 客户端桥，共享任务执行器。
+- `mods/neoforge-1.21.1`：Minecraft 1.21.1 NeoForge 21.1.182 游戏内 NPC 与客户端桥（由 Forge 版移植，共享客户端桥代码和单元测试；`forge/machine` 为模组机器适配入口）。
 - `apps/mineflayer-worker`：最多 3 个独立的无界面原版协议角色。
 - `.agents/skills/play-minecraft`：供 Codex 使用的 Minecraft 操作 skill。
 
