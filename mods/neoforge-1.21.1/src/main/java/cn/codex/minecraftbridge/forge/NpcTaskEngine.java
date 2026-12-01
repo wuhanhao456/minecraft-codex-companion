@@ -14511,8 +14511,12 @@ public final class NpcTaskEngine {
 
     private StorageSortResult organizeStorageTargets(ActiveWork work, List<NpcHomeStorage.StorageTarget> targets,
                                                     List<NpcHomeStorage.StorageTarget> sources) {
-        // Sophisticated storages keep memory slots and filters: press their own sort button instead
-        // of rewriting their slots, and leave them out of the cross-container shuffle.
+        // Sophisticated storages keep memory slots and filters: the NPC's surplus goes in through their
+        // own insert first, then their own sort button runs, and their contents stay out of the
+        // cross-container shuffle below.
+        for (NpcHomeStorage.StorageTarget target : targets) {
+            if (StorageContainers.managesOwnLayout(target.container())) depositOrganizable(target.container(), Integer.MAX_VALUE);
+        }
         for (NpcHomeStorage.StorageTarget target : sources) {
             if (StorageContainers.managesOwnLayout(target.container())) {
                 SophisticatedStorage.wrapper(npc.level().getBlockEntity(target.position())).ifPresent(SophisticatedStorage::sort);
