@@ -1,5 +1,11 @@
 package cn.codex.minecraftbridge.forge;
 
+import cn.codex.minecraftbridge.forge.magic.CompanionMagic;
+import cn.codex.minecraftbridge.forge.magic.MagicSpellPolicy;
+import cn.codex.minecraftbridge.forge.storage.ItemHandlerContainer;
+import cn.codex.minecraftbridge.forge.storage.SophisticatedStorage;
+import cn.codex.minecraftbridge.forge.storage.StorageContainers;
+
 import cn.codex.minecraftbridge.client.BridgeConfig;
 import cn.codex.minecraftbridge.client.MovementTargetPolicy;
 import com.google.gson.JsonArray;
@@ -1019,6 +1025,8 @@ public final class NpcTaskEngine {
                     case "build" -> tickBuild(work);
                     case "dragon" -> tickDragon(work);
                     case "inspect-machine", "machine-collect", "machine-feed", "me-request" -> tickMachineTask(work);
+                    case "inspect-magic", "cast-spell" -> tickMagicTask(work);
+                    case "inspect-backpack", "backpack-store", "backpack-take" -> tickBackpackTask(work);
                     case "macro" -> fail(work, "声明式技能应由控制服务展开", "MACRO_NOT_EXPANDED");
                     default -> fail(work, "不支持的 NPC 任务：" + work.kind, "UNSUPPORTED_TASK");
                 }
@@ -1219,6 +1227,8 @@ public final class NpcTaskEngine {
         npc.setTarget(null);
         ActiveWork current = active;
         active = null;
+        if (current != null) cancelMachineJob(current);
+        if (CompanionMagic.anyModLoaded() && npc.magic().casting()) npc.magic().cancel();
         if (current != null && !current.id.startsWith("local:")) {
             FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(current, "cancel-all-work");
             CodexNetwork.sendResult(npc, current.id, false, reason + recovery.detail(), code);
@@ -2042,7 +2052,8 @@ public final class NpcTaskEngine {
         }
         if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return;
         BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-        if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) {
+        Container container = StorageContainers.of(npc.level(), work.workstation, blockEntity);
+        if (container == null) {
             work.skippedStorageTargets.add(work.workstation);
             work.workstation = null;
             return;
@@ -4234,9 +4245,39 @@ public final class NpcTaskEngine {
         }
     }
 
+    private void tickBackpackTask(ActiveWork work) {
+        String itemId = string(work.spec, "itemId", "");
+        ResourceSelector selector = itemId.isBlank() ? null : ResourceSelector.parse(itemId);
+        BackpackTaskRunner.Result result = BackpackTaskRunner.run(work.kind, work.spec, npc,
+            selector == null ? null : selector::matches);
+        if (result.moved() > 0) {
+            work.completed += result.moved();
+            recordInventoryAction(work, work.kind);
+            npc.swing(InteractionHand.MAIN_HAND);
+        }
+        if (result.success()) complete(work, result.message());
+        else fail(work, result.message(), result.code());
+    }
+
+    private void tickMagicTask(ActiveWork work) {
+        if (work.magicTask == null) work.magicTask = MagicTaskRunner.start(work.kind, work.spec, npc, work.completed);
+        MagicTaskRunner.Step step = work.magicTask.tick();
+        work.completed = work.magicTask.casts();
+        switch (step) {
+            case MagicTaskRunner.Approach approach -> approach(work, approach.target(), approach.reach(), 1.1D);
+            case MagicTaskRunner.Progress progress -> {
+                npc.getNavigation().stop();
+                if (work.ticks % 10 == 0) progress(work, progress.value(), progress.message());
+            }
+            case MagicTaskRunner.Done done -> complete(work, done.message());
+            case MagicTaskRunner.Failed failed -> fail(work, failed.message(), failed.code());
+        }
+    }
+
     /** Every way a machine task ends unsuccessfully (failure, cancel, emergency stop) stops its AE2 crafting job. */
     private static void cancelMachineJob(ActiveWork work) {
         if (work.machineTask != null) work.machineTask.cancel();
+        if (work.magicTask != null) work.magicTask.cancel();
     }
 
     private void tickRetrieve(ActiveWork work) {
@@ -4277,7 +4318,8 @@ public final class NpcTaskEngine {
         }
         if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return;
         BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-        if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) {
+        Container container = StorageContainers.of(npc.level(), work.workstation, blockEntity);
+        if (container == null) {
             work.skippedStorageTargets.add(work.workstation);
             work.workstation = findHomeStorage(ResourceSelector.parse(requestedId), true, work, radius);
             return;
@@ -4328,9 +4370,8 @@ public final class NpcTaskEngine {
             double distance = npc.position().distanceTo(Vec3.atCenterOf(position));
             if (!HomeStoragePolicy.mayBatchRetrieve(distance, reach, processed)) continue;
             BlockEntity blockEntity = level.getBlockEntity(position);
-            if (!(blockEntity instanceof Container candidate)
-                || blockEntity instanceof AbstractFurnaceBlockEntity
-                || !containerContains(candidate, selector)) continue;
+            Container candidate = StorageContainers.of(level, position, blockEntity);
+            if (candidate == null || !containerContains(candidate, selector)) continue;
 
             int accepted = withdraw(candidate, requestedId, requested - moved);
             work.skippedStorageTargets.add(position.immutable());
@@ -4371,7 +4412,7 @@ public final class NpcTaskEngine {
         }
         if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return;
         BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-        if (!(blockEntity instanceof Container) || blockEntity instanceof AbstractFurnaceBlockEntity) {
+        if (StorageContainers.of(npc.level(), work.workstation, blockEntity) == null) {
             work.skippedStorageTargets.add(work.workstation);
             work.workstation = findHomeStorage(null, false, work, radius);
             if (work.workstation == null) work.workstation = createHomeStorageIfPossible(work, radius);
@@ -4670,7 +4711,8 @@ public final class NpcTaskEngine {
         }
         if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return;
         BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-        if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) {
+        Container container = StorageContainers.of(npc.level(), work.workstation, blockEntity);
+        if (container == null) {
             work.skippedStorageTargets.add(work.workstation);
             work.workstation = null;
             return;
@@ -4832,7 +4874,8 @@ public final class NpcTaskEngine {
             if (work.workstation != null) {
                 if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return false;
                 BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-                if (blockEntity instanceof Container container && !(blockEntity instanceof AbstractFurnaceBlockEntity)) {
+                Container container = StorageContainers.of(npc.level(), work.workstation, blockEntity);
+                if (container != null) {
                     int moved = withdraw(container, "minecraft:lead", 1);
                     container.setChanged();
                     if (moved > 0) {
@@ -5988,7 +6031,8 @@ public final class NpcTaskEngine {
         }
         if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return true;
         BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-        if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) {
+        Container container = StorageContainers.of(npc.level(), work.workstation, blockEntity);
+        if (container == null) {
             work.skippedStorageTargets.add(work.workstation);
             work.workstation = null;
             return true;
@@ -6493,10 +6537,8 @@ public final class NpcTaskEngine {
         }
         for (BlockPos position : NpcHomeStorage.findContainers(level, home, radius)) {
             if (work.skippedStorageTargets.contains(position)) continue;
-            BlockEntity blockEntity = level.getBlockEntity(position);
-            if (blockEntity instanceof Container container
-                && !(blockEntity instanceof AbstractFurnaceBlockEntity)
-                && containerProvisioningFoodCount(work, container) > 0) return position;
+            Container container = StorageContainers.of(level, position, level.getBlockEntity(position));
+            if (container != null && containerProvisioningFoodCount(work, container) > 0) return position;
         }
         return null;
     }
@@ -6530,6 +6572,10 @@ public final class NpcTaskEngine {
             if (moved >= requested) break;
             ItemStack stored = container.getItem(source);
             int wanted = Math.min(stored.getCount(), requested - moved);
+            if (container instanceof ItemHandlerContainer handler) {
+                moved += withdrawFromHandler(handler, source, wanted);
+                continue;
+            }
             ItemStack remainder = stored.copyWithCount(wanted);
             for (int target = 0; target < CodexNpcEntity.BACKPACK_SIZE && !remainder.isEmpty(); target++) {
                 remainder = npc.inventory().insertItem(target, remainder, false);
@@ -6556,7 +6602,13 @@ public final class NpcTaskEngine {
             if (moved >= requested) break;
             ItemStack stack = npc.inventory().getStackInSlot(source);
             int remaining = Math.min(stack.getCount(), requested - moved);
-            for (int target = 0; target < container.getContainerSize() && remaining > 0; target++) {
+            if (container instanceof ItemHandlerContainer handler) {
+                // Sophisticated storages: their own insert applies filters, memory slots and stack upgrades.
+                int count = handler.insert(stack, remaining);
+                stack.shrink(count);
+                moved += count;
+                remaining -= count;
+            } else for (int target = 0; target < container.getContainerSize() && remaining > 0; target++) {
                 if (!container.canPlaceItem(target, stack)) continue;
                 ItemStack existing = container.getItem(target);
                 if (existing.isEmpty()) {
@@ -6701,7 +6753,8 @@ public final class NpcTaskEngine {
         }
         work.noWorkTicks = 0;
         equipBestWeapon();
-        attack(target);
+        attack(target, MagicSpellPolicy.Mode.parse(string(work.spec, "useSpells", "full"), MagicSpellPolicy.Mode.FULL),
+            bool(work.spec, "useScrolls", false));
         if (work.ticks % 10 == 0) progress(work, Math.min(0.9, work.ticks / 200.0), "正在应对 " + target.getDisplayName().getString());
         if (work.ticks > 20 * 60 * 3) fail(work, "战斗超时，已停止追击", "COMBAT_TIMEOUT");
     }
@@ -7949,7 +8002,8 @@ public final class NpcTaskEngine {
         }
         if (!approachStorageTarget(work, work.workstation, 3.5, 1.08)) return true;
         BlockEntity blockEntity = npc.level().getBlockEntity(work.workstation);
-        if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) {
+        Container container = StorageContainers.of(npc.level(), work.workstation, blockEntity);
+        if (container == null) {
             work.skippedStorageTargets.add(work.workstation);
             work.workstation = null;
             return true;
@@ -9042,8 +9096,8 @@ public final class NpcTaskEngine {
         Map<String, Integer> counts = new HashMap<>();
         NpcHomeStorage.Home home = NpcHomeStorage.resolve(owner);
         for (BlockPos position : NpcHomeStorage.findContainers(level, home, HomeStoragePolicy.DEFAULT_RADIUS)) {
-            BlockEntity entity = level.getBlockEntity(position);
-            if (!(entity instanceof Container container) || entity instanceof AbstractFurnaceBlockEntity) continue;
+            Container container = StorageContainers.of(level, position, level.getBlockEntity(position));
+            if (container == null) continue;
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
                 ItemStack stack = container.getItem(slot);
                 if (selector.matches(stack)) counts.merge(itemId(stack), stack.getCount(), Integer::sum);
@@ -11197,8 +11251,21 @@ public final class NpcTaskEngine {
     }
 
     private void attack(LivingEntity target) {
+        attack(target, MagicSpellPolicy.Mode.FULL, false);
+    }
+
+    /**
+     * Melee plus, when the companion carries spell books or casting items, spells chosen by
+     * {@link CompanionMagic#combatStep}: heals and buffs first, then attack spells in range.
+     */
+    private void attack(LivingEntity target, MagicSpellPolicy.Mode spells, boolean scrolls) {
         double distance = npc.distanceTo(target);
         npc.getLookControl().setLookAt(target, 30.0F, 30.0F);
+        if (CompanionMagic.anyModLoaded() && npc.magic().combatStep(target, spells, scrolls)) {
+            npc.getNavigation().stop();
+            lowerShield();
+            return;
+        }
         updateShield(target, distance);
         if (distance > 2.8) {
             npc.getNavigation().moveTo(target, 1.25);
@@ -14306,7 +14373,13 @@ public final class NpcTaskEngine {
             ItemStack stack = npc.inventory().getStackInSlot(source);
             if (stack.isEmpty() || selector != null && !selector.matches(stack)) continue;
             int remaining = Math.min(stack.getCount(), requested - moved);
-            for (int target = 0; target < container.getContainerSize() && remaining > 0; target++) {
+            if (container instanceof ItemHandlerContainer handler) {
+                // Sophisticated storages: their own insert applies filters, memory slots and stack upgrades.
+                int count = handler.insert(stack, remaining);
+                stack.shrink(count);
+                moved += count;
+                remaining -= count;
+            } else for (int target = 0; target < container.getContainerSize() && remaining > 0; target++) {
                 if (!container.canPlaceItem(target, stack)) continue;
                 ItemStack existing = container.getItem(target);
                 if (existing.isEmpty()) {
@@ -14337,6 +14410,12 @@ public final class NpcTaskEngine {
             ItemStack stored = container.getItem(source);
             if (stored.isEmpty() || !selector.matches(stored)) continue;
             int wanted = Math.min(stored.getCount(), requested - moved);
+            if (container instanceof ItemHandlerContainer handler) {
+                int taken = withdrawFromHandler(handler, source, wanted);
+                if (taken <= 0) break;
+                moved += taken;
+                continue;
+            }
             ItemStack remainder = stored.copyWithCount(wanted);
             for (int target = 0; target < CodexNpcEntity.BACKPACK_SIZE && !remainder.isEmpty(); target++) {
                 remainder = npc.inventory().insertItem(target, remainder, false);
@@ -14351,13 +14430,37 @@ public final class NpcTaskEngine {
         return moved;
     }
 
+    /** Moves up to {@code wanted} items from one slot of a handler-backed storage into the NPC backpack. */
+    private int withdrawFromHandler(ItemHandlerContainer handler, int slot, int wanted) {
+        int moved = 0;
+        while (moved < wanted) {
+            ItemStack taken = handler.extract(slot, wanted - moved);
+            if (taken.isEmpty()) break;
+            int count = taken.getCount();
+            ItemStack rest = taken;
+            for (int target = 0; target < CodexNpcEntity.BACKPACK_SIZE && !rest.isEmpty(); target++) {
+                rest = npc.inventory().insertItem(target, rest, false);
+            }
+            handler.giveBack(rest);
+            moved += count - rest.getCount();
+            if (!rest.isEmpty()) break;
+        }
+        return moved;
+    }
+
     private int depositOrganizable(Container container, int requested) {
         int moved = 0;
         for (int source = 0; source < CodexNpcEntity.BACKPACK_SIZE && moved < requested; source++) {
             ItemStack stack = npc.inventory().getStackInSlot(source);
             if (!isOrganizable(source, stack)) continue;
             int remaining = Math.min(stack.getCount(), requested - moved);
-            for (int target = 0; target < container.getContainerSize() && remaining > 0; target++) {
+            if (container instanceof ItemHandlerContainer handler) {
+                // Sophisticated storages: their own insert applies filters, memory slots and stack upgrades.
+                int count = handler.insert(stack, remaining);
+                stack.shrink(count);
+                moved += count;
+                remaining -= count;
+            } else for (int target = 0; target < container.getContainerSize() && remaining > 0; target++) {
                 if (!container.canPlaceItem(target, stack)) continue;
                 ItemStack existing = container.getItem(target);
                 if (existing.isEmpty()) {
@@ -14397,6 +14500,15 @@ public final class NpcTaskEngine {
 
     private StorageSortResult organizeStorageTargets(ActiveWork work, List<NpcHomeStorage.StorageTarget> targets,
                                                     List<NpcHomeStorage.StorageTarget> sources) {
+        // Sophisticated storages keep memory slots and filters: press their own sort button instead
+        // of rewriting their slots, and leave them out of the cross-container shuffle.
+        for (NpcHomeStorage.StorageTarget target : sources) {
+            if (StorageContainers.managesOwnLayout(target.container())) {
+                SophisticatedStorage.wrapper(npc.level().getBlockEntity(target.position())).ifPresent(SophisticatedStorage::sort);
+            }
+        }
+        targets = targets.stream().filter(target -> !StorageContainers.managesOwnLayout(target.container())).toList();
+        sources = sources.stream().filter(target -> !StorageContainers.managesOwnLayout(target.container())).toList();
         List<StorageSnapshot> snapshots = new ArrayList<>();
         List<ItemStack> pool = new ArrayList<>();
         for (NpcHomeStorage.StorageTarget target : sources) {
@@ -14574,8 +14686,8 @@ public final class NpcTaskEngine {
         int available = 0;
         int remainingCapacity = requested;
         for (BlockPos position : NpcHomeStorage.findContainers(level, home, radius)) {
-            BlockEntity blockEntity = level.getBlockEntity(position);
-            if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) continue;
+            Container container = StorageContainers.of(level, position, level.getBlockEntity(position));
+            if (container == null) continue;
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
                 ItemStack stored = container.getItem(slot);
                 if (stored.isEmpty() || !selector.matches(stored)) continue;
@@ -14648,8 +14760,8 @@ public final class NpcTaskEngine {
         double nearestDistance = Double.MAX_VALUE;
         for (BlockPos position : NpcHomeStorage.findContainers(level, home, radius)) {
             if (work.skippedStorageTargets.contains(position)) continue;
-            BlockEntity blockEntity = level.getBlockEntity(position);
-            if (!(blockEntity instanceof Container container) || blockEntity instanceof AbstractFurnaceBlockEntity) continue;
+            Container container = StorageContainers.of(level, position, level.getBlockEntity(position));
+            if (container == null) continue;
             if (requireContents && (selector == null || !containerContains(container, selector))) continue;
             if (!requireContents && !containerHasSpace(container)) continue;
             double distance = npc.position().distanceToSqr(Vec3.atCenterOf(position));
@@ -15192,10 +15304,7 @@ public final class NpcTaskEngine {
 
     private BlockPos findStorage(int radius, int verticalRadius) {
         return findBlockAt(position -> {
-            BlockEntity blockEntity = npc.level().getBlockEntity(position);
-            if (!(blockEntity instanceof Container) || blockEntity instanceof AbstractFurnaceBlockEntity) return false;
-            String blockId = id(npc.level().getBlockState(position).getBlock());
-            return blockId.endsWith("chest") || blockId.endsWith("barrel") || blockId.endsWith("shulker_box");
+            return StorageContainers.isHomeStorage(npc.level(), position, npc.level().getBlockEntity(position));
         }, radius, verticalRadius);
     }
 
@@ -16894,6 +17003,7 @@ public final class NpcTaskEngine {
         private BlockPos gatherTimedTarget;
         private BlockPos workstation;
         private MachineTaskRunner machineTask;
+        private MagicTaskRunner magicTask;
         /** Restored from a save: an ME job was in flight, so the new runner re-attaches before ordering. */
         private boolean machineCraftOutstanding;
         private BlockPos taskOwnedWorkstation;

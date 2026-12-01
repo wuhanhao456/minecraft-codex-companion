@@ -1,5 +1,7 @@
 package cn.codex.minecraftbridge.forge;
 
+import cn.codex.minecraftbridge.forge.storage.StorageContainers;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -246,7 +248,8 @@ final class NpcHomeStorage {
         if (!allowsStorage(level, home, position, allowOutside)) return null;
         BlockEntity entity = level.getBlockEntity(position);
         if (!isStorageContainer(level, position, entity)) return null;
-        Container container = (Container) entity;
+        Container container = StorageContainers.of(level, position, entity);
+        if (container == null) return null;
         BlockState state = level.getBlockState(position);
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
             BlockPos other = position.relative(ChestBlock.getConnectedDirection(state));
@@ -374,9 +377,7 @@ final class NpcHomeStorage {
     }
 
     private static boolean isStorageContainer(ServerLevel level, BlockPos position, BlockEntity blockEntity) {
-        if (!(blockEntity instanceof Container) || blockEntity instanceof AbstractFurnaceBlockEntity) return false;
-        String id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(position).getBlock()).toString();
-        return id.endsWith("chest") || id.endsWith("barrel") || id.endsWith("shulker_box");
+        return StorageContainers.isHomeStorage(level, position, blockEntity);
     }
 
     static BlockPos findCraftingTable(ServerLevel level, Home home, int requestedRadius) {

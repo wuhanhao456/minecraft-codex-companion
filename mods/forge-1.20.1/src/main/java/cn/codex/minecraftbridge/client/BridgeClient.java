@@ -213,7 +213,13 @@ public final class BridgeClient {
         JsonArray capabilities = new JsonArray();
         CAPABILITIES.forEach(capabilities::add);
         // Modded machine tasks (AE2, Mekanism, Create, IE) are implemented by the NeoForge NPC only.
-        if ("neoforge-1.21.1".equals(config.backend())) capabilities.add("machines");
+        if ("neoforge-1.21.1".equals(config.backend())) {
+            capabilities.add("machines");
+            // Magic and Sophisticated mods must be installed on both sides, so the client's classpath tells.
+            if (classPresent("io.redspace.ironsspellbooks.api.spells.AbstractSpell")
+                || classPresent("com.hollingsworth.arsnouveau.api.spell.Spell")) capabilities.add("magic");
+            if (classPresent("net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem")) capabilities.add("backpacks");
+        }
         companion.add("capabilities", capabilities);
         companion.add("snapshot", actor.snapshot(minecraft));
         actor.decorateDescriptor(companion);
@@ -510,5 +516,14 @@ public final class BridgeClient {
     @FunctionalInterface
     public interface ActorFactory {
         CompanionActor create(CompanionActor.ProgressSink progressSink, CompanionActor.ResultSink resultSink, BridgeConfig config);
+    }
+
+    private static boolean classPresent(String name) {
+        try {
+            Class.forName(name, false, BridgeClient.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return false;
+        }
     }
 }

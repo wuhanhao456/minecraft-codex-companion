@@ -48,6 +48,14 @@ public final class CompanionServerPolicy {
     public boolean forceLoadTaskChunks = true;
     /** Live test fixtures run commands; on a server only operators may trigger them. */
     public boolean liveFixturesRequireOp = true;
+    /** Whether companions may cast spells from magic mods (Iron's Spells, Ars Nouveau). */
+    public boolean allowSpellcasting = true;
+    /** Whether companions may cast spells that break, place or change blocks. */
+    public boolean allowBlockAlteringSpells = false;
+    /** Spell ids (such as "irons_spellbooks:teleport") or Ars glyph ids companions never cast. */
+    public List<String> spellBlacklist = new ArrayList<>();
+    /** Highest spell level companions may cast. 0 disables the limit. */
+    public int maxSpellLevel = 0;
 
     private final transient Map<UUID, Long> lastTaskTick = new ConcurrentHashMap<>();
 
@@ -109,6 +117,9 @@ public final class CompanionServerPolicy {
         if (taskCooldownTicks > 1200) taskCooldownTicks = 1200;
         if (speechBroadcastRadius < 0) speechBroadcastRadius = 0;
         if (speechBroadcastRadius > 128) speechBroadcastRadius = 128;
+        if (spellBlacklist == null) spellBlacklist = new ArrayList<>();
+        spellBlacklist.removeIf(id -> id == null || id.isBlank());
+        if (maxSpellLevel < 0) maxSpellLevel = 0;
     }
 
     /**

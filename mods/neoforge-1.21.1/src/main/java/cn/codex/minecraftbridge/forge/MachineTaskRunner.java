@@ -2,6 +2,7 @@ package cn.codex.minecraftbridge.forge;
 
 import cn.codex.minecraftbridge.forge.machine.MachineAccess;
 import cn.codex.minecraftbridge.forge.machine.MachineAccessRegistry;
+import cn.codex.minecraftbridge.forge.storage.SophisticatedStorage;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -391,6 +392,8 @@ final class MachineTaskRunner {
         if (!tanks.isEmpty()) lines.add("液体：" + String.join("，", tanks));
         machine.status().ifPresent(status -> lines.add(MachineTaskPolicy.statusLine(
             status.working(), status.progress(), status.energyStored(), status.energyCapacity())));
+        SophisticatedStorage.wrapper(machine.level().getBlockEntity(machine.position()))
+            .ifPresent(wrapper -> lines.add("精妙存储：" + SophisticatedStorage.describe(wrapper)));
         return String.join("；", lines);
     }
 
