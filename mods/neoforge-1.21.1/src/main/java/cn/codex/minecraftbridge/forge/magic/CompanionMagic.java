@@ -59,7 +59,7 @@ public final class CompanionMagic {
     /** Free slot for the adapter running the current cast. */
     public @Nullable Object adapterState;
 
-    private record Session(MagicAdapter adapter, MagicAdapter.KnownSpell spell, MagicAdapter.Aim aim, long startedTick) {
+    private record Session(MagicAdapter adapter, MagicAdapter.KnownSpell spell, MagicAdapter.Aim aim, long startedTick, ItemStack source) {
     }
 
     private record Mirrored(Holder<Attribute> attribute, ResourceLocation id) {
@@ -307,7 +307,8 @@ public final class CompanionMagic {
             lastResult = failure.get();
             return failure;
         }
-        session = new Session(adapter, spell, aim, npc.level().getGameTime());
+        session = new Session(adapter, spell, aim, npc.level().getGameTime(),
+            npc.inventory().getStackInSlot(spell.inventorySlot()).copyWithCount(1));
         if (spell.role() == MagicSpellPolicy.Role.SELF) buffUseTicks.put(spell.spellId(), npc.level().getGameTime());
         lastResult = "正在施放 " + spell.displayName();
         return Optional.empty();
@@ -373,19 +374,34 @@ public final class CompanionMagic {
             adapterState = null;
             if (lastResult.startsWith("正在施放")) {
                 // Only a cast that ran to the end spends a scroll and counts as done.
-                if (current.spell().scroll()) consumeScroll(current.spell());
+                if (current.spell().scroll()) consumeScroll(current.spell(), current.source());
                 lastResult = "已施放 " + current.spell().displayName();
             }
             invalidateSpells();
         }
     }
 
-    private void consumeScroll(MagicAdapter.KnownSpell spell) {
-        ItemStack stack = npc.inventory().getStackInSlot(spell.inventorySlot());
-        if (stack.isEmpty()) return;
-        stack = stack.copy();
+    /**
+     * Spends the scroll the cast was started from. The slot may have changed while the spell
+     * charged, so only a stack that is still that same scroll is shrunk; if it moved, the first
+     * matching stack is used, and if it is gone nothing else is touched.
+     */
+    private void consumeScroll(MagicAdapter.KnownSpell spell, ItemStack scroll) {
+        if (scroll.isEmpty()) return;
+        int slot = spell.inventorySlot();
+        if (!ItemStack.isSameItemSameComponents(npc.inventory().getStackInSlot(slot), scroll)) {
+            slot = -1;
+            for (int index = 0; index < CodexNpcEntity.INVENTORY_SIZE; index++) {
+                if (ItemStack.isSameItemSameComponents(npc.inventory().getStackInSlot(index), scroll)) {
+                    slot = index;
+                    break;
+                }
+            }
+            if (slot < 0) return;
+        }
+        ItemStack stack = npc.inventory().getStackInSlot(slot).copy();
         stack.shrink(1);
-        npc.inventory().setStackInSlot(spell.inventorySlot(), stack);
+        npc.inventory().setStackInSlot(slot, stack);
     }
 
     // ---------------------------------------------------------------- combat
