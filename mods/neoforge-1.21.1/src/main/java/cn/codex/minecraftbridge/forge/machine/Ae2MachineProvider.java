@@ -260,7 +260,7 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                 if (key == null) return Optional.empty();
                 Object craftingService = Reflect.call(api.grid, grid, "getCraftingService");
                 for (Object cpu : cpus(api, craftingService)) {
-                    if (runs(api, cpu, key)) return Optional.of(Ae2CraftRequest.adopt(api, craftingService, source, key, cpu));
+                    if (runs(api, cpu, key)) return Optional.of(Ae2CraftRequest.adopt(api, craftingService, source, key));
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Nothing to resume; the caller orders a new job.
@@ -367,6 +367,12 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
         private String detail = "";
         private @Nullable Object link;
         private @Nullable Object cpu;
+        /**
+         * Re-attached after a reload. AE2 keeps no owner on a job, so another job for the same item
+         * cannot be told apart: such a request only waits until no CPU crafts the item and never
+         * cancels anything.
+         */
+        private boolean adopted;
 
         private Ae2CraftRequest(Api api, Object craftingService, @Nullable Future<?> calculation, Object source, Object key) {
             this.api = api;
@@ -376,9 +382,9 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
             this.key = key;
         }
 
-        static Ae2CraftRequest adopt(Api api, Object craftingService, Object source, Object key, Object cpu) {
+        static Ae2CraftRequest adopt(Api api, Object craftingService, Object source, Object key) {
             Ae2CraftRequest request = new Ae2CraftRequest(api, craftingService, null, source, key);
-            request.cpu = cpu;
+            request.adopted = true;
             request.state = CraftState.RUNNING;
             return request;
         }
@@ -394,6 +400,10 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                     } else if (Boolean.TRUE.equals(Reflect.call(api.link, link, "isDone"))) {
                         state = CraftState.DONE;
                     }
+                } else if (state == CraftState.RUNNING && adopted) {
+                    boolean anyRunning = false;
+                    for (Object candidate : cpus(api, craftingService)) anyRunning |= runs(api, candidate, key);
+                    if (!anyRunning) state = CraftState.DONE;
                 } else if (state == CraftState.RUNNING && cpu != null && !runs(api, cpu, key)) {
                     // The job finished (or a player cancelled it in the CPU screen); its output is in the network.
                     state = CraftState.DONE;
