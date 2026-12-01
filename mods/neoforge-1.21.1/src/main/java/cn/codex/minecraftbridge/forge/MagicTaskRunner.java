@@ -54,6 +54,8 @@ final class MagicTaskRunner {
     private final Predicate<LivingEntity> mayAttack;
     private int casts;
     private boolean started;
+    /** The cast this runner started; other casts (combat automation) are never touched. */
+    private long sessionId;
     private int waitedTicks;
     private @Nullable LivingEntity targetEntity;
 
@@ -72,7 +74,7 @@ final class MagicTaskRunner {
 
     /** Stops a cast this task started. */
     void cancel() {
-        if (started && npc.magic().casting()) npc.magic().cancel();
+        if (started && npc.magic().currentSessionId() == sessionId) npc.magic().cancel();
     }
 
     Step tick() {
@@ -84,9 +86,10 @@ final class MagicTaskRunner {
         if (!CompanionMagic.settings().enabled()) return new Failed("服务器已禁止伙伴施法", "SPELLCASTING_DISABLED");
 
         if (started) {
-            if (magic.casting()) return new Progress(progress(0.5D), magic.lastResult());
+            if (magic.currentSessionId() == sessionId) return new Progress(progress(0.5D), magic.lastResult());
             started = false;
-            String result = magic.lastResult();
+            String result = magic.resultOf(sessionId);
+            if (result == null) result = "施法结果未知";
             if (!result.startsWith("已施放")) return new Failed(result, "SPELL_FAILED");
             casts++;
             if (casts >= repeat) return new Done(repeat == 1 ? result : result + "（共 " + casts + " 次）");
@@ -117,6 +120,7 @@ final class MagicTaskRunner {
             }
         }
 
+        if (magic.casting()) return new Progress(progress(0.0D), "等待当前施法结束");
         Optional<String> rejected = magic.rejectReason(spell);
         if (rejected.isPresent()) {
             String reason = rejected.get();
@@ -129,6 +133,7 @@ final class MagicTaskRunner {
         Optional<String> failure = magic.cast(spell, aim);
         if (failure.isPresent()) return new Failed(failure.get(), "SPELL_FAILED");
         started = true;
+        sessionId = magic.lastStartedSessionId();
         return new Progress(progress(0.1D), "正在施放 " + spell.displayName());
     }
 

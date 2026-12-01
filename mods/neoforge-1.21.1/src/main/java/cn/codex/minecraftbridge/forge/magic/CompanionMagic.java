@@ -56,10 +56,18 @@ public final class CompanionMagic {
     private long cachedSpellsTick;
     private boolean spellsCached;
     private String lastResult = "";
+    private long sessionCounter;
+    /** Final result of recent casts by session id, so a task can read its own cast's outcome. */
+    private final Map<Long, String> finishedResults = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, String> eldest) {
+            return size() > 16;
+        }
+    };
     /** Free slot for the adapter running the current cast. */
     public @Nullable Object adapterState;
 
-    private record Session(MagicAdapter adapter, MagicAdapter.KnownSpell spell, MagicAdapter.Aim aim, long startedTick, ItemStack source) {
+    private record Session(long id, MagicAdapter adapter, MagicAdapter.KnownSpell spell, MagicAdapter.Aim aim, long startedTick, ItemStack source) {
     }
 
     private record Mirrored(Holder<Attribute> attribute, ResourceLocation id) {
@@ -123,8 +131,18 @@ public final class CompanionMagic {
     public FakePlayer caster() {
         ServerLevel level = level();
         ServerPlayer owner = npc.owner();
-        GameProfile profile = owner == null ? new GameProfile(npc.getUUID(), npc.companionName()) : owner.getGameProfile();
+        // Keep the owner's identity while they are offline, so a running cast and its cooldowns stay with it.
+        UUID id = owner != null ? owner.getUUID() : npc.ownerUuid().orElse(npc.getUUID());
+        GameProfile profile = owner != null ? owner.getGameProfile()
+            : caster != null && caster.getUUID().equals(id) ? caster.getGameProfile()
+            : new GameProfile(id, npc.companionName());
         if (caster != null && (caster.level() != level || !caster.getUUID().equals(profile.getId()))) {
+            if (session != null) {
+                // The old caster carried the cast; it cannot continue on a new player.
+                finish(session, session.spell().displayName() + " 施法中断（施法者已更换）");
+                session = null;
+                adapterState = null;
+            }
             CompoundTag carry = new CompoundTag();
             FakePlayer previous = caster;
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.save(previous, carry));
@@ -312,7 +330,7 @@ public final class CompanionMagic {
             lastResult = failure.get();
             return failure;
         }
-        session = new Session(adapter, spell, aim, npc.level().getGameTime(),
+        session = new Session(++sessionCounter, adapter, spell, aim, npc.level().getGameTime(),
             npc.inventory().getStackInSlot(spell.inventorySlot()).copyWithCount(1));
         if (spell.role() == MagicSpellPolicy.Role.SELF) buffUseTicks.put(spell.spellId(), npc.level().getGameTime());
         lastResult = "正在施放 " + spell.displayName();
@@ -328,6 +346,26 @@ public final class CompanionMagic {
             }
         }
         return Optional.empty();
+    }
+
+    /** Id of the running cast, or 0 when none is running. */
+    public long currentSessionId() {
+        return session == null ? 0L : session.id();
+    }
+
+    /** Id of the cast started by the last successful {@link #cast}. */
+    public long lastStartedSessionId() {
+        return sessionCounter;
+    }
+
+    /** Final result of a finished cast, or null while it runs or once it is forgotten. */
+    public @Nullable String resultOf(long sessionId) {
+        return finishedResults.get(sessionId);
+    }
+
+    private void finish(Session finished, String result) {
+        lastResult = result;
+        finishedResults.put(finished.id(), result);
     }
 
     public boolean casting() {
@@ -350,6 +388,7 @@ public final class CompanionMagic {
             if (current != null) safely(() -> current.adapter().cancel(this));
         } finally {
             adapterState = null;
+            if (current != null) finish(current, current.spell().displayName() + " 施法已取消");
         }
     }
 
@@ -393,6 +432,7 @@ public final class CompanionMagic {
                 if (current.spell().scroll()) consumeScroll(current.spell(), current.source());
                 lastResult = "已施放 " + current.spell().displayName();
             }
+            finish(current, lastResult);
             invalidateSpells();
         }
     }
