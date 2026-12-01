@@ -23,9 +23,17 @@ git commit -am "Release 0.1.15"   # 合并到 main
 
 合并到 `main` 后 CI 先跑；CI 通过时，发布工作流发现 `v0.1.15` 还没有 Release，就会：
 
-1. 在 Windows 上构建并扫描 Setup EXE、AgentKit ZIP、NeoForge 1.21.1 与 Forge 1.20.1 桥接 JAR；
+1. 在 Windows 上构建 Setup EXE（用 ClamAV 扫描）、AgentKit ZIP、NeoForge 1.21.1 与 Forge 1.20.1 桥接 JAR；
 2. 创建标签 `v0.1.15` 和对应的 GitHub Release，标记为最新稳定版，说明里附 SHA-256 和自动生成的更新记录；
 3. 只保留最新 3 个 Release，更早的 Release 连同附件一起删除（git 标签保留，旧版本仍可检出）。数量由 `release.yml` 里的 `KEEP_RELEASES` 控制。
+
+**EXE 没变就不重新编译。** 发布前会对所有可能进入 EXE 和 JAR 的源文件算一个哈希（先把版本号抹掉，单纯改版本号不算变更），并和最新 Release 记录的哈希比较：
+
+- 相同：直接沿用上一个 Release 的 Setup EXE 和两个 JAR（按它公布的 SHA-256 校验后再上传），只重新打 AgentKit ZIP，几分钟就能发完。沿用的 EXE 内部显示的仍是上一版的版本号。
+- 不同，或上一个 Release 没有记录哈希：完整重新编译并用 ClamAV 扫描。
+- 想强制重编：在 Actions 页面手动运行 Release，勾选 `force-rebuild`。
+
+不计入哈希的只有：`docs/`、`.github/`、`agent-kit/`、根目录的 `*.md`、测试文件。
 
 版本号带 `-`（如 `0.2.0-beta.1`）时发布为预发布版，不会成为“最新版”。
 
