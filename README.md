@@ -41,18 +41,17 @@ Movement, gathering, crafting, smelting, storage, combat, dragon care, and const
 
 ## Download
 
-GitHub Releases provide two editions:
+[GitHub Releases](https://github.com/wuhanhao456/minecraft-codex-companion/releases) provide these assets:
 
-- **[Windows Setup EXE](https://github.com/Hakurei-git/minecraft-codex-companion/releases/latest)**: the complete edition for normal Windows users. It installs the local runtime plus Forge 1.20.1 and NeoForge 1.21.1 bridges without requiring Node.js or a manual mod build.
-- **[AgentKit ZIP](https://github.com/Hakurei-git/minecraft-codex-companion/releases/tag/v0.1.14)**: a small Skill and MCP import package for supported AI clients. It contains instructions and a loopback MCP example, not the game runtime. The EXE-installed control service and Minecraft bridge must still be running on the same PC.
-
-The installer does not embed or migrate accounts, API keys, Antigravity conversations, Minecraft worlds, or machine-specific paths.
+- **`MinecraftCodexCompanion-Portable-win-x64.zip`** contains the Windows launcher, Node.js, Dashboard, local control service, and both Minecraft bridges. Extract the complete ZIP and run `MinecraftCodexCompanion.exe` from the extracted folder.
+- **`MinecraftCodexCompanion-AgentKit-*.zip`** contains the Skill and MCP settings for an external Agent. Keep the portable app and Minecraft running when using it.
+- **Bridge JARs** are also available separately for manual deployment. Use the JAR for the loader and Minecraft version of your instance.
 
 ## Two-minute setup
 
-1. Download the Windows Setup EXE from the latest release and verify the published SHA-256.
+1. Download the Windows portable ZIP, verify its published SHA-256, extract it, and open `MinecraftCodexCompanion.exe`.
 2. Select the detected HMCL launcher and a Forge 1.20.1 or NeoForge 1.21.1 source instance, then choose your player name, companion name, persona, and optional 128×64 Forge NPC skin.
-3. Let the EXE update and directly launch that exact HMCL source instance, then enter a disposable world for the first check. Forge 1.20.1 and NeoForge 1.21.1 (bridge 0.3.0 and later) both provide an independent in-world NPC.
+3. Let the portable launcher update and directly launch that exact HMCL source instance, then enter a disposable world for the first check. Forge 1.20.1 and NeoForge 1.21.1 (bridge 0.3.0 and later) both provide an independent in-world NPC.
 4. Open the local Dashboard, select Codex, a Claude-compatible provider, or Antigravity MCP, and configure free chat and optional Smart AI. Press `T` in Minecraft to start talking or assigning work.
 
 ## Compatibility and automatic discovery
@@ -65,7 +64,7 @@ On first launch, the portable app checks a bounded set of user-level locations f
 
 The app does not recursively scan drives or read account files. Incorrect or missing results can be replaced with the Browse controls. `MC_HMCL_PATH`, `MC_MINECRAFT_ROOT`, and `MC_ANTIGRAVITY_CONFIG_PATH` are optional explicit overrides.
 
-Release acceptance covers the two HMCL source-loader paths packaged by the EXE: **Forge 1.20.1 with an in-world NPC** and **NeoForge 1.21.1 with a client-player bridge**, including a reused fixed Antigravity conversation and natural-language Minecraft `T` chat. HMCL Microsoft-account login and the official Minecraft Launcher have not completed live acceptance, so this release does not claim support for those flows.
+The portable ZIP bundles **Forge 1.20.1** and **NeoForge 1.21.1** bridges. Both provide an independent in-world NPC. HMCL Microsoft-account login and the official Minecraft Launcher have not completed live acceptance, so this release does not claim support for those flows.
 
 ## Tested mod integrations
 
@@ -76,7 +75,7 @@ The Forge bridge contains explicit adapters for these optional third-party drago
 | Book of Dragons | `bookofdragons` | `bookofdragons-1.31-1.20.1` | Observe ownership/state, feed, heal, tame, egg care, follow/stay, mount/dismount, shared riding, flight, landing, recall, terrain recovery, and combat assistance |
 | Saints Dragons | `saintsdragons` | `saintsdragons-0.8.2+forge-1.20.1-alpha` | Observe ownership/state, feed, heal, tame, egg care, follow/stay, mount/dismount, shared riding, flight, landing, recall, terrain recovery, and combat assistance |
 
-These third-party mod JARs are **not bundled** in either release asset. The EXE preserves compatible mods already present in the selected HMCL source instance while installing its loader-specific bridge directly. The versions above are the live-tested compatibility targets; other releases may change their internal entity APIs and are not claimed as verified.
+These third-party mod JARs are **not bundled** in either release asset. The portable launcher preserves compatible mods already present in the selected HMCL source instance while installing its loader-specific bridge directly. The versions above are the live-tested compatibility targets; other releases may change their internal entity APIs and are not claimed as verified.
 
 ## Language support
 
@@ -123,9 +122,15 @@ The control service listens on loopback by default:
 - MCP: `http://127.0.0.1:8765/mcp`
 - Game bridge: `ws://127.0.0.1:8765/bridge`
 
+## Use from an external Agent
+
+Connect the Agent to `http://127.0.0.1:8765/mcp` over Streamable HTTP. If it only supports stdio, use the ZIP's `runtime/node.exe` with the absolute path to `apps/control-plane/dist/mcp-stdio.js` as its argument. Both connect to the running local app.
+
+Start with `mc_get_context` to discover the companion and read its surroundings. Use the same explicit `owner` for the controller lease and actions. Use `mc_list_goals` to recover an existing objective, `mc_wait_task` when a follow-up depends on the result, and `mc_retry_task` with the same task ID after fixing a retryable failure.
+
 ## Direct HMCL source instance
 
-The current EXE does not create or launch a `-Codex` clone. It installs or updates only the managed bridge/configuration files in the selected Forge 1.20.1 or NeoForge 1.21.1 source instance, switches HMCL to that exact instance, verifies the launch-button instance name, and starts it directly. Back up important worlds and use a disposable test world for the first check.
+The portable launcher installs or updates only the managed bridge/configuration files in the selected Forge 1.20.1 or NeoForge 1.21.1 source instance, switches HMCL to that exact instance, verifies the launch-button instance name, and starts it directly. Back up important worlds and use a disposable test world for the first check.
 
 The Forge NPC has independent health, hunger, equipment, and inventory. Right-click to open its inventory; sneak-right-click toggles follow and stay. Dashboard and MCP controls also provide summon, recall, follow, and stay actions. Since bridge 0.3.0 the NeoForge 1.21.1 bridge ships the same NPC, task engine and network protocol, ported from the Forge module.
 
@@ -134,7 +139,7 @@ The Forge NPC has independent health, hunger, equipment, and inventory. Right-cl
 Install the same bridge JAR on the dedicated server and on every player's client. The NPC and task engine run on the server; each player keeps running the control service and AI on their own PC, so API keys never leave that machine.
 
 1. Put `minecraft_codex_bridge-neoforge-1.21.1-*.jar` in the server's `mods` folder and start it once; it writes `config/minecraft-codex-companion-server.json`.
-2. Players who want a companion install the EXE as usual, start the local control service and join. Their client sends the companion name, material mode and food reserve chosen in the Dashboard; each player's companion keeps its own settings.
+2. Players who want a companion start the portable app and join the server. Their client sends the companion name, material mode and food reserve chosen in the Dashboard; each player's companion keeps its own settings.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -211,7 +216,7 @@ npm run release:single-exe
 npm run release:agent-kit
 ```
 
-Release builds verify package integrity and perform local privacy scans. Published artifacts must not contain API keys, Base URL profiles, bridge tokens, local state, account files, conversations, Minecraft worlds, logs, screenshots, or absolute build-machine paths. The development EXE is currently not Authenticode-signed; verify its published SHA-256 before running it.
+Release builds verify package integrity and perform local privacy scans. Published artifacts must not contain API keys, Base URL profiles, bridge tokens, local state, account files, conversations, Minecraft worlds, logs, screenshots, or absolute build-machine paths. Verify the portable ZIP with the published SHA-256 before extracting it.
 
 ## Community and contributing
 

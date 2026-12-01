@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BackendTaskFailure } from "./backend.js";
 import { BUILTIN_BUILD_IDS } from "./builtin-content.js";
 import { ControlService } from "./control-service.js";
 import { createMinecraftMcpServer } from "./mcp-server.js";
@@ -63,6 +64,7 @@ describe("Minecraft MCP server", () => {
       "mc_delete_skill",
       "mc_emergency_stop",
       "mc_find_item",
+      "mc_get_context",
       "mc_get_goal",
       "mc_get_plan",
       "mc_get_task",
@@ -72,6 +74,7 @@ describe("Minecraft MCP server", () => {
       "mc_list_chat_messages",
       "mc_list_companions",
       "mc_list_facilities",
+      "mc_list_goals",
       "mc_list_skills",
       "mc_observe",
       "mc_pause_goal",
@@ -82,11 +85,124 @@ describe("Minecraft MCP server", () => {
       "mc_register_facility",
       "mc_release_control",
       "mc_resume_goal",
+      "mc_retry_task",
       "mc_save_skill",
       "mc_submit_ai_decision",
       "mc_submit_goal",
+      "mc_wait_task",
     ]);
   }, 10_000);
+
+  it("selects only an unambiguous companion and sends a bounded text-compatible snapshot", async () => {
+    const service = new ControlService();
+    const client = await createClient(service);
+    const getContext = (args = {}) => client.callTool({ name: "mc_get_context", arguments: args });
+    expect((await getContext()).structuredContent).toEqual({ companions: [], selectedCompanionId: null, snapshot: null });
+
+    service.registerBackend(new SimulatorBackend());
+    const context = await getContext({ entityLimit: 1, includeInventory: true });
+    expect(context.structuredContent).toMatchObject({
+      selectedCompanionId: "codex-sim",
+      companions: [{ id: "codex-sim", connected: true }],
+      snapshot: {
+        nearbyEntityCount: 2,
+        nearbyEntities: [{ id: "player-owner" }],
+        inventory: expect.arrayContaining([{ id: "minecraft:oak_log", count: 8 }]),
+      },
+    });
+    const text = (context.content as Array<{ text: string }>)[0]!.text;
+    expect(JSON.parse(text)).toEqual(context.structuredContent);
+    expect((context.structuredContent as { companions: object[] }).companions[0]).not.toHaveProperty("snapshot");
+    const full = await client.callTool({ name: "mc_observe", arguments: { companionId: "codex-sim" } });
+    expect(text.length).toBeLessThan(JSON.stringify(full.structuredContent).length);
+
+    service.registerBackend(new SimulatorBackend("second-bot"));
+    expect((await getContext()).structuredContent).toMatchObject({ selectedCompanionId: null, snapshot: null });
+    expect((await getContext({ companionId: "second-bot" })).structuredContent).toMatchObject({
+      selectedCompanionId: "second-bot",
+      companions: [{ id: "second-bot" }],
+    });
+  });
+
+  it("finds existing goals by world and companion with a bounded result", async () => {
+    const service = new ControlService();
+    service.registerBackend(new SimulatorBackend());
+    service.registerBackend(new SimulatorBackend("second-bot"));
+    const client = await createClient(service);
+    async function submit(companionId: string, title: string) {
+      return (await client.callTool({
+        name: "mc_submit_goal",
+        arguments: { companionId, spec: { title, objective: "Make an iron pickaxe", requestedBy: "Player" } },
+      })).structuredContent as { goal: { id: string } };
+    }
+    await submit("second-bot", "Other companion");
+    const first = await submit("codex-sim", "Existing goal");
+    await submit("codex-sim", "Another goal");
+    await client.callTool({ name: "mc_pause_goal", arguments: { goalId: first.goal.id } });
+    const result = await client.callTool({
+      name: "mc_list_goals",
+      arguments: { companionId: "codex-sim", worldId: "simulated-dragon-world", status: "paused", limit: 1 },
+    });
+    expect(result.structuredContent).toMatchObject({
+      goals: [{ id: first.goal.id, title: "Existing goal", status: "paused" }], total: 1,
+    });
+  });
+
+  it("returns a terminal task and retries it in place using its original lease", async () => {
+    const service = new ControlService();
+    const backend = new SimulatorBackend();
+    vi.spyOn(backend, "runTask")
+      .mockRejectedValueOnce(new BackendTaskFailure("PATH_BLOCKED", "Path blocked"))
+      .mockResolvedValueOnce("Arrived");
+    service.registerBackend(backend);
+    const client = await createClient(service);
+    const owner = "test-agent";
+    await client.callTool({ name: "mc_acquire_control", arguments: { companionId: backend.id, owner } });
+    const assigned = await client.callTool({
+      name: "mc_assign_task",
+      arguments: {
+        companionId: backend.id, owner,
+        spec: { kind: "move", requestedBy: "Player", target: { x: 1, y: 70, z: 1 } },
+      },
+    });
+    const { task } = assigned.structuredContent as { task: { id: string } };
+    const wait = () => client.callTool({ name: "mc_wait_task", arguments: { taskId: task.id, waitSeconds: 2 } });
+    expect((await wait()).structuredContent).toMatchObject({
+      task: { status: "failed", error: { code: "PATH_BLOCKED", retryable: true } }, timedOut: false,
+    });
+    const blocked = await client.callTool({
+      name: "mc_retry_task", arguments: { taskId: task.id, owner: "other-agent" },
+    });
+    expect(blocked.isError).toBe(true);
+    expect(JSON.stringify(blocked.content)).toContain("LEASE_CONFLICT");
+    await client.callTool({ name: "mc_retry_task", arguments: { taskId: task.id, owner } });
+    expect((await wait()).structuredContent).toMatchObject({
+      task: { id: task.id, status: "succeeded", message: "Arrived" }, timedOut: false,
+    });
+  });
+
+  it("leaves a paused task running locally after timeout and wakes on emergency cancellation", async () => {
+    const service = new ControlService();
+    const backend = new SimulatorBackend();
+    vi.spyOn(backend, "runTask").mockImplementation(async (_task, callbacks, signal) => {
+      callbacks.onProgress(0.25, "Game paused task", "paused");
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    });
+    service.registerBackend(backend);
+    const task = service.assignTask(backend.id, {
+      kind: "move", requestedBy: "Player", target: { x: 1, y: 70, z: 1 },
+    });
+    const client = await createClient(service);
+    const args = { name: "mc_wait_task", arguments: { taskId: task.id, waitSeconds: 1 } };
+    expect((await client.callTool(args)).structuredContent).toMatchObject({
+      task: { status: "paused", progress: 0.25 }, timedOut: true,
+    });
+    const waiting = service.waitForTask(task.id, 10, new AbortController().signal);
+    await service.emergencyStop();
+    await expect(waiting).resolves.toMatchObject({ status: "cancelled" });
+  });
 
   it("serves local gameplay knowledge through MCP without a provider call", async () => {
     const service = new ControlService();

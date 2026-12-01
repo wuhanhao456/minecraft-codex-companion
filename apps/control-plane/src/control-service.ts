@@ -47,7 +47,7 @@ import {
   workGraphSchema,
 } from "@mc/protocol";
 import { BackendTaskFailure, type CompanionBackend, type TaskCallbacks } from "./backend.js";
-import type { AgentAdvanceResult, AiDecisionMutationOptions, ChatDeliveryOptions, FacilityDraft } from "./control-api.js";
+import { isTerminalTask, type AgentAdvanceResult, type AiDecisionMutationOptions, type ChatDeliveryOptions, type FacilityDraft } from "./control-api.js";
 import { AgentJournal, type AgentJournalState } from "./agent-journal.js";
 import { BuildPlanStore } from "./build-plan-store.js";
 import { importBuildDraft } from "./build-importer.js";
@@ -1271,6 +1271,36 @@ export class ControlService {
     return task;
   }
 
+  async waitForTask(id: string, waitSeconds: number, signal: AbortSignal): Promise<TaskRecord> {
+    const task = this.getTask(id);
+    signal.throwIfAborted();
+    if (waitSeconds <= 0 || isTerminalTask(task)) return task;
+
+    return new Promise<TaskRecord>((resolve, reject) => {
+      const finish = () => {
+        cleanup();
+        resolve(task);
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal.reason);
+      };
+      const unsubscribe = this.events.subscribe((event) => {
+        if (isTerminalTask(task) && (
+          event.data?.taskId === task.id ||
+          (event.type === "connection" && event.companionId === task.companionId)
+        )) finish();
+      });
+      const timeout = setTimeout(finish, waitSeconds * 1_000);
+      const cleanup = () => {
+        clearTimeout(timeout);
+        unsubscribe();
+        signal.removeEventListener("abort", abort);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+    });
+  }
+
   listBuildPlans(): BuildPlan[] {
     return this.buildPlans.list();
   }
@@ -1538,7 +1568,7 @@ export class ControlService {
     this.events.publish({
       type: "task",
       companionId: runtime.backend.id,
-      message: `建造任务已从失败点重新入队：${task.id}`,
+      message: `任务已从失败点重新入队：${task.id}`,
       data: { taskId: task.id, progress: task.progress, resumed: true },
     });
     void this.#pump(runtime);
@@ -1721,11 +1751,16 @@ export class ControlService {
     this.#controllers.clear();
     this.#macroSteps.clear();
     for (const task of this.#tasks.values()) {
-      if (task.status === "running" || task.status === "queued") {
-        task.status = "cancelled";
-        task.message = "紧急停止";
-        task.finishedAt = new Date().toISOString();
-      }
+      if (isTerminalTask(task)) continue;
+      task.status = "cancelled";
+      task.message = "紧急停止";
+      task.finishedAt = stoppedAt;
+      this.events.publish({
+        type: "task",
+        companionId: task.companionId,
+        message: task.message,
+        data: { taskId: task.id },
+      });
     }
     const stopResults = await Promise.allSettled([...this.#companions.values()].map(async (runtime) => {
       runtime.queue = [];

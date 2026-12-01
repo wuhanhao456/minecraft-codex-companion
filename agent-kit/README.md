@@ -10,8 +10,8 @@ Two editions are published:
 
 | Edition | Intended user | Standalone |
 | --- | --- | --- |
-| `MinecraftCodexCompanion-Setup.exe` | Windows users who want an install-and-run application | Yes. It contains the local service, setup UI, and Forge installation resources. |
-| `MinecraftCodexCompanion-AgentKit-v0.1.14.zip` | Users who want Codex, Claude, Antigravity, or another MCP-capable AI to control the NPC | No. It connects to the local service installed by the EXE on the same PC. |
+| `MinecraftCodexCompanion-Portable-win-x64.zip` | Windows users running Minecraft Companion | Yes. It contains the launcher, local service and both game bridges. |
+| `MinecraftCodexCompanion-AgentKit-v0.1.15.zip` | Users who want Codex, Claude, Antigravity, or another MCP-capable AI to control the NPC | No. It connects to the local service started by the portable launcher on the same PC. |
 
 The Skill teaches the AI how to observe, plan, enforce safety, submit work, and recover failures. MCP is the tool channel that actually reads Minecraft state and performs actions. A Skill without MCP is documentation only. MCP without the Skill can work, but complex planning, delivery, and recovery are more reliable when both are installed.
 
@@ -39,7 +39,7 @@ README.zh-CN.md
 
 ### Prerequisites
 
-1. Run `MinecraftCodexCompanion-Setup.exe` on Windows and finish first-time setup.
+1. Extract the portable ZIP on Windows, run `MinecraftCodexCompanion.exe` and finish first-time setup.
 2. Start the isolated Forge 1.20.1 instance created through HMCL and enter a world.
 3. Confirm that the NPC is visible in Minecraft and connected in the Dashboard.
 4. Use an AI client that supports local Skills, Streamable HTTP MCP, or both.
@@ -48,15 +48,15 @@ AgentKit does not need and must not contain your API key. Configure Codex, a Cla
 
 ### Optional supported dragon mods
 
-The local Forge bridge has dedicated adapters for Book of Dragons (`bookofdragons`, live-tested `bookofdragons-1.31-1.20.1`) and Saints Dragons (`saintsdragons`, live-tested `saintsdragons-0.8.2+forge-1.20.1-alpha`). The MCP exposes care, follow/stay, riding, shared seating, flight, landing, recall, terrain recovery, and combat-assist actions when a compatible entity is present. AgentKit and the EXE do not redistribute those third-party JARs; install them in the HMCL source instance separately.
+The local Forge bridge has dedicated adapters for Book of Dragons (`bookofdragons`, live-tested `bookofdragons-1.31-1.20.1`) and Saints Dragons (`saintsdragons`, live-tested `saintsdragons-0.8.2+forge-1.20.1-alpha`). The MCP exposes care, follow/stay, riding, shared seating, flight, landing, recall, terrain recovery, and combat-assist actions when a compatible entity is present. AgentKit and the portable app do not redistribute those third-party JARs; install them in the HMCL source instance separately.
 
-### Step 1: prepare the EXE and Minecraft
+### Step 1: prepare the portable app and Minecraft
 
-1. Run `MinecraftCodexCompanion-Setup.exe`. It verifies and expands the local runtime, then opens the setup application.
+1. Extract the portable ZIP and open `MinecraftCodexCompanion.exe` from the extracted folder.
 2. Select HMCL, the Minecraft root, and a Forge 1.20.1 source instance. Use Browse if bounded automatic discovery selects the wrong location.
 3. Configure the player name, NPC name, persona mode, and optional `128x64` PNG skin.
-4. Choose prepare-and-launch. The EXE switches HMCL to the exact selected source instance and launches it directly; then enter a test world.
-5. Open `http://127.0.0.1:8765/api/health`. A healthy response confirms that the control service is running. If the page is unreachable, reopen the installed Companion application.
+4. Choose prepare-and-launch. The launcher switches HMCL to the exact selected source instance and launches it directly; then enter a test world.
+5. Open `http://127.0.0.1:8765/api/health`. A healthy response confirms that the control service is running. If the page is unreachable, reopen the portable launcher.
 6. Confirm that at least one companion is connected in the Dashboard. MCP cannot execute a game task while no actor is connected.
 
 ### Step 2: import the Skill
@@ -71,7 +71,7 @@ Import the complete `skill/play-minecraft` directory so the tool reference and d
 
 ### Step 3: connect MCP
 
-Prefer the EXE Dashboard's MCP merge action. For manual setup, merge the server entry from `mcp-config.example.json` into the client's existing `mcpServers` object without replacing unrelated servers:
+Prefer the portable app Dashboard's MCP merge action. For manual setup, merge the server entry from `mcp-config.example.json` into the client's existing `mcpServers` object without replacing unrelated servers:
 
 ```json
 {
@@ -88,15 +88,15 @@ This is a loopback endpoint that reaches only the Companion service on the curre
 - **Codex:** add the MCP server after importing the Skill, reload the task, and confirm that `mc_list_companions` is present.
 - **Claude or Claude-compatible clients:** add a Streamable HTTP server in the client's MCP settings. If its JSON schema differs, preserve the server name and URL semantics while using the client's documented field names.
 - **Hermes Agent (Nous Research):** merge `hermes-config.example.yaml` into Hermes `config.yaml` and run `/reload mcp`. To let Minecraft `T` chat wake Hermes, also set `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in Hermes `.env`, add a Hermes Agent profile in the Dashboard, and choose Hermes Agent as the free-chat target (or prefix a message with `@hermes`). Hermes runs natively on Windows; see `docs/HERMES-AGENT.zh-CN.md` in the source repository.
-- **Antigravity:** select Antigravity MCP in the EXE/Dashboard, use the safe configuration merge, and bind one existing conversation by its full title. The binding reuses that conversation and persona until a local rotation limit is reached; it must not create one conversation per Minecraft message.
+- **Antigravity:** select Antigravity MCP in the Dashboard, use the safe configuration merge, and bind one existing conversation by its full title. The binding reuses that conversation and persona until a local rotation limit is reached; it must not create one conversation per Minecraft message.
 
 After connection, ask the AI to use this sequence:
 
 1. `mc_list_companions` to find a connected actor and its `companionId`.
 2. `mc_acquire_control` to obtain the single-writer lease.
-3. `mc_observe` to read location, health, hunger, inventory, equipment, and surroundings.
+3. `mc_get_context` for position, vitals and nearby entities. Use `mc_observe` for equipment and item evidence.
 4. `mc_assign_task` to submit one validated structured task.
-5. `mc_get_task` only when meaningful progress or recovery information is needed.
+5. `mc_wait_task` when a follow-up depends on completion. Use `mc_retry_task` with the same ID after resolving a retryable failure.
 6. `mc_chat` for the start, important progress, failure reason, and final result visible in game.
 7. `mc_release_control` before handing the actor to another controller.
 
@@ -153,7 +153,7 @@ sources, livestock luring, storage fetch/delivery rules, recall/follow priority,
 equipment chains, nearby-ore priority, inventory-pressure cleanup, farm/ranch facility reuse operations, plus
 Agent-specific building, redstone, equipment, and supported-dragon workflow facts. Chinese gameplay requests such as
 “我要钻石镐”, “建造农田”, “箱子里有”, or “停止目标召回” are mapped into the same local records instead of falling back to
-arbitrary results. It is shipped with the EXE/AgentKit and is queried locally; Smart AI may summarize or choose
+arbitrary results. It is shipped with the portable app/AgentKit and is queried locally; Smart AI may summarize or choose
 between these records, but external providers do not receive files, screenshots, keys, accounts, local paths, or raw
 world saves.
 
@@ -205,9 +205,9 @@ Get-FileHash -Algorithm SHA256 .\skill\play-minecraft\SKILL.md
 
 ### Troubleshooting
 
-**MCP cannot connect:** open `http://127.0.0.1:8765/api/health`. If it is unreachable, launch the installed Companion. Resolve any local port conflict before restarting it.
+**MCP cannot connect:** open `http://127.0.0.1:8765/api/health`. If it is unreachable, launch the portable launcher. Resolve any local port conflict before restarting it.
 
-**`mc_list_companions` is empty:** the service is running but the Minecraft bridge is not connected. Enter the installed Forge 1.20.1 instance and a world, verify the mod version, and check the Dashboard connection state.
+**`mc_list_companions` is empty:** the service is running but the Minecraft bridge is not connected. Enter the selected Forge 1.20.1 or NeoForge 1.21.1 instance and a world, verify the mod version, and check the Dashboard connection state.
 
 **The AI agrees but performs no action:** confirm that the AI actually has MCP tools, owns the control lease, and called `mc_assign_task`. Uploading Skill files alone does not connect tools.
 

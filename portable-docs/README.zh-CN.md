@@ -1,24 +1,24 @@
-# Minecraft Codex Companion 安装版
+# Minecraft Codex Companion 便携版
 
 [English](README.md)
 
 ## 选择哪个版本
 
-- `MinecraftCodexCompanion-Setup.exe` 是普通用户入口。它是单文件安装器，包含 Companion 本地控制服务、Dashboard、Forge 1.20.1 游戏内 NPC 桥、NeoForge 1.21.1 客户端桥和配置程序；不要求用户安装 Node.js 或手工构建 JAR。
-- `MinecraftCodexCompanion-AgentKit-v0.1.14.zip` 是可选的 AI 接入包。只有在需要把 Minecraft 操作 Skill/MCP 配置导入 Codex、Claude、反重力或其他 AI 客户端时才下载；它不能替代 EXE 和游戏侧模组。
+- `MinecraftCodexCompanion-Portable-win-x64.zip` 包含启动器、Node.js、本地控制服务、Dashboard，以及 Forge 1.20.1 和 NeoForge 1.21.1 的 NPC 桥。
+- `MinecraftCodexCompanion-AgentKit-v0.1.15.zip` 是可选的 AI 接入包。只有在需要把 Minecraft 操作 Skill/MCP 配置导入 Codex、Claude、反重力或其他 AI 客户端时才下载；运行便携版和游戏桥后即可使用 AgentKit。
 
-EXE 不包含 Minecraft 账号、Minecraft 游戏本体或 HMCL 登录状态。首次配置前，请准备能进入 Forge 1.20.1 或 NeoForge 1.21.1 世界的 HMCL 环境。Forge 提供独立游戏内 NPC；NeoForge 客户端桥控制当前客户端玩家，但复用同一个本地服务、固定反重力会话和 `T` 聊天链路。
+首次配置前，请准备已登录且能进入 Forge 1.20.1 或 NeoForge 1.21.1 世界的 HMCL 环境。两个版本都支持独立游戏内 NPC，并共用同一套本地服务和 `T` 聊天流程。
 
 ## 可选的已适配龙模组
 
 - Book of Dragons（`bookofdragons`），实机测试版本为 `bookofdragons-1.31-1.20.1`。
 - Saints Dragons（`saintsdragons`），实机测试版本为 `saintsdragons-0.8.2+forge-1.20.1-alpha`。
 
-两个适配器均支持状态/归属识别、喂食、治疗、驯服、照顾龙蛋、跟随/等待、上龙/下龙、共享骑乘、飞行、降落、召回、地形脱困和协助战斗。第三方模组 JAR 不随安装器分发；请先把兼容版本放进要直接启动的 HMCL 源实例。除上述实测版本外，其他版本目前不保证兼容。
+两个适配器均支持状态/归属识别、喂食、治疗、驯服、照顾龙蛋、跟随/等待、上龙/下龙、共享骑乘、飞行、降落、召回、地形脱困和协助战斗。第三方模组 JAR 不随便携包分发；请先把兼容版本放进要直接启动的 HMCL 源实例。除上述实测版本外，其他版本目前不保证兼容。
 
 ## 安全与隐私
 
-- 发布安装器只负责校验并原子展开透明的多文件便携包；安装后的主 EXE 不会注入或修改其他 EXE。
+- 把整个 ZIP 解压到可写目录后运行启动器，保留解压目录的文件结构。
 - 运行时不包含、生成或调用 PowerShell/命令行脚本，不下载可执行代码，也不申请管理员权限。
 - 程序只向玩家选定的 Forge 1.20.1 或 NeoForge 1.21.1 源实例安装对应桥接文件和本机配置；不会创建或启动名称带 `-Codex` 的副本，也不会复制世界、日志或截图。
 - API Key 由当前 Windows 用户的 DPAPI 加密。DPAPI 操作由职责单一的本地辅助程序完成，不拼接或执行脚本。
@@ -31,14 +31,14 @@ EXE 不包含 Minecraft 账号、Minecraft 游戏本体或 HMCL 登录状态。�
 
 ## 首次使用
 
-1. 运行 GitHub Release 中的 `MinecraftCodexCompanion-Setup.exe`；它会校验并安装完整便携运行时，然后自动打开配置程序。
-2. 后续可从开始菜单或安装目录直接运行 `MinecraftCodexCompanion.exe`。程序会同时启动本机控制服务，正常时 Dashboard 地址为 `http://127.0.0.1:8765`。
+1. 完整解压 `MinecraftCodexCompanion-Portable-win-x64.zip`，打开解压目录里的 `MinecraftCodexCompanion.exe`。
+2. 启动器会启动本机控制服务，Dashboard 默认地址为 `http://127.0.0.1:8765`。配置和任务记录保存在 `%LOCALAPPDATA%\MinecraftCodexCompanion`。
 3. 选择本机 HMCL 启动器、Minecraft 根目录以及 Forge 1.20.1 或 NeoForge 1.21.1 源实例。程序会从版本元数据识别加载器；有限目录自动发现不正确时点击“浏览”手工选择。
 4. 填写游戏玩家名和 NPC 名称。玩家名必须与进入世界时的名称一致，否则自由聊天过滤和物品交付可能无法找到玩家。
 5. 选择继承现有人格或设置 Minecraft 专用人格；需要时导入 `128x64` PNG 皮肤。NPC 名称和皮肤以后仍可更换。
 6. 点击“一键准备并启动”。程序会更新所选源实例的桥接文件，精确切换 HMCL 当前实例并直接启动它；不会生成 `-Codex` 副本。
 7. 进入一个测试世界。第一次测试不要使用重要存档，并建议先备份该源实例的重要世界。
-8. Forge 实例应在 Dashboard 出现游戏内 NPC，可先测试“召回”和“跟随”；NeoForge 实例应显示 `neoforge-1.21.1` 客户端同伴，可先用一条无副作用的 `T` 自然语言确认回复链路。
+8. 在 Dashboard 确认游戏内 NPC 已连接，先测试“召回”和“跟随”，也可以在游戏按 `T` 测试聊天。
 
 ## 日常使用
 
@@ -84,9 +84,9 @@ AI 自由聊天可以跟随中英文；固定界面和本地确定性动作短�
 
 ## 常见问题
 
-**Dashboard 打不开：**先启动已安装的 `MinecraftCodexCompanion.exe`，再访问 `http://127.0.0.1:8765/api/health`。如果端口被其他程序占用，关闭冲突程序后重启 Companion。
+**Dashboard 打不开：**先启动解压目录里的 `MinecraftCodexCompanion.exe`，再访问 `http://127.0.0.1:8765/api/health`。如果端口被其他程序占用，关闭冲突程序后重启 Companion。
 
-**Dashboard 在线但看不到同伴：**确认已经进入界面所选的 Forge 1.20.1 或 NeoForge 1.21.1 源实例和世界，并检查对应桥接 JAR。只有 Forge 游戏内 NPC 支持“召回”；NeoForge 显示的是当前客户端玩家。
+**Dashboard 在线但看不到同伴：**确认已经进入界面所选的 Forge 1.20.1 或 NeoForge 1.21.1 源实例和世界，并检查对应桥接 JAR。进入世界后确认对应桥已生成 NPC。
 
 **游戏聊天没有回复：**检查自由聊天是否开启、玩家名是否完全正确、响应端是否可用。反重力还必须运行并绑定正确的完整会话标题。
 

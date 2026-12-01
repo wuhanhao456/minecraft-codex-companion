@@ -43,16 +43,15 @@
 
 GitHub Releases 提供两种下载：
 
-- **[Windows 安装程序 EXE](https://github.com/Hakurei-git/minecraft-codex-companion/releases/latest)**：普通用户使用的完整版本，不需要安装 Node.js 或手工构建模组。
-- **[AgentKit ZIP](https://github.com/Hakurei-git/minecraft-codex-companion/releases/tag/v0.1.14)**：给支持 Skill/MCP 的 AI 客户端导入；它只包含 AI 操作说明与本机 MCP 示例，不包含游戏运行时，仍需在同一台电脑运行 EXE 安装的控制服务和 Minecraft 桥。
-
-安装器不会内置或迁移账号、API Key、反重力会话、Minecraft 存档和本机路径。
+- **`MinecraftCodexCompanion-Portable-win-x64.zip`**：Windows 完整便携包，包含启动器、Node.js、本地控制服务、Dashboard 和两个 Minecraft 桥。完整解压后运行目录里的 `MinecraftCodexCompanion.exe`。
+- **`MinecraftCodexCompanion-AgentKit-*.zip`**：给支持 Skill/MCP 的外部 Agent 导入。使用时，在同一台电脑启动便携版和 Minecraft。
+- **桥接 JAR**：手动部署时按 Minecraft 版本和加载器选择对应的 JAR。
 
 ## 两分钟安装流程
 
-1. 从最新 Release 下载 Windows 安装程序 EXE，并核对页面公布的 SHA-256。
+1. 从 [GitHub Releases](https://github.com/wuhanhao456/minecraft-codex-companion/releases) 下载 Windows 便携 ZIP，核对 SHA-256，完整解压并打开 `MinecraftCodexCompanion.exe`。
 2. 选择自动发现的 HMCL 与 Forge 1.20.1 或 NeoForge 1.21.1 源实例，再设置玩家名、同伴名字、人格和可选的 Forge NPC 128×64 皮肤。
-3. 让 EXE 更新并直接启动所选的精确 HMCL 源实例，先进入临时世界检查。Forge 1.20.1 与 NeoForge 1.21.1（桥版本 0.3.0 起）都会生成独立游戏内 NPC。
+3. 用便携启动器更新并启动所选的精确 HMCL 源实例，先进入临时世界检查。Forge 1.20.1 与 NeoForge 1.21.1（桥版本 0.3.0 起）都会生成独立游戏内 NPC。
 4. 打开本地 Dashboard，选择 Codex、Claude 兼容服务或反重力 MCP，按需开启自由聊天与智能 AI；回到游戏按 `T` 即可聊天或下达任务。
 
 首次运行会在本机有限的用户级候选目录中自动发现：
@@ -63,7 +62,7 @@ GitHub Releases 提供两种下载：
 
 找不到时仍可用“浏览”按钮手工选择。自动发现不递归扫描磁盘，不读取账号文件，也不会把发现到的路径上传或写进发布包。可通过 `MC_HMCL_PATH`、`MC_MINECRAFT_ROOT` 和 `MC_ANTIGRAVITY_CONFIG_PATH` 显式覆盖。
 
-本版 EXE 对两个 HMCL 源加载器路径做发布验收：**Forge 1.20.1 游戏内 NPC**与 **NeoForge 1.21.1 客户端玩家桥**，均验证固定复用同一条反重力会话及 Minecraft `T` 自然语言链路。HMCL 微软正版账号登录与官方 Minecraft Launcher 尚未完成实机验收，因此当前版本不宣称支持这些流程。
+ZIP 包含 **Forge 1.20.1** 和 **NeoForge 1.21.1** 两个桥接版本，均支持独立游戏内 NPC。HMCL 微软账号登录和官方 Minecraft Launcher 尚未完成实机验收。
 
 ## 已适配模组
 
@@ -74,7 +73,7 @@ Forge 桥为以下两个可选第三方龙模组实现了专用适配器：
 | Book of Dragons | `bookofdragons` | `bookofdragons-1.31-1.20.1` | 识别归属与状态、喂食、治疗、驯服、照顾龙蛋、跟随/等待、上龙/下龙、共享骑乘、飞行、降落、召回、地形脱困和协助战斗 |
 | Saints Dragons | `saintsdragons` | `saintsdragons-0.8.2+forge-1.20.1-alpha` | 识别归属与状态、喂食、治疗、驯服、照顾龙蛋、跟随/等待、上龙/下龙、共享骑乘、飞行、降落、召回、地形脱困和协助战斗 |
 
-这两个第三方模组 JAR **不会打包进** EXE 或 AgentKit。EXE 向所选 HMCL 源实例直接安装对应桥接时会保留其中已有的兼容模组。上表是已完成实机测试的目标版本；其他版本可能改变内部实体 API，目前不宣称已经验证。
+这两个第三方模组 JAR **不会打包进** 便携 ZIP 或 AgentKit。便携启动器 向所选 HMCL 源实例直接安装对应桥接时会保留其中已有的兼容模组。上表是已完成实机测试的目标版本；其他版本可能改变内部实体 API，目前不宣称已经验证。
 
 ## AI 入口
 
@@ -204,7 +203,7 @@ $env:MC_BRIDGE_TOKEN = "至少16字符的自定义令牌"
 
 ## HMCL 源实例直连
 
-新版 EXE 不创建或启动名称带 `-Codex` 的副本。它只更新所选 Forge 1.20.1 或 NeoForge 1.21.1 源实例中的受管桥接/配置文件，随后把 HMCL 切换到该精确实例；只有启动按钮自身显示同一实例名时才会启动。首次测试前请备份重要世界并进入临时测试世界。
+便携启动器只更新所选 Forge 1.20.1 或 NeoForge 1.21.1 源实例中的受管桥接/配置文件，随后把 HMCL 切换到该精确实例；只有启动按钮自身显示同一实例名时才会启动。首次测试前请备份重要世界并进入临时测试世界。
 
 先构建对应模组：
 
@@ -214,7 +213,7 @@ npm run build:forge
 npm run build:neoforge
 ```
 
-Forge 1.20.1 的自动寻路使用项目内已校验的官方 Baritone API Forge `v1.10.3`，位于 `vendor\baritone`；来源与哈希记录见该目录的 `README.md`。点击 EXE 的“安装 / 更新桥接”或“一键准备并启动”即可原子更新所选源实例；被替换的受管文件会备份到当前用户的 Companion 本机状态目录。
+Forge 1.20.1 的自动寻路使用项目内已校验的官方 Baritone API Forge `v1.10.3`，位于 `vendor\baritone`；来源与哈希记录见该目录的 `README.md`。点击便携启动器的“安装 / 更新桥接”或“一键准备并启动”即可原子更新所选源实例；被替换的受管文件会备份到当前用户的 Companion 本机状态目录。
 
 Forge NPC 模式直接运行在所选源实例的当前单人世界；只有使用 NeoForge 远程玩家或 Mineflayer 角色时才需要独立账号和可连接的服务器。
 
@@ -224,7 +223,7 @@ Forge 1.20.1 的默认模式不需要第二个账号或开放局域网：进入�
 
 最终反重力链路使用 `npm run smoke:live-final-diamond`。它要求自由聊天、反重力 MCP 和智能 AI 均已启用，通过 Minecraft `T` 精确发送“给我制作一把钻石镐并交给我”，并验证同一反重力会话只提交一个任务、深矿准备、Y=-58 阶梯/分支、火把、钻石、按需丢弃多组石头、制作、实体交付、开始/终态游戏回复以及可逆清理。脚本只连接 `127.0.0.1`，不会读取模型地址、Key、反重力会话正文、Minecraft 日志或截图。
 
-构建新版桥接 JAR 后，必须先完全退出对应源实例，再通过 EXE 的“安装 / 更新桥接”替换。程序只处理受管桥接文件并保留世界、其他配置和其他模组；Windows 文件锁仍是最终保护。
+构建新版桥接 JAR 后，必须先完全退出对应源实例，再通过便携启动器的“安装 / 更新桥接”替换。程序只处理受管桥接文件并保留世界、其他配置和其他模组；Windows 文件锁仍是最终保护。
 
 Dashboard 与 MCP 都可对 NPC 执行 `summon`、`recall`、`follow`、`stay`。MCP 工具名为 `mc_control_companion`。
 
@@ -233,7 +232,7 @@ Dashboard 与 MCP 都可对 NPC 执行 `summon`、`recall`、`follow`、`stay`�
 服务端和每个玩家的客户端都要安装同一个桥接 JAR。同伴 NPC 和任务引擎运行在服务端；每个玩家仍在自己电脑上运行控制服务和 AI，API Key 不会离开本机。
 
 1. 把 `minecraft_codex_bridge-neoforge-1.21.1-*.jar` 放进专用服务器的 `mods` 目录并启动一次，服务端会生成 `config/minecraft-codex-companion-server.json`。
-2. 需要同伴的玩家照常安装 EXE 并启动本机控制服务，然后进入服务器。客户端会把 Dashboard 里设置的同伴名字、材料模式和常备口粮发给服务器，每个玩家的同伴互不影响。
+2. 需要同伴的玩家启动便携版和本机控制服务后进入服务器。客户端会把 Dashboard 里设置的同伴名字、材料模式和常备口粮发给服务器，每个玩家的同伴互不影响。
 
 服务端配置项：
 

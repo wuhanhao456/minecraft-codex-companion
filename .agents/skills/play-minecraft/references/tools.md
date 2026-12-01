@@ -8,6 +8,7 @@
 | `mc_list_chat_messages` | Read ordinary player chat routed to the Antigravity MCP inbox and return the next polling cursor. |
 | `mc_submit_ai_decision` | Submit exactly one bound Smart-AI decision for an Antigravity/Minecraft interaction. |
 | `mc_submit_goal` | Create a durable high-level Agent v2 goal and initial WorkGraph. |
+| `mc_list_goals` | Find prior goals by world, companion, or status before submitting more work. |
 | `mc_get_goal` | Read a persisted high-level Agent goal, status, progress, and recovery message. |
 | `mc_get_plan` | Read the persisted Agent v2 WorkGraph for one goal. |
 | `mc_advance_goal` | Advance a WorkGraph until local nodes complete or the next real Minecraft task is queued. |
@@ -21,10 +22,13 @@
 | `mc_save_skill` | Save a validated task-template routine without executable code. |
 | `mc_delete_skill` | Delete a learned routine; built-ins remain protected. |
 | `mc_list_build_plans` | List local audited build templates and confirmed previews. |
+| `mc_get_context` | Select a connected companion and read compact vitals, position, nearby entities, and optional backpack counts. |
 | `mc_observe` | Read world, position, health, inventory, and nearby entities. |
 | `mc_chat` | Send at most 256 characters through one companion. |
 | `mc_control_companion` | Summon, recall, follow, or park the visible in-world companion NPC. |
 | `mc_assign_task` | Queue a typed task after acquiring control. |
+| `mc_wait_task` | Wait up to 20 seconds for a task result. Timeout leaves the task running. |
+| `mc_retry_task` | Requeue a retryable task under its original ID and owner. |
 | `mc_get_task` | Poll status, progress, result, or recovery information. |
 | `mc_cancel_task` | Cancel one queued or running task. |
 | `mc_preview_build` | Create a non-executing normalized build preview and material list. |
