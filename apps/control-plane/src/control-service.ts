@@ -357,6 +357,8 @@ export class ControlService {
   }
 
   registerBackend(backend: CompanionBackend): void {
+    // A (re)connected bridge may be a different world or server: drop cached recipe data.
+    this.#recipeCaches.get(backend.id)?.clear();
     const existing = this.#companions.get(backend.id);
     if (existing) {
       existing.backend = backend;

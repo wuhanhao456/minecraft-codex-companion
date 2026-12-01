@@ -12,6 +12,12 @@ import {
 export type RecipeQueryRunner = (query: RecipeQuery) => Promise<RecipeQueryResult>;
 
 const DEFAULT_CACHE_ENTRIES = 512;
+/**
+ * Cached answers are reused only for this long. A `/reload` changes the game
+ * fingerprint, but a cache hit never talks to the game, so entries must expire
+ * on their own to pick up script or datapack reloads.
+ */
+const DEFAULT_CACHE_TTL_MS = 60_000;
 
 /**
  * Per-companion cache for recipe queries.
@@ -23,11 +29,15 @@ const DEFAULT_CACHE_ENTRIES = 512;
  */
 export class RecipeQueryCache {
   readonly #maxEntries: number;
-  readonly #entries = new Map<string, RecipeQueryResult>();
+  readonly #ttlMs: number;
+  readonly #now: () => number;
+  readonly #entries = new Map<string, { result: RecipeQueryResult; storedAt: number }>();
   #fingerprint: string | undefined;
 
-  constructor(maxEntries = DEFAULT_CACHE_ENTRIES) {
+  constructor(maxEntries = DEFAULT_CACHE_ENTRIES, ttlMs = DEFAULT_CACHE_TTL_MS, now: () => number = Date.now) {
     this.#maxEntries = Math.max(1, maxEntries);
+    this.#ttlMs = Math.max(0, ttlMs);
+    this.#now = now;
   }
 
   get fingerprint(): string | undefined {
@@ -52,16 +62,17 @@ export class RecipeQueryCache {
     }
     const key = JSON.stringify(query);
     const cached = this.#entries.get(key);
-    if (cached) {
+    if (cached && this.#now() - cached.storedAt < this.#ttlMs) {
       // Refresh recency for LRU eviction.
       this.#entries.delete(key);
       this.#entries.set(key, cached);
-      return cached;
+      return cached.result;
     }
+    if (cached) this.#entries.delete(key);
     const result = await run(query);
     const fingerprint = "fingerprint" in result ? result.fingerprint : undefined;
     if (fingerprint) this.#observeFingerprint(fingerprint);
-    this.#entries.set(key, result);
+    this.#entries.set(key, { result, storedAt: this.#now() });
     while (this.#entries.size > this.#maxEntries) {
       const oldest = this.#entries.keys().next().value;
       if (oldest === undefined) break;
@@ -121,6 +132,18 @@ function outputPerCraft(recipe: RecipeEntry, itemId: string): number {
     total += output.count * (output.chance ?? 1);
   }
   return total;
+}
+
+function addDemand(
+  demand: Map<string, { kind: RecipeIngredient["kind"]; count: number }>,
+  kind: RecipeIngredient["kind"],
+  option: string,
+  count: number,
+): void {
+  const key = `${kind}:${option}`;
+  const entry = demand.get(key);
+  if (entry) entry.count += count;
+  else demand.set(key, { kind, count });
 }
 
 function pickIngredientOption(slot: RecipeIngredient, inventory: Map<string, number>): string | undefined {
@@ -270,28 +293,38 @@ export async function planAcquisition(
       if (recipe.executor !== "npc") {
         nonNpcSteps.set(recipe.id, { recipeId: recipe.id, type: recipe.type, executor: recipe.executor });
       }
-      const merged = new Map<string, { slot: RecipeIngredient; count: number }>();
+      // Split each slot's demand across the accepted options the inventory
+      // already holds, so "any planks" can use one oak and one birch plank.
+      const demand = new Map<string, { kind: RecipeIngredient["kind"]; count: number }>();
+      const available = new Map(inventory);
       for (const slot of recipe.inputs) {
         // Chanced inputs are catalysts or optional extras; they are not consumed per craft.
         if (slot.chance !== undefined && slot.chance <= 0) continue;
-        const option = pickIngredientOption(slot, inventory);
-        if (!option) continue;
-        const key = `${slot.kind}:${option}`;
-        const entry = merged.get(key);
-        if (entry) entry.count += slot.count;
-        else merged.set(key, { slot, count: slot.count });
+        if (slot.options.length === 0) continue;
+        let remainingForSlot = Math.ceil(slot.count * crafts);
+        for (const option of slot.options) {
+          if (remainingForSlot <= 0) break;
+          const held = available.get(option) ?? 0;
+          if (held <= 0) continue;
+          const take = Math.min(held, remainingForSlot);
+          available.set(option, held - take);
+          remainingForSlot -= take;
+          addDemand(demand, slot.kind, option, take);
+        }
+        if (remainingForSlot > 0) {
+          addDemand(demand, slot.kind, pickIngredientOption(slot, available) ?? slot.options[0]!, remainingForSlot);
+        }
       }
-      for (const [key, { slot, count: perCraftCount }] of merged) {
+      for (const [key, { kind, count: total }] of demand) {
         const option = key.slice(key.indexOf(":") + 1);
-        const total = Math.ceil(perCraftCount * crafts);
-        if (slot.kind !== "item") {
+        if (kind !== "item") {
           addRaw({ itemId: option, count: total, method: "unknown" });
           children.push({
             itemId: option,
             count: total,
             method: "unknown",
             children: [],
-            note: slot.kind === "fluid" ? "流体输入" : "非物品输入",
+            note: kind === "fluid" ? "流体输入" : "非物品输入",
           });
           continue;
         }

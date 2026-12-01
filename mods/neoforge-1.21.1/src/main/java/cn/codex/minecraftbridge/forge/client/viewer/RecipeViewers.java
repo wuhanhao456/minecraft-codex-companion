@@ -66,10 +66,28 @@ public final class RecipeViewers {
             return;
         }
         if (viewerEntries == null) return;
-        merge(result, viewerEntries, viewer, limit);
+        merge(result, viewerEntries, viewer, limit, RecipeViewers::isServerRecipe);
     }
 
-    static void merge(JsonObject result, List<JsonObject> viewerEntries, String viewer, int limit) {
+    /**
+     * True when the id names a RecipeManager recipe. NeoForge 1.21.1 syncs the
+     * whole RecipeManager to clients, so such recipes belong to the server
+     * answer (possibly on another page) and must not be appended as viewer-only.
+     */
+    private static boolean isServerRecipe(String id) {
+        ResourceLocation key = ResourceLocation.tryParse(id);
+        if (key == null) return false;
+        var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
+        return connection != null && connection.getRecipeManager().byKey(key).isPresent();
+    }
+
+    static void merge(
+        JsonObject result,
+        List<JsonObject> viewerEntries,
+        String viewer,
+        int limit,
+        java.util.function.Predicate<String> isServerRecipe
+    ) {
         JsonArray recipes = result.getAsJsonArray("recipes");
         Map<String, JsonObject> serverById = new HashMap<>();
         for (JsonElement element : recipes) {
@@ -88,8 +106,9 @@ public final class RecipeViewers {
                 if (entry.has("hiddenInViewer")) server.add("hiddenInViewer", entry.get("hiddenInViewer"));
                 continue;
             }
-            // Viewer-only entries: categories outside the RecipeManager, or recipes on another page.
-            if (id.startsWith("viewer:") && appended < limit) {
+            // Viewer-only entries: categories outside the RecipeManager. Recipes that exist
+            // in the RecipeManager but are not on this page are left to server paging.
+            if (appended < limit && (id.startsWith("viewer:") || !isServerRecipe.test(id))) {
                 recipes.add(entry);
                 appended++;
             }

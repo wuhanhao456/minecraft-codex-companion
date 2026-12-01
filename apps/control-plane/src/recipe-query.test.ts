@@ -152,6 +152,26 @@ describe("RecipeQueryCache", () => {
     expect(runs).toBe(3);
   });
 
+  it("expires entries so a /reload is noticed without a status query", async () => {
+    let now = 0;
+    let fingerprint = "fp-1";
+    const cache = new RecipeQueryCache(16, 1_000, () => now);
+    let runs = 0;
+    const run = async (query: RecipeQuery) => {
+      runs += 1;
+      return fakeGame(fingerprint).run(query);
+    };
+    await cache.query({ kind: "recipes", itemId: "minecraft:stick" }, run);
+    now = 500;
+    await cache.query({ kind: "recipes", itemId: "minecraft:stick" }, run);
+    expect(runs).toBe(1);
+    now = 1_500;
+    fingerprint = "fp-2";
+    const fresh = await cache.query({ kind: "recipes", itemId: "minecraft:stick" }, run);
+    expect(runs).toBe(2);
+    expect(fresh.kind === "recipes" ? fresh.fingerprint : undefined).toBe("fp-2");
+  });
+
   it("evicts the least recently used entry", async () => {
     const cache = new RecipeQueryCache(2);
     const { run, calls } = fakeGame();
@@ -196,6 +216,18 @@ describe("planAcquisition", () => {
     expect(stick?.children[0]?.method).toBe("inventory");
     expect(plan.nonNpcSteps).toEqual([]);
     expect(plan.fingerprint).toBe("fp-1");
+  });
+
+  it("splits one ingredient slot across different accepted items in inventory", async () => {
+    const { run } = fakeGame();
+    const plan = await planAcquisition("minecraft:stick", 4, run, {
+      inventory: { "minecraft:oak_planks": 1, "minecraft:birch_planks": 1 },
+    });
+    expect(plan.rawMaterials).toEqual([]);
+    expect(plan.root.children.map((child) => [child.itemId, child.count, child.method])).toEqual([
+      ["minecraft:oak_planks", 1, "inventory"],
+      ["minecraft:birch_planks", 1, "inventory"],
+    ]);
   });
 
   it("stops at the query budget and reports truncation", async () => {
