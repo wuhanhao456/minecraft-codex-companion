@@ -154,6 +154,7 @@ public final class CompanionMagic {
             FakePlayer created = new FakePlayer(level, profile);
             caster = created;
             CompoundTag restore = pendingRestore;
+            mirrorArmor(created);
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.restore(created, restore));
             pendingRestore = new CompoundTag();
         }
@@ -316,6 +317,7 @@ public final class CompanionMagic {
         Optional<MagicAdapter.KnownSpell> fresh = refreshed(spell);
         if (fresh.isEmpty()) return Optional.of(spell.displayName() + " 已不在原来的格子里，请重新查看法术");
         spell = fresh.get();
+        mirrorArmor(caster());
         Optional<String> rejected = rejectReason(spell);
         if (rejected.isPresent()) return rejected;
         MagicAdapter adapter = adapter(spell.mod());
@@ -397,6 +399,8 @@ public final class CompanionMagic {
         if (ADAPTERS.isEmpty() || !(npc.level() instanceof ServerLevel)) return;
         long now = npc.level().getGameTime();
         if (caster != null || session != null) {
+            // Armor can raise max mana or regeneration: keep the caster's attributes in step.
+            if (now % 20 == 0 && caster != null) mirrorArmor(caster);
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.tickResources(this, now));
         } else if (now % 100 == 0) {
             // Mana regenerates even before the first cast once the companion carries magic items.

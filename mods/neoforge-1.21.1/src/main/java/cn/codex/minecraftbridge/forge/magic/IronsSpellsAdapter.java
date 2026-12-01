@@ -5,6 +5,8 @@ import cn.codex.minecraftbridge.forge.machine.Reflect;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -247,12 +249,23 @@ final class IronsSpellsAdapter implements MagicAdapter {
 
     @Override
     public void save(FakePlayer caster, CompoundTag tag) {
-        tag.putFloat("IronsMana", (float) number(call(magicData, data(caster), "getMana")));
+        Object data = data(caster);
+        tag.putFloat("IronsMana", (float) number(call(magicData, data, "getMana")));
+        // Remaining spell cooldowns survive reloads and caster replacement (dimension travel).
+        Object cooldowns = call(magicData, data, "getPlayerCooldowns");
+        if (cooldowns != null && call(cooldownsType, cooldowns, "saveNBTData") instanceof ListTag list) {
+            tag.put("IronsCooldowns", list);
+        }
     }
 
     @Override
     public void restore(FakePlayer caster, CompoundTag tag) {
-        if (tag.contains("IronsMana")) call(magicData, data(caster), "setMana", tag.getFloat("IronsMana"));
+        Object data = data(caster);
+        if (tag.contains("IronsMana")) call(magicData, data, "setMana", tag.getFloat("IronsMana"));
+        if (tag.contains("IronsCooldowns", Tag.TAG_LIST)) {
+            Object cooldowns = call(magicData, data, "getPlayerCooldowns");
+            if (cooldowns != null) call(cooldownsType, cooldowns, "loadNBTData", tag.getList("IronsCooldowns", Tag.TAG_COMPOUND));
+        }
     }
 
     // ---------------------------------------------------------------- reflection helpers
