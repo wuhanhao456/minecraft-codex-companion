@@ -32,7 +32,7 @@ class RecipeViewersMergeTest {
             RecipeViewers.ingredient("fluid", List.of("minecraft:lava"), false, 250, null)
         );
         JsonObject result = result(server);
-        RecipeViewers.merge(result, List.of(viewer), "jei", 20, id -> true);
+        RecipeViewers.merge(result, List.of(viewer), "jei", 0, 20, id -> true);
 
         JsonArray recipes = result.getAsJsonArray("recipes");
         assertEquals(1, recipes.size());
@@ -43,12 +43,33 @@ class RecipeViewersMergeTest {
     }
 
     @Test
+    void pagesViewerOnlyRecipesAfterServerRecipes() {
+        List<JsonObject> viewer = List.of(recipe("viewer:a"), recipe("viewer:b"), recipe("viewer:c"));
+        JsonObject first = result(recipe("mod:server"));
+        first.addProperty("total", 1);
+        RecipeViewers.merge(first, viewer, "jei", 0, 2, id -> false);
+        assertEquals(List.of("mod:server", "viewer:a"), ids(first));
+        assertEquals(4, first.get("total").getAsInt());
+
+        JsonObject second = result();
+        second.addProperty("total", 1);
+        RecipeViewers.merge(second, viewer, "jei", 2, 2, id -> false);
+        assertEquals(List.of("viewer:b", "viewer:c"), ids(second));
+    }
+
+    private static List<String> ids(JsonObject result) {
+        List<String> ids = new java.util.ArrayList<>();
+        result.getAsJsonArray("recipes").forEach(element -> ids.add(element.getAsJsonObject().get("id").getAsString()));
+        return ids;
+    }
+
+    @Test
     void keepsViewerOnlyRecipesTheServerDoesNotIndex() {
         JsonObject result = result();
-        RecipeViewers.merge(result, List.of(recipe("create:fan_washing/gravel")), "jei", 20, id -> false);
+        RecipeViewers.merge(result, List.of(recipe("create:fan_washing/gravel")), "jei", 0, 20, id -> false);
         assertEquals(1, result.getAsJsonArray("recipes").size());
         JsonObject paged = result();
-        RecipeViewers.merge(paged, List.of(recipe("mod:indexed")), "jei", 20, id -> true);
+        RecipeViewers.merge(paged, List.of(recipe("mod:indexed")), "jei", 0, 20, id -> true);
         assertEquals(0, paged.getAsJsonArray("recipes").size());
     }
 }

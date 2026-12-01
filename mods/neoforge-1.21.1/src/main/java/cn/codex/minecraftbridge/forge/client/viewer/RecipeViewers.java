@@ -47,16 +47,19 @@ public final class RecipeViewers {
         Item item = BuiltInRegistries.ITEM.get(key);
         boolean output = !"input".equals(result.has("role") ? result.get("role").getAsString() : "output");
         int limit = Math.max(1, Math.min(50, query.has("limit") ? query.get("limit").getAsInt() : 20));
+        int offset = Math.max(0, query.has("offset") ? query.get("offset").getAsInt() : 0);
+        // Viewer-only recipes page after the server's, so look far enough ahead for this page.
+        int lookup = Math.min(200, offset + limit * 2);
         List<JsonObject> viewerEntries = null;
         String viewer = null;
         List<String> installed = installed();
         try {
             if (installed.contains("jei")) {
-                viewerEntries = JeiRecipeViewer.lookup(new ItemStack(item), output, limit * 2);
+                viewerEntries = JeiRecipeViewer.lookup(new ItemStack(item), output, lookup);
                 if (viewerEntries != null) viewer = "jei";
             }
             if (viewerEntries == null && installed.contains("emi")) {
-                viewerEntries = EmiRecipeViewer.lookup(new ItemStack(item), output, limit * 2);
+                viewerEntries = EmiRecipeViewer.lookup(new ItemStack(item), output, lookup);
                 if (viewerEntries != null) viewer = "emi";
             }
         } catch (RuntimeException | LinkageError | ReflectiveOperationException error) {
@@ -68,7 +71,7 @@ public final class RecipeViewers {
         }
         if (viewerEntries == null) return;
         String itemId = key.toString();
-        merge(result, viewerEntries, viewer, limit, id -> serverIndexes(id, itemId, output));
+        merge(result, viewerEntries, viewer, offset, limit, id -> serverIndexes(id, itemId, output));
     }
 
     /**
@@ -98,6 +101,7 @@ public final class RecipeViewers {
         JsonObject result,
         List<JsonObject> viewerEntries,
         String viewer,
+        int offset,
         int limit,
         java.util.function.Predicate<String> isServerRecipe
     ) {
@@ -107,7 +111,9 @@ public final class RecipeViewers {
             JsonObject recipe = element.getAsJsonObject();
             serverById.put(recipe.get("id").getAsString(), recipe);
         }
-        int appended = 0;
+        int serverCount = recipes.size();
+        int serverTotal = result.has("total") ? result.get("total").getAsInt() : serverCount;
+        List<JsonObject> viewerOnly = new ArrayList<>();
         for (JsonObject entry : viewerEntries) {
             String id = entry.get("id").getAsString();
             JsonObject server = serverById.get(id);
@@ -122,11 +128,15 @@ public final class RecipeViewers {
             }
             // Viewer-only entries: categories outside the RecipeManager, or recipes the server
             // index could not file under this item. Indexed recipes are left to server paging.
-            if (appended < limit && (id.startsWith("viewer:") || !isServerRecipe.test(id))) {
-                recipes.add(entry);
-                appended++;
-            }
+            if (id.startsWith("viewer:") || !isServerRecipe.test(id)) viewerOnly.add(entry);
         }
+        // Viewer-only recipes are paged after the server's: positions serverTotal onwards.
+        int start = Math.max(0, offset - serverTotal);
+        int room = Math.max(0, limit - serverCount);
+        for (int index = start; index < viewerOnly.size() && room > 0; index++, room--) {
+            recipes.add(viewerOnly.get(index));
+        }
+        result.addProperty("total", serverTotal + viewerOnly.size());
         result.addProperty("viewer", viewer);
     }
 

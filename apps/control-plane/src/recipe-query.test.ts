@@ -295,6 +295,25 @@ describe("planAcquisition", () => {
     expect(plan.workstations).toEqual([]);
   });
 
+  it("requires one set of a reusable input instead of one per craft", async () => {
+    const press = recipe({
+      id: "mod:plate",
+      type: "mod:pressing",
+      executor: "machine",
+      inputs: [slot(["minecraft:iron_ingot"]), { ...slot(["mod:plate_mold"]), chance: 0 }],
+      outputs: [{ kind: "item", id: "mod:plate", count: 1 }],
+    });
+    const run = async (query: RecipeQuery): Promise<RecipeQueryResult> => {
+      if (query.kind === "recipes") {
+        const recipes = query.itemId === "mod:plate" ? [press] : [];
+        return { kind: "recipes", fingerprint: "fp", itemId: query.itemId, role: "output", total: recipes.length, recipes };
+      }
+      return { kind: "sources", fingerprint: "fp", itemId: query.kind === "sources" ? query.itemId : "", total: 0, sources: [] };
+    };
+    const plan = await planAcquisition("mod:plate", 4, run, { inventory: { "minecraft:iron_ingot": 4 } });
+    expect(plan.rawMaterials).toEqual([expect.objectContaining({ itemId: "mod:plate_mold", count: 1, method: "unknown" })]);
+  });
+
   it("stops at the query budget and reports truncation", async () => {
     const { run } = fakeGame();
     const plan = await planAcquisition("minecraft:iron_pickaxe", 1, run, { maxQueries: 1 });

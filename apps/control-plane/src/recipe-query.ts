@@ -317,10 +317,11 @@ export async function planAcquisition(
     const demand = new Map<string, { kind: RecipeIngredient["kind"]; count: number }>();
     const available = new Map(inventory);
     for (const slot of recipe.inputs) {
-      // Chanced inputs are catalysts or optional extras; they are not consumed per craft.
-      if (slot.chance !== undefined && slot.chance <= 0) continue;
       if (slot.options.length === 0) continue;
-      let remainingForSlot = Math.ceil(slot.count * crafts);
+      // A zero-chance input is reusable (a mold, a tool, a catalyst): it is not
+      // consumed per craft, but one set must still be on hand.
+      const reusable = slot.chance !== undefined && slot.chance <= 0;
+      let remainingForSlot = Math.ceil(reusable ? slot.count : slot.count * crafts);
       for (const option of slot.options) {
         if (remainingForSlot <= 0) break;
         const held = available.get(option) ?? 0;
