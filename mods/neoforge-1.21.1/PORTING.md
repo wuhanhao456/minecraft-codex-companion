@@ -84,6 +84,14 @@ them; deposits and withdrawals go through the handler's own insert/extract.
 `BackpackTaskRunner` adds `inspect-backpack`, `backpack-store` and
 `backpack-take` for backpacks the NPC carries; the owner's backpacks
 (inventory, armor and Curios) are read only. Capability: `backpacks`.
+`EquipmentTaskRunner` adds `inspect-equipment`, `equip-curio` and
+`unequip-curio` (capability `equipment`). The NPC gets Curios slots from
+`data/minecraft_codex_bridge/curios/entities`, read and written through
+`forge/equipment/CuriosBridge` (reflection, no build dependency).
+`CompanionMagic.mirrorEquipment` copies armor, hands, Curios, the virtual
+Iron's spellbook slot and potion-effect modifiers onto the caster FakePlayer,
+which never ticks; `ForgeModEvents.addPlayerAttributes` gives the NPC the
+modded attributes players have.
 
 ## Dedicated servers
 

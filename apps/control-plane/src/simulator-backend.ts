@@ -280,6 +280,12 @@ export class SimulatorBackend implements CompanionBackend {
         return { start: `正在把 ${spec.itemId ?? "物品"} 放进背包`, progress: "放入背包中", done: "已放进背包" };
       case "backpack-take":
         return { start: `正在从背包取出 ${spec.itemId}`, progress: "取出中", done: `已取出 ${spec.itemId}` };
+      case "inspect-equipment":
+        return { start: "正在查看装备与饰品", progress: "读取装备", done: "已读取装备与属性加成" };
+      case "equip-curio":
+        return { start: `正在戴上 ${spec.itemId}`, progress: "佩戴饰品中", done: `已戴上 ${spec.itemId}` };
+      case "unequip-curio":
+        return { start: `正在摘下 ${spec.itemId ?? spec.slot ?? "饰品"}`, progress: "摘下饰品中", done: "已摘下饰品" };
     }
   }
 }

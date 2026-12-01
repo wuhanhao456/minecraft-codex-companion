@@ -215,6 +215,8 @@ public final class BridgeClient {
         // Modded machine tasks (AE2, Mekanism, Create, IE) are implemented by the NeoForge NPC only.
         if ("neoforge-1.21.1".equals(config.backend())) {
             capabilities.add("machines");
+            // Equipment inspection always works; equip-curio/unequip-curio report when Curios is missing.
+            capabilities.add("equipment");
             // Magic and Sophisticated mods must be installed on both sides, so the client's classpath tells.
             if (classPresent("io.redspace.ironsspellbooks.api.spells.AbstractSpell")
                 || classPresent("com.hollingsworth.arsnouveau.api.spell.Spell")) capabilities.add("magic");

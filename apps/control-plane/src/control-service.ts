@@ -124,6 +124,9 @@ const TASK_CAPABILITIES: Partial<Record<TaskSpec["kind"], ReturnType<typeof capa
   "inspect-backpack": "backpacks",
   "backpack-store": "backpacks",
   "backpack-take": "backpacks",
+  "inspect-equipment": "equipment",
+  "equip-curio": "equipment",
+  "unequip-curio": "equipment",
 };
 
 const MAX_CHAT_MESSAGES = 200;

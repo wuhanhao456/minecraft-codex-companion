@@ -60,6 +60,8 @@ public final class NpcSnapshotFactory {
         snapshot.addProperty("timeOfDay", Math.max(0, npc.level().getDayTime()));
         snapshot.addProperty("weather", npc.level().isThundering() ? "thunder" : npc.level().isRaining() ? "rain" : "clear");
         snapshot.add("inventory", inventory(npc));
+        JsonArray curios = curios(npc);
+        if (!curios.isEmpty()) snapshot.add("curios", curios);
         snapshot.add("recentItemTransactions", itemTransactions(npc));
         snapshot.add("effects", effects(npc));
         snapshot.add("nearbyEntities", nearbyEntities(npc, owner, config));
@@ -268,6 +270,23 @@ public final class NpcSnapshotFactory {
         properties.addProperty("blockId", blockId);
         facility.add("properties", properties);
         return facility;
+    }
+
+    /** Accessories in the companion's Curios slots (empty without Curios). */
+    private JsonArray curios(CodexNpcEntity npc) {
+        JsonArray result = new JsonArray();
+        for (cn.codex.minecraftbridge.forge.equipment.CuriosBridge.Worn worn
+            : cn.codex.minecraftbridge.forge.equipment.CuriosBridge.worn(npc)) {
+            if (result.size() >= 64) break;
+            JsonObject item = new JsonObject();
+            item.addProperty("slot", worn.slot());
+            item.addProperty("index", worn.index());
+            item.addProperty("id", BuiltInRegistries.ITEM.getKey(worn.stack().getItem()).toString());
+            item.addProperty("displayName", worn.stack().getHoverName().getString());
+            item.addProperty("count", worn.stack().getCount());
+            result.add(item);
+        }
+        return result;
     }
 
     private JsonArray inventory(CodexNpcEntity npc) {

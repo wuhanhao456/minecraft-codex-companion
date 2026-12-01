@@ -31,6 +31,7 @@ export const capabilitySchema = z.enum([
   "machines",
   "magic",
   "backpacks",
+  "equipment",
 ]);
 export type Capability = z.infer<typeof capabilitySchema>;
 
@@ -230,6 +231,14 @@ export const worldSnapshotSchema = z.object({
   timeOfDay: z.number().int().nonnegative(),
   weather: z.enum(["clear", "rain", "thunder"]),
   inventory: z.array(inventoryItemSchema),
+  // Accessories the companion wears in its Curios slots (NeoForge with Curios only).
+  curios: z.array(z.object({
+    slot: z.string().min(1).max(64),
+    index: z.number().int().nonnegative(),
+    id: z.string().min(1),
+    displayName: z.string().min(1),
+    count: z.number().int().nonnegative(),
+  })).max(64).optional(),
   recentItemTransactions: z.array(itemTransactionSchema).max(64).optional(),
   effects: z.array(mobEffectSnapshotSchema).optional(),
   nearbyEntities: z.array(nearbyEntitySchema),
@@ -636,6 +645,21 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     itemId: resourceSelectorSchema,
     count: z.number().int().min(1).max(4096).default(64),
     backpackSlot: z.number().int().min(0).max(63).optional(),
+  }),
+  z.object({ ...taskBase, kind: z.literal("inspect-equipment") }),
+  z.object({
+    ...taskBase,
+    kind: z.literal("equip-curio"),
+    itemId: resourceSelectorSchema,
+    // Curios slot id such as "ring", "necklace", "belt"; any slot that accepts the item when omitted.
+    slot: z.string().trim().min(1).max(64).optional(),
+  }),
+  z.object({
+    ...taskBase,
+    kind: z.literal("unequip-curio"),
+    itemId: resourceSelectorSchema.optional(),
+    slot: z.string().trim().min(1).max(64).optional(),
+    index: z.number().int().min(0).max(63).optional(),
   }),
   z.object({
     ...taskBase,
@@ -1131,6 +1155,9 @@ export const taskProgressDetailsSchema = z.object({
     "inspect-backpack",
     "backpack-store",
     "backpack-take",
+    "inspect-equipment",
+    "equip-curio",
+    "unequip-curio",
   ]).optional(),
   stepProgress: z.number().min(0).max(1).optional(),
   completedCount: z.number().int().nonnegative().optional(),
