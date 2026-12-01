@@ -3,6 +3,8 @@ import type {
   Capability,
   CompanionAction,
   Companion,
+  RecipeQuery,
+  RecipeQueryResult,
   TaskRecord,
   TaskProgressDetails,
   WorldSnapshot,
@@ -41,4 +43,6 @@ export interface CompanionBackend {
   stop(disconnect: boolean): Promise<void>;
   control?(action: CompanionAction): Promise<void>;
   sendBridgeCommand?(command: BridgeCommand): Promise<void>;
+  /** Recipe / item-source lookup answered by the game (server RecipeManager, loot tables, JEI/EMI). */
+  queryRecipes?(query: RecipeQuery): Promise<RecipeQueryResult>;
 }

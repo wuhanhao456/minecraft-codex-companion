@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { RecipeQueryCache, planAcquisition, type AcquisitionPlan, type AcquisitionPlanOptions } from "./recipe-query.js";
 import type {
   AiTaskDecision,
   AiTaskDecisionResult,
@@ -30,6 +31,8 @@ import type {
   WorkGraph,
   WorkNode,
   WorldSnapshot,
+  RecipeQueryInput,
+  RecipeQueryResult,
 } from "@mc/protocol";
 import { sanitizeGameChatText } from "./game-chat-text.js";
 import {
@@ -321,6 +324,7 @@ export class ControlService {
   readonly skills: DeclarativeSkillStore;
   readonly chatSettings: ChatSettingsStore;
   readonly #companions = new Map<string, RuntimeCompanion>();
+  readonly #recipeCaches = new Map<string, RecipeQueryCache>();
   readonly #tasks = new Map<string, TaskRecord>();
   readonly #controllers = new Map<string, AbortController>();
   readonly #macroSteps = new Map<string, Array<{ label: string; task: TaskSpec }>>();
@@ -353,6 +357,8 @@ export class ControlService {
   }
 
   registerBackend(backend: CompanionBackend): void {
+    // A (re)connected bridge may be a different world or server: drop cached recipe data.
+    this.#recipeCaches.get(backend.id)?.clear();
     const existing = this.#companions.get(backend.id);
     if (existing) {
       existing.backend = backend;
@@ -416,6 +422,48 @@ export class ControlService {
     const snapshot = this.#requireCompanion(id).backend.snapshot();
     this.#syncSnapshotFacilities(id, snapshot);
     return snapshot;
+  }
+
+  /** Read-only recipe / item-source lookup through the companion's game bridge. */
+  async queryRecipes(companionId: string, query: RecipeQueryInput): Promise<RecipeQueryResult> {
+    const runtime = this.#requireCompanion(companionId);
+    const backend = runtime.backend;
+    if (!backend.queryRecipes) {
+      throw new ControlError({
+        code: "RECIPE_QUERY_UNSUPPORTED",
+        message: `${backend.describe().name} 的连接方式不支持配方查询（需要 NeoForge 1.21.1 桥接）`,
+        statusCode: 409,
+      });
+    }
+    let cache = this.#recipeCaches.get(companionId);
+    if (!cache) {
+      cache = new RecipeQueryCache();
+      this.#recipeCaches.set(companionId, cache);
+    }
+    return cache.query(query, (parsed) => backend.queryRecipes!(parsed));
+  }
+
+  /**
+   * Expand an item into a bounded acquisition tree (inventory, recipes, loot)
+   * using the companion's current inventory as the starting stock.
+   */
+  async planAcquisition(
+    companionId: string,
+    itemId: string,
+    count: number,
+    options: Omit<AcquisitionPlanOptions, "inventory"> & { useInventory?: boolean } = {},
+  ): Promise<AcquisitionPlan> {
+    const inventory = new Map<string, number>();
+    if (options.useInventory !== false) {
+      for (const item of this.getSnapshot(companionId).inventory) {
+        inventory.set(item.id, (inventory.get(item.id) ?? 0) + item.count);
+      }
+    }
+    return planAcquisition(itemId, count, (query) => this.queryRecipes(companionId, query), {
+      inventory,
+      ...(options.maxDepth !== undefined ? { maxDepth: options.maxDepth } : {}),
+      ...(options.maxQueries !== undefined ? { maxQueries: options.maxQueries } : {}),
+    });
   }
 
   getChatSettings(companionId?: string): Promise<ChatSettings> {

@@ -42,6 +42,9 @@ public final class CodexNetwork {
     private static final NpcSnapshotFactory SNAPSHOTS = new NpcSnapshotFactory();
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final long BACKGROUND_PAUSE_LEASE_MILLIS = 30_000L;
+    private static final int MAX_RECIPE_QUERIES_PER_PLAYER = 8;
+    private static final java.util.Map<java.util.UUID, Integer> RECIPE_QUERIES_IN_FLIGHT =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     private CodexNetwork() {
     }
@@ -211,6 +214,15 @@ public final class CodexNetwork {
 
     private static void handleClientMessage(ClientMessage message, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) return;
+        if (message.kind.equals("recipe-query")) {
+            // Read-only lookups are open to every player with the bridge, not only NPC owners.
+            try {
+                handleRecipeQuery(player, message.payload);
+            } catch (RuntimeException error) {
+                LOGGER.warn("Ignored malformed recipe query from {}", player.getGameProfile().getName(), error);
+            }
+            return;
+        }
         if (!NpcManager.shouldOwnNpc(player)) return;
         JsonObject payload;
         try {
@@ -302,6 +314,36 @@ public final class CodexNetwork {
             default -> {
             }
         }
+    }
+
+    private static void handleRecipeQuery(ServerPlayer player, String rawPayload) {
+        JsonObject payload;
+        try {
+            payload = JsonParser.parseString(rawPayload).getAsJsonObject();
+        } catch (RuntimeException ignored) {
+            return;
+        }
+        if (!payload.has("localId") || !payload.has("query") || !payload.get("query").isJsonObject()) return;
+        String localId = payload.get("localId").getAsString();
+        java.util.UUID playerId = player.getUUID();
+        int inFlight = RECIPE_QUERIES_IN_FLIGHT.merge(playerId, 1, Integer::sum);
+        if (inFlight > MAX_RECIPE_QUERIES_PER_PLAYER) {
+            RECIPE_QUERIES_IN_FLIGHT.merge(playerId, -1, Integer::sum);
+            JsonObject busy = cn.codex.minecraftbridge.forge.recipe.RecipeQueryService.failure(
+                "RECIPE_QUERY_BUSY", "配方查询过多，请稍后再试");
+            busy.addProperty("localId", localId);
+            send(player, "recipe-query-result", busy);
+            return;
+        }
+        var server = player.getServer();
+        if (server == null) return;
+        cn.codex.minecraftbridge.forge.recipe.RecipeQueryService.handle(server, payload.getAsJsonObject("query"), response -> {
+            RECIPE_QUERIES_IN_FLIGHT.computeIfPresent(playerId, (ignored, count) -> count <= 1 ? null : count - 1);
+            ServerPlayer target = server.getPlayerList().getPlayer(playerId);
+            if (target == null) return;
+            response.addProperty("localId", localId);
+            send(target, "recipe-query-result", response);
+        });
     }
 
     /**

@@ -8,6 +8,8 @@ import type {
   TaskProgressDetails,
   WorldSnapshot,
   BuildPlan,
+  RecipeQuery,
+  RecipeQueryResult,
 } from "@mc/protocol";
 import { bridgeMessageSchema } from "@mc/protocol";
 import { randomUUID } from "node:crypto";
@@ -57,6 +59,12 @@ interface PendingChatDelivery {
   timer: NodeJS.Timeout;
 }
 
+interface PendingRecipeQuery {
+  resolve(result: RecipeQueryResult): void;
+  reject(error: Error): void;
+  timer: NodeJS.Timeout;
+}
+
 interface LateChatDelivery {
   incomingChatSequence: number;
   expiresAt: number;
@@ -86,6 +94,8 @@ const CHAT_DELIVERY_ACK_TIMEOUT_MS = 8_000;
 const LATE_CHAT_DELIVERY_TTL_MS = 5 * 60_000;
 const MAX_LATE_CHAT_DELIVERIES = 512;
 const RECALL_ACK_DISTANCE = 8;
+const RECIPE_QUERY_TIMEOUT_MS = 15_000;
+const MAX_PENDING_RECIPE_QUERIES = 32;
 
 export function positionBuildPlanForTask(
   plan: BuildPlan,
@@ -142,6 +152,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
   readonly #pendingTasks = new Map<string, PendingTask>();
   readonly #pendingControls = new Set<PendingControl>();
   readonly #pendingChatDeliveries = new Map<string, PendingChatDelivery>();
+  readonly #pendingRecipeQueries = new Map<string, PendingRecipeQuery>();
   readonly #lateChatDeliveries = new Map<string, LateChatDelivery>();
   readonly #deferredSafetyCommands = new Map<string, BridgeCommand>();
   #snapshot: WorldSnapshot;
@@ -408,6 +419,43 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     });
   }
 
+  /**
+   * Ask the game for recipe / item-source data. The Minecraft side answers from
+   * the server RecipeManager and loot tables, enriched by JEI or EMI when the
+   * client has them installed.
+   */
+  async queryRecipes(query: RecipeQuery): Promise<RecipeQueryResult> {
+    if (this.#pendingRecipeQueries.size >= MAX_PENDING_RECIPE_QUERIES) {
+      throw new BackendTaskFailure("RECIPE_QUERY_BUSY", "配方查询过多，请稍后再试", true);
+    }
+    const requestId = randomUUID();
+    const pendingResult = new Promise<RecipeQueryResult>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pendingRecipeQueries.delete(requestId);
+        reject(new BackendTaskFailure("RECIPE_QUERY_TIMEOUT", "Minecraft 没有在限定时间内返回配方查询结果", true));
+      }, RECIPE_QUERY_TIMEOUT_MS);
+      this.#pendingRecipeQueries.set(requestId, {
+        timer,
+        resolve: (result) => {
+          clearTimeout(timer);
+          this.#pendingRecipeQueries.delete(requestId);
+          resolve(result);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          this.#pendingRecipeQueries.delete(requestId);
+          reject(error);
+        },
+      });
+    });
+    try {
+      await this.sendBridgeCommand({ type: "recipe-query", requestId, query });
+    } catch (error) {
+      this.#pendingRecipeQueries.get(requestId)?.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    return pendingResult;
+  }
+
   async sendBridgeCommand(command: BridgeCommand): Promise<void> {
     if (!this.#live()) {
       throw new Error("Minecraft 客户端桥接不可用或心跳超时");
@@ -442,6 +490,19 @@ export class WebSocketBridgeBackend implements CompanionBackend {
           this.#recordLateChatDelivery(message.deliveryId);
         }
         break;
+      case "recipe-query-result": {
+        const pending = this.#pendingRecipeQueries.get(message.requestId);
+        if (!pending) break;
+        if (message.ok && message.result) pending.resolve(message.result);
+        else {
+          pending.reject(new BackendTaskFailure(
+            message.code ?? "RECIPE_QUERY_FAILED",
+            message.message ?? "Minecraft 配方查询失败",
+            message.code !== "RECIPE_QUERY_UNSUPPORTED",
+          ));
+        }
+        break;
+      }
       case "heartbeat":
       case "chat":
         break;
@@ -453,6 +514,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     this.#connected = false;
     this.#rejectPendingControls(new Error(reason));
     this.#rejectPendingChatDeliveries(new Error(reason));
+    for (const pending of [...this.#pendingRecipeQueries.values()]) pending.reject(new Error(reason));
     return true;
   }
 

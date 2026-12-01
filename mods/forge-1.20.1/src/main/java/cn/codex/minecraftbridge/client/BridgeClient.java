@@ -262,6 +262,7 @@ public final class BridgeClient {
                     command.has("deliveryId") ? command.get("deliveryId").getAsString() : null
                 );
                 case "npc-control" -> actor.control(command.get("action").getAsString());
+                case "recipe-query" -> handleRecipeQuery(source, command);
                 case "live-fixture" -> {
                     if (ClientRecoveryLiveFixture.matchesRespawn(command)) {
                         boolean requested = ClientRecoveryLiveFixture.respawnIfDead(Minecraft.getInstance());
@@ -284,6 +285,35 @@ public final class BridgeClient {
                 }
             }
         });
+    }
+
+    private void handleRecipeQuery(BridgeChannel source, JsonObject command) {
+        if (!command.has("requestId") || !command.has("query") || !command.get("query").isJsonObject()) return;
+        String requestId = command.get("requestId").getAsString();
+        java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.function.Consumer<JsonObject> reply = response -> {
+            if (!answered.compareAndSet(false, true)) return;
+            JsonObject message = envelope("recipe-query-result");
+            message.addProperty("requestId", requestId);
+            boolean ok = response != null && response.has("ok") && response.get("ok").getAsBoolean();
+            message.addProperty("ok", ok);
+            if (response != null) {
+                if (response.has("code")) message.add("code", response.get("code"));
+                if (response.has("message")) message.add("message", response.get("message"));
+                if (ok && response.has("result")) message.add("result", response.get("result"));
+            }
+            if (socket == source) send(message);
+        };
+        try {
+            actor.queryRecipes(command.getAsJsonObject("query").deepCopy(), reply);
+        } catch (RuntimeException | LinkageError error) {
+            LOGGER.warn("Recipe query failed", error);
+            JsonObject failure = new JsonObject();
+            failure.addProperty("ok", false);
+            failure.addProperty("code", "RECIPE_QUERY_FAILED");
+            failure.addProperty("message", "配方查询在游戏内出错");
+            reply.accept(failure);
+        }
     }
 
     private void sendGameChat(String message, String deliveryId) {

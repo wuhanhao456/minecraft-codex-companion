@@ -41,6 +41,7 @@ public final class ForgeNpcActor implements CompanionActor {
     @Override
     public void onLogout() {
         latestSnapshot = null;
+        ClientRecipeQueries.clear();
     }
 
     @Override
@@ -149,6 +150,11 @@ public final class ForgeNpcActor implements CompanionActor {
         CodexNetwork.sendToServer("live-fixture", request.deepCopy());
     }
 
+    @Override
+    public void queryRecipes(JsonObject query, java.util.function.Consumer<JsonObject> reply) {
+        ClientRecipeQueries.handle(query, reply);
+    }
+
     public static void accept(String type, String rawPayload) {
         JsonObject payload;
         try {
@@ -158,6 +164,10 @@ public final class ForgeNpcActor implements CompanionActor {
         }
         if (type.equals("book-dragon-input-reset")) {
             BookDragonClientControl.reset(payload);
+            return;
+        }
+        if (type.equals("recipe-query-result")) {
+            ClientRecipeQueries.accept(payload);
             return;
         }
         if (type.equals("background-pause-arm")) {
