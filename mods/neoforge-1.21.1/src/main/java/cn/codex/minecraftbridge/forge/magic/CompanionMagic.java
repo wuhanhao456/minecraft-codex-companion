@@ -3,16 +3,19 @@ package cn.codex.minecraftbridge.forge.magic;
 import cn.codex.minecraftbridge.forge.CodexNpcEntity;
 import cn.codex.minecraftbridge.forge.CompanionIdentity;
 import cn.codex.minecraftbridge.forge.CompanionServerPolicy;
+import cn.codex.minecraftbridge.forge.equipment.CompanionEquipment;
+import cn.codex.minecraftbridge.forge.equipment.CuriosBridge;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.item.ItemStack;
@@ -38,9 +41,11 @@ import java.util.function.Supplier;
  *
  * <p>The companion owns a private {@link FakePlayer} with its owner's profile. Magic mods see
  * that player cast: mana, cooldowns, spell events, protection mods and summon ownership follow
- * the mods' own player code paths. The FakePlayer stands where the NPC stands and copies its
- * armor attributes before every cast; the NPC is not pickable while a cast is resolved so the
- * mod's aim ray does not stop on the companion itself.
+ * the mods' own player code paths. The FakePlayer stands where the NPC stands and, before every
+ * cast and once a second, takes on everything that boosts the NPC: armor, the item in each hand,
+ * Curios accessories, the spellbook it carries and its potion effects (see {@link #mirrorEquipment}).
+ * The NPC is not pickable while a cast is resolved so the mod's aim ray does not stop on the
+ * companion itself.
  */
 public final class CompanionMagic {
     private static final List<MagicAdapter> ADAPTERS = loadAdapters();
@@ -54,7 +59,13 @@ public final class CompanionMagic {
     private @Nullable Session session;
     private long lastCombatCastTick = Long.MIN_VALUE / 2;
     private final Map<String, Long> buffUseTicks = new HashMap<>();
-    private final List<Mirrored> mirrored = new ArrayList<>();
+    /** Bonuses copied onto the caster player. */
+    private final CompanionEquipment.Mirror casterBonuses = new CompanionEquipment.Mirror();
+    /** Bonuses of the virtual spellbook slot on the NPC itself (spells the NPC casts as itself). */
+    private final CompanionEquipment.Mirror npcSpellbookBonuses = new CompanionEquipment.Mirror();
+    private ItemStack npcSpellbook = ItemStack.EMPTY;
+    /** The item a cast is being started from, while the adapter's {@code begin} runs. */
+    private @Nullable ItemStack startingSource;
     private List<MagicAdapter.KnownSpell> cachedSpells = List.of();
     private long cachedSpellsTick;
     private boolean spellsCached;
@@ -69,9 +80,6 @@ public final class CompanionMagic {
     public @Nullable Object adapterState;
 
     private record Session(long id, MagicAdapter adapter, MagicAdapter.KnownSpell spell, MagicAdapter.Aim aim, long startedTick, ItemStack source) {
-    }
-
-    private record Mirrored(Holder<Attribute> attribute, ResourceLocation id) {
     }
 
     public CompanionMagic(CodexNpcEntity npc) {
@@ -156,8 +164,9 @@ public final class CompanionMagic {
             FakePlayer previous = caster;
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.save(previous, carry));
             pendingRestore = carry;
+            // The old player is dropped together with the modifiers that were copied onto it.
+            casterBonuses.clear(previous);
             caster = null;
-            mirrored.clear();
         }
         if (caster == null) {
             FakePlayer created = new FakePlayer(level, profile);
@@ -166,14 +175,14 @@ public final class CompanionMagic {
                 CASTERS.add(created);
             }
             CompoundTag restore = pendingRestore;
-            mirrorArmor(created);
+            mirrorEquipment(created);
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.restore(created, restore));
             pendingRestore = new CompoundTag();
         }
         return caster;
     }
 
-    /** Places the caster at the NPC, aims it and gives it {@code mainHand} (a copy) and the NPC's armor. */
+    /** Places the caster at the NPC, aims it and gives it {@code mainHand} (a copy) and the NPC's equipment. */
     public FakePlayer prepareCaster(ItemStack mainHand, MagicAdapter.Aim aim) {
         FakePlayer player = caster();
         player.setPos(npc.getX(), npc.getY(), npc.getZ());
@@ -185,7 +194,7 @@ public final class CompanionMagic {
         player.gameMode.changeGameModeForPlayer(creative() ? GameType.CREATIVE : GameType.SURVIVAL);
         player.getInventory().selected = 0;
         player.setItemInHand(InteractionHand.MAIN_HAND, mainHand.copy());
-        mirrorArmor(player);
+        mirrorEquipment(player);
         Vec3 target = aim.target();
         if (target != null) {
             aimAt(player, target);
@@ -211,25 +220,62 @@ public final class CompanionMagic {
         });
     }
 
-    private void mirrorArmor(FakePlayer player) {
-        for (Mirrored entry : mirrored) {
-            AttributeInstance instance = player.getAttribute(entry.attribute());
-            if (instance != null) instance.removeModifier(entry.id());
-        }
-        mirrored.clear();
+    /**
+     * Gives the caster player every bonus the NPC has, the way a player wearing the same things
+     * would have them: armor (items and modifiers), the off-hand item, the main-hand item (the
+     * item being cast from, or the NPC's weapon when that is a spellbook or nothing), Curios
+     * accessories and the virtual spellbook slot, and the attribute modifiers of the NPC's potion
+     * effects. The FakePlayer never ticks, so neither vanilla nor Curios applies these on its own.
+     */
+    private void mirrorEquipment(FakePlayer player) {
+        casterBonuses.clear(player);
         int[] slots = {CodexNpcEntity.HEAD_SLOT, CodexNpcEntity.CHEST_SLOT, CodexNpcEntity.LEGS_SLOT, CodexNpcEntity.FEET_SLOT};
         EquipmentSlot[] equipment = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         for (int index = 0; index < slots.length; index++) {
             ItemStack armor = npc.inventory().getStackInSlot(slots[index]);
             EquipmentSlot slot = equipment[index];
             player.getInventory().armor.set(slot.getIndex(), armor.copy());
-            if (armor.isEmpty()) continue;
-            armor.forEachModifier(slot, (attribute, modifier) -> {
-                AttributeInstance instance = player.getAttribute(attribute);
-                if (instance == null || instance.hasModifier(modifier.id())) return;
-                instance.addTransientModifier(modifier);
-                mirrored.add(new Mirrored(attribute, modifier.id()));
-            });
+            if (!armor.isEmpty()) armor.forEachModifier(slot, (attribute, modifier) -> casterBonuses.add(player, attribute, modifier));
+        }
+        ItemStack offhand = npc.inventory().getStackInSlot(CodexNpcEntity.OFF_HAND_SLOT);
+        player.setItemInHand(InteractionHand.OFF_HAND, offhand.copy());
+        if (!offhand.isEmpty()) offhand.forEachModifier(EquipmentSlot.OFFHAND, (attribute, modifier) -> casterBonuses.add(player, attribute, modifier));
+
+        ItemStack casting = castingSource();
+        // A scroll or spell weapon being cast from is held like a player would; otherwise (a spellbook,
+        // or no cast) the NPC's own weapon counts. Never the caster's hand, which keeps the last cast's item.
+        ItemStack wielded = casting != null && !casting.isEmpty() && !CompanionEquipment.isSpellbook(casting)
+            ? casting
+            : npc.inventory().getStackInSlot(CodexNpcEntity.MAIN_HAND_SLOT);
+        if (!wielded.isEmpty() && !CompanionEquipment.isSpellbook(wielded)) {
+            wielded.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> casterBonuses.add(player, attribute, modifier));
+        }
+
+        List<CuriosBridge.Worn> worn = CompanionEquipment.worn(npc, casting);
+        casterBonuses.addCurios(player, worn);
+        CompanionEquipment.copyCurios(worn, player);
+
+        for (MobEffectInstance effect : npc.getActiveEffects()) {
+            effect.getEffect().value().createModifiers(effect.getAmplifier(),
+                (attribute, modifier) -> casterBonuses.add(player, attribute, modifier));
+        }
+    }
+
+    private @Nullable ItemStack castingSource() {
+        return session != null ? session.source() : startingSource;
+    }
+
+    /**
+     * Applies the virtual spellbook slot's bonuses to the NPC itself; its real Curios slots are
+     * handled by Curios. Re-applied only when the counted book changes.
+     */
+    private void mirrorNpcSpellbook() {
+        ItemStack book = CompanionEquipment.wornSpellbook(npc, castingSource());
+        if (ItemStack.matches(book, npcSpellbook) && (book.isEmpty() || !npcSpellbookBonuses.isEmpty())) return;
+        npcSpellbookBonuses.clear(npc);
+        npcSpellbook = book.copy();
+        if (!book.isEmpty()) {
+            npcSpellbookBonuses.addCurios(npc, List.of(new CuriosBridge.Worn(CompanionEquipment.SPELLBOOK_SLOT, 0, book)));
         }
     }
 
@@ -329,23 +375,31 @@ public final class CompanionMagic {
         Optional<MagicAdapter.KnownSpell> fresh = refreshed(spell);
         if (fresh.isEmpty()) return Optional.of(spell.displayName() + " 已不在原来的格子里，请重新查看法术");
         spell = fresh.get();
-        mirrorArmor(caster());
-        Optional<String> rejected = rejectReason(spell);
-        if (rejected.isPresent()) return rejected;
-        MagicAdapter adapter = adapter(spell.mod());
-        if (adapter == null) return Optional.of("未安装 " + spell.mod());
+        ItemStack source = npc.inventory().getStackInSlot(spell.inventorySlot()).copyWithCount(1);
+        startingSource = source;
         Optional<String> failure;
+        MagicAdapter adapter;
         try {
-            failure = adapter.begin(this, spell, aim);
-        } catch (RuntimeException | LinkageError error) {
-            failure = Optional.of(adapter.label() + " 施法接口与当前版本不兼容：" + error.getClass().getSimpleName());
+            // The book being cast from counts as the worn one, also for the NPC's own self-cast spells.
+            mirrorNpcSpellbook();
+            mirrorEquipment(caster());
+            Optional<String> rejected = rejectReason(spell);
+            if (rejected.isPresent()) return rejected;
+            adapter = adapter(spell.mod());
+            if (adapter == null) return Optional.of("未安装 " + spell.mod());
+            try {
+                failure = adapter.begin(this, spell, aim);
+            } catch (RuntimeException | LinkageError error) {
+                failure = Optional.of(adapter.label() + " 施法接口与当前版本不兼容：" + error.getClass().getSimpleName());
+            }
+        } finally {
+            startingSource = null;
         }
         if (failure.isPresent()) {
             lastResult = failure.get();
             return failure;
         }
-        session = new Session(++sessionCounter, adapter, spell, aim, npc.level().getGameTime(),
-            npc.inventory().getStackInSlot(spell.inventorySlot()).copyWithCount(1));
+        session = new Session(++sessionCounter, adapter, spell, aim, npc.level().getGameTime(), source);
         if (spell.role() == MagicSpellPolicy.Role.SELF) buffUseTicks.put(spell.spellId(), npc.level().getGameTime());
         lastResult = "正在施放 " + spell.displayName();
         return Optional.empty();
@@ -421,9 +475,10 @@ public final class CompanionMagic {
     public void tick() {
         if (ADAPTERS.isEmpty() || !(npc.level() instanceof ServerLevel)) return;
         long now = npc.level().getGameTime();
+        if (now % 20 == 0) mirrorNpcSpellbook();
         if (caster != null || session != null) {
-            // Armor can raise max mana or regeneration: keep the caster's attributes in step.
-            if (now % 20 == 0 && caster != null) mirrorArmor(caster);
+            // Equipment can raise max mana or regeneration: keep the caster's attributes in step.
+            if (now % 20 == 0 && caster != null) mirrorEquipment(caster);
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.tickResources(this, now));
         } else if (now % 100 == 0) {
             // Mana regenerates even before the first cast once the companion carries magic items.
@@ -565,8 +620,45 @@ public final class CompanionMagic {
             }
             parts.add("可用法术：" + String.join("，", names));
         }
+        List<String> bonuses = bonusSummary(6);
+        if (!bonuses.isEmpty()) parts.add("装备加成：" + String.join("，", bonuses));
         if (session != null) parts.add("正在施放 " + session.spell().displayName());
         return String.join("；", parts);
+    }
+
+    /**
+     * The caster's magic attributes that differ from their base value (spell power, max mana,
+     * cooldown and cast-time reduction, resistances...), after copying the NPC's equipment onto it.
+     */
+    public List<String> bonusSummary(int limit) {
+        if (ADAPTERS.isEmpty()) return List.of();
+        FakePlayer player = caster();
+        mirrorEquipment(player);
+        Set<String> namespaces = new HashSet<>(loadedMods());
+        List<String> parts = new ArrayList<>();
+        for (Holder.Reference<Attribute> attribute : BuiltInRegistries.ATTRIBUTE.holders().toList()) {
+            if (!namespaces.contains(attribute.key().location().getNamespace())) continue;
+            AttributeInstance instance = player.getAttribute(attribute);
+            if (instance == null) continue;
+            double base = instance.getBaseValue();
+            double value = instance.getValue();
+            if (Math.abs(value - base) < 1.0E-4D) continue;
+            if (parts.size() >= limit) {
+                parts.add("…");
+                break;
+            }
+            String name = attributeName(attribute);
+            parts.add(Math.abs(base - 1.0D) < 1.0E-9D
+                ? String.format(java.util.Locale.ROOT, "%s %+.0f%%", name, (value - 1.0D) * 100.0D)
+                : String.format(java.util.Locale.ROOT, "%s %.1f", name, value));
+        }
+        return parts;
+    }
+
+    private static String attributeName(Holder<Attribute> attribute) {
+        String key = attribute.value().getDescriptionId();
+        String translated = net.minecraft.network.chat.Component.translatable(key).getString();
+        return translated.equals(key) ? attribute.unwrapKey().map(id -> id.location().getPath()).orElse(key) : translated;
     }
 
     private static String shortReason(String reason) {

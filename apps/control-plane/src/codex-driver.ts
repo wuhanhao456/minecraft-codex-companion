@@ -252,6 +252,8 @@ function transactionActionLabel(action: string, delta: number): string {
     "logistics-request": ["从 Create 包裹取出", "物流取物期间移出"],
     "backpack-store": ["整理背包期间收入", "放进精妙背包"],
     "backpack-take": ["从精妙背包取出", "背包取物期间移出"],
+    "equip-curio": ["换下饰品放回背包", "戴上饰品"],
+    "unequip-curio": ["摘下饰品放回背包", "摘饰品期间移出"],
     "inventory-change": ["进入背包", "离开背包（原因未细分）"],
   };
   const pair = labels[action];

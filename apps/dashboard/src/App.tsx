@@ -89,6 +89,9 @@ function taskLabel(task: TaskRecord): string {
     "inspect-backpack": "查看背包",
     "backpack-store": "放进背包",
     "backpack-take": "从背包取物",
+    "inspect-equipment": "查看装备",
+    "equip-curio": "戴上饰品",
+    "unequip-curio": "摘下饰品",
   };
   return labels[task.spec.kind];
 }

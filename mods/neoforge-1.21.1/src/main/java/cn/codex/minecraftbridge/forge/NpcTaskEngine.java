@@ -1033,6 +1033,7 @@ public final class NpcTaskEngine {
                     case "inspect-machine", "machine-collect", "machine-feed", "me-request", "logistics-stock", "logistics-request" -> tickMachineTask(work);
                     case "inspect-magic", "cast-spell" -> tickMagicTask(work);
                     case "inspect-backpack", "backpack-store", "backpack-take" -> tickBackpackTask(work);
+                    case "inspect-equipment", "equip-curio", "unequip-curio" -> tickEquipmentTask(work);
                     case "macro" -> fail(work, "声明式技能应由控制服务展开", "MACRO_NOT_EXPANDED");
                     default -> fail(work, "不支持的 NPC 任务：" + work.kind, "UNSUPPORTED_TASK");
                 }
@@ -4257,6 +4258,20 @@ public final class NpcTaskEngine {
         String itemId = string(work.spec, "itemId", "");
         ResourceSelector selector = itemId.isBlank() ? null : ResourceSelector.parse(itemId);
         BackpackTaskRunner.Result result = BackpackTaskRunner.run(work.kind, work.spec, npc,
+            selector == null ? null : selector::matches);
+        if (result.moved() > 0) {
+            work.completed += result.moved();
+            recordInventoryAction(work, work.kind);
+            npc.swing(InteractionHand.MAIN_HAND);
+        }
+        if (result.success()) complete(work, result.message());
+        else fail(work, result.message(), result.code());
+    }
+
+    private void tickEquipmentTask(ActiveWork work) {
+        String itemId = string(work.spec, "itemId", "");
+        ResourceSelector selector = itemId.isBlank() ? null : ResourceSelector.parse(itemId);
+        EquipmentTaskRunner.Result result = EquipmentTaskRunner.run(work.kind, work.spec, npc,
             selector == null ? null : selector::matches);
         if (result.moved() > 0) {
             work.completed += result.moved();
