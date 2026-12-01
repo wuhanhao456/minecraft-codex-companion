@@ -1,6 +1,7 @@
 import type { ChatSettings, GameEvent } from "@mc/protocol";
 import type { AntigravityAgentBridge } from "./antigravity-agent-bridge.js";
 import type { ControlService } from "./control-service.js";
+import type { HermesAgentBridge } from "./hermes-agent-bridge.js";
 import type { ProviderAwareCodexClient } from "./provider-aware-codex.js";
 import { redactSensitiveText } from "./skill-security.js";
 
@@ -124,43 +125,58 @@ const REPLY_SCHEMA = {
 export async function respondToGameEvents(events: GameEvent[], settings: ChatSettings, dependencies: {
   control: Pick<ControlService, "beginAiDecision" | "cancelAiDecision" | "sendChat" | "events">;
   antigravity: Pick<AntigravityAgentBridge, "trigger">;
-  hermes?: { trigger: (...args: Parameters<AntigravityAgentBridge["trigger"]>) => Promise<unknown> };
+  hermes?: Pick<HermesAgentBridge, "trigger">;
   codex: Pick<ProviderAwareCodexClient, "startThread">;
 }): Promise<void> {
   const latest = events.at(-1)!;
   const hermes = settings.target === "hermes-agent" ? dependencies.hermes : undefined;
   if (settings.target === "hermes-agent" && !hermes) throw new Error("Hermes 游戏事件回应通道不可用");
   if (settings.target === "antigravity-mcp" || hermes) {
-    const agent = hermes ?? dependencies.antigravity;
     const agentLabel = hermes ? "Hermes" : "反重力";
     const message = { sequence: Date.now(), at: latest.at, companionId: latest.companionId, sender: latest.playerName, message: "游戏事件通知" };
-    const interactionId = dependencies.control.beginAiDecision(
-      message,
-      hermes ? "hermes-autoplay" : "antigravity-autoplay",
-      { replyOnly: true },
-    );
+    let interactionId: string | undefined;
     let unsubscribe = () => {};
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    // Antigravity can report idle before its MCP callback arrives. Keep the
-    // one-use decision and this companion's queue alive until local submission.
-    const submitted = new Promise<void>((resolve, reject) => {
-      unsubscribe = dependencies.control.events.subscribe((event) => {
-        if (event.data?.interactionId !== interactionId || event.type !== "system") return;
-        if (event.data.code) reject(new Error(`游戏事件回应提交失败：${event.data.code}`));
-        else if (event.data.decisionType === "chat") resolve();
+    let submitted: Promise<void> | undefined;
+    let markStarted = () => {};
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    // Create the one-use decision and start its reply deadline only when the
+    // agent turn actually begins. Hermes serializes turns, so an event queued
+    // behind a long chat turn must not expire before Hermes ever sees it.
+    const begin = () => {
+      const id = dependencies.control.beginAiDecision(
+        message,
+        hermes ? "hermes-autoplay" : "antigravity-autoplay",
+        { replyOnly: true },
+      );
+      interactionId = id;
+      // Antigravity can report idle before its MCP callback arrives. Keep the
+      // one-use decision and this companion's queue alive until local submission.
+      submitted = new Promise<void>((resolve, reject) => {
+        unsubscribe = dependencies.control.events.subscribe((event) => {
+          if (event.data?.interactionId !== id || event.type !== "system") return;
+          if (event.data.code) reject(new Error(`游戏事件回应提交失败：${event.data.code}`));
+          else if (event.data.decisionType === "chat") resolve();
+        });
+        timeout = setTimeout(() => reject(new Error(`等待${agentLabel}游戏事件回复超时`)), 90_000);
+        timeout.unref?.();
       });
-      timeout = setTimeout(() => reject(new Error(`等待${agentLabel}游戏事件回复超时`)), 90_000);
-      timeout.unref?.();
-    });
+      submitted.catch(() => undefined);
+      markStarted();
+      return { interactionId: id, gameEvents: events };
+    };
     try {
       await Promise.all([
-        submitted,
-        Promise.resolve().then(() => agent.trigger(message, settings, { interactionId, gameEvents: events })),
+        started.then(() => submitted),
+        Promise.resolve().then(async () => {
+          if (hermes) await hermes.trigger(message, settings, begin);
+          else await dependencies.antigravity.trigger(message, settings, begin());
+        }),
       ]);
     } finally {
       clearTimeout(timeout);
       unsubscribe();
-      dependencies.control.cancelAiDecision(interactionId);
+      if (interactionId) dependencies.control.cancelAiDecision(interactionId);
     }
     return;
   }
