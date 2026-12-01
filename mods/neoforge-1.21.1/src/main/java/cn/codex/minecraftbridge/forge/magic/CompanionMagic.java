@@ -57,13 +57,11 @@ public final class CompanionMagic {
     private boolean spellsCached;
     private String lastResult = "";
     private long sessionCounter;
-    /** Final result of recent casts by session id, so a task can read its own cast's outcome. */
-    private final Map<Long, String> finishedResults = new LinkedHashMap<>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, String> eldest) {
-            return size() > 16;
-        }
-    };
+    /**
+     * Casts a task is waiting on, by session id; the final result stays here until the task
+     * reads it with {@link #takeResult} or forgets it, however many other casts happen meanwhile.
+     */
+    private final Map<Long, String> trackedResults = new HashMap<>();
     /** Free slot for the adapter running the current cast. */
     public @Nullable Object adapterState;
 
@@ -360,14 +358,25 @@ public final class CompanionMagic {
         return sessionCounter;
     }
 
-    /** Final result of a finished cast, or null while it runs or once it is forgotten. */
-    public @Nullable String resultOf(long sessionId) {
-        return finishedResults.get(sessionId);
+    /** Keeps the result of cast {@code sessionId} until {@link #takeResult} or {@link #forgetResult}. */
+    public void trackResult(long sessionId) {
+        if (sessionId > 0) trackedResults.putIfAbsent(sessionId, null);
+    }
+
+    /** Final result of a tracked cast, removed once read; null while it runs or when untracked. */
+    public @Nullable String takeResult(long sessionId) {
+        String result = trackedResults.get(sessionId);
+        if (result != null) trackedResults.remove(sessionId);
+        return result;
+    }
+
+    public void forgetResult(long sessionId) {
+        trackedResults.remove(sessionId);
     }
 
     private void finish(Session finished, String result) {
         lastResult = result;
-        finishedResults.put(finished.id(), result);
+        if (trackedResults.containsKey(finished.id())) trackedResults.put(finished.id(), result);
     }
 
     public boolean casting() {

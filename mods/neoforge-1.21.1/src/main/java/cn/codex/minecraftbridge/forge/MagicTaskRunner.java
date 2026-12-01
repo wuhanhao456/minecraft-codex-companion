@@ -75,6 +75,7 @@ final class MagicTaskRunner {
     /** Stops a cast this task started. */
     void cancel() {
         if (started && npc.magic().currentSessionId() == sessionId) npc.magic().cancel();
+        if (started) npc.magic().forgetResult(sessionId);
     }
 
     Step tick() {
@@ -88,7 +89,7 @@ final class MagicTaskRunner {
         if (started) {
             if (magic.currentSessionId() == sessionId) return new Progress(progress(0.5D), magic.lastResult());
             started = false;
-            String result = magic.resultOf(sessionId);
+            String result = magic.takeResult(sessionId);
             if (result == null) result = "施法结果未知";
             if (!result.startsWith("已施放")) return new Failed(result, "SPELL_FAILED");
             casts++;
@@ -134,6 +135,7 @@ final class MagicTaskRunner {
         if (failure.isPresent()) return new Failed(failure.get(), "SPELL_FAILED");
         started = true;
         sessionId = magic.lastStartedSessionId();
+        magic.trackResult(sessionId);
         return new Progress(progress(0.1D), "正在施放 " + spell.displayName());
     }
 
