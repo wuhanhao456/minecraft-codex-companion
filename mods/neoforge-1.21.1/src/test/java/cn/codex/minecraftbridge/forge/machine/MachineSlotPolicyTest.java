@@ -1,7 +1,10 @@
 package cn.codex.minecraftbridge.forge.machine;
 
 import cn.codex.minecraftbridge.forge.machine.MachineAccess.SlotRole;
+import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -63,5 +66,26 @@ final class MachineSlotPolicyTest {
         assertTrue(MachineSlotPolicy.isResultSlotClass("OutputSlot"));
         assertFalse(MachineSlotPolicy.isResultSlotClass("Slot"));
         assertFalse(MachineSlotPolicy.isResultSlotClass("FurnaceFuelSlot"));
+    }
+
+    @Test
+    void touchingMultiblocksAreSplitByNearestMaster() {
+        List<BlockPos> parts = List.of(
+            new BlockPos(0, 0, 0), new BlockPos(1, 0, 0), new BlockPos(2, 0, 0),
+            new BlockPos(3, 0, 0), new BlockPos(4, 0, 0), new BlockPos(5, 0, 0));
+        List<BlockPos> masters = List.of(new BlockPos(1, 0, 0), new BlockPos(4, 0, 0));
+        assertEquals(
+            List.of(new BlockPos(0, 0, 0), new BlockPos(1, 0, 0), new BlockPos(2, 0, 0)),
+            MachineSlotPolicy.partsOfInstance(new BlockPos(0, 0, 0), parts, masters));
+        assertEquals(
+            List.of(new BlockPos(3, 0, 0), new BlockPos(4, 0, 0), new BlockPos(5, 0, 0)),
+            MachineSlotPolicy.partsOfInstance(new BlockPos(5, 0, 0), parts, masters));
+    }
+
+    @Test
+    void singleOrUnknownMasterKeepsEveryPart() {
+        List<BlockPos> parts = List.of(new BlockPos(0, 0, 0), new BlockPos(1, 0, 0));
+        assertEquals(parts, MachineSlotPolicy.partsOfInstance(new BlockPos(0, 0, 0), parts, List.of()));
+        assertEquals(parts, MachineSlotPolicy.partsOfInstance(new BlockPos(0, 0, 0), parts, List.of(new BlockPos(1, 0, 0))));
     }
 }

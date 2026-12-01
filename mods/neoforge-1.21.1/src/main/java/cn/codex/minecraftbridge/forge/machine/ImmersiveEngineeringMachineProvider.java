@@ -41,7 +41,7 @@ final class ImmersiveEngineeringMachineProvider implements MachineAccess.Provide
 
         List<HandlerMachineAccess.Endpoint> endpoints = new ArrayList<>();
         List<BlockPos> ports = new ArrayList<>();
-        for (BlockPos part : connectedParts(level, position, block)) {
+        for (BlockPos part : sameInstance(level, position, connectedParts(level, position, block))) {
             List<HandlerMachineAccess.Endpoint> found = CapabilityMachineProvider.endpoints(level, part, null);
             if (found.isEmpty()) continue;
             endpoints.addAll(found);
@@ -56,6 +56,21 @@ final class ImmersiveEngineeringMachineProvider implements MachineAccess.Provide
         String blockClass = block.getClass().getName().toLowerCase(java.util.Locale.ROOT);
         String entityClass = blockEntity.getClass().getName().toLowerCase(java.util.Locale.ROOT);
         return blockClass.contains("multiblock") || entityClass.contains("multiblock");
+    }
+
+    /**
+     * Two machines of the same type that touch form one connected component. IE 12 gives every
+     * multiblock instance exactly one master block entity ({@code MultiblockBlockEntityMaster});
+     * when the component holds several masters, keep only the parts closest to the master the
+     * clicked block belongs to. Without recognisable masters the whole component is used.
+     */
+    static List<BlockPos> sameInstance(ServerLevel level, BlockPos start, List<BlockPos> parts) {
+        List<BlockPos> masters = new ArrayList<>();
+        for (BlockPos part : parts) {
+            BlockEntity blockEntity = level.getBlockEntity(part);
+            if (blockEntity != null && blockEntity.getClass().getSimpleName().contains("Master")) masters.add(part);
+        }
+        return MachineSlotPolicy.partsOfInstance(start, parts, masters);
     }
 
     private static List<BlockPos> connectedParts(ServerLevel level, BlockPos start, Block block) {

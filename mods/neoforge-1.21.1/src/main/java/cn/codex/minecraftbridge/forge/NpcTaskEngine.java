@@ -421,6 +421,7 @@ public final class NpcTaskEngine {
         ActiveWork paused = pausedWorks.stream().filter(work -> work.id.equals(taskId)).findFirst().orElse(null);
         if (paused == null) return;
         pausedWorks.remove(paused);
+        cancelMachineJob(paused);
         FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(paused, "paused-task-cancel");
         suspendLifeInteraction(paused);
         if (!paused.id.startsWith("local:")) {
@@ -1220,6 +1221,7 @@ public final class NpcTaskEngine {
 
     private void cancelPausedWorks(String reason, String code) {
         for (ActiveWork work : pausedWorks) {
+            cancelMachineJob(work);
             FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(work, "cancel-paused-work");
             if (!work.id.startsWith("local:")) {
                 CodexNetwork.sendResult(npc, work.id, false, reason + recovery.detail(), code);
@@ -4219,9 +4221,13 @@ public final class NpcTaskEngine {
         } else if (step instanceof MachineTaskRunner.Done done) {
             complete(work, done.message());
         } else if (step instanceof MachineTaskRunner.Failed failed) {
-            work.machineTask.cancel();
             fail(work, failed.message(), failed.code());
         }
+    }
+
+    /** Every way a machine task ends unsuccessfully (failure, cancel, emergency stop) stops its AE2 crafting job. */
+    private static void cancelMachineJob(ActiveWork work) {
+        if (work.machineTask != null) work.machineTask.cancel();
     }
 
     private void tickRetrieve(ActiveWork work) {
@@ -15910,6 +15916,7 @@ public final class NpcTaskEngine {
     }
 
     private void fail(ActiveWork work, String message, String code) {
+        cancelMachineJob(work);
         suspendLifeInteraction(work);
         FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(work, "task-failed:" + code);
         message += recovery.detail();

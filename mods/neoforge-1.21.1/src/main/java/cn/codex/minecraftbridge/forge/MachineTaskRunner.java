@@ -121,7 +121,7 @@ final class MachineTaskRunner {
         }
         int gained = moved - before;
         if (moved >= request.count()) return new Done("已从 " + label(machine) + " 取出 " + moved + " 个产物", gained);
-        if (backpackFull()) {
+        if (cannotHold(machine.extract(filter == null ? stack -> true : filter, 1, true))) {
             return moved > 0
                 ? new Done("背包已满，已从 " + label(machine) + " 取出 " + moved + " 个产物", gained)
                 : new Failed("NPC 背包已满，无法取出机器产物", "INVENTORY_FULL", gained);
@@ -166,7 +166,9 @@ final class MachineTaskRunner {
         if (craft == null || waitedTicks % POLL_INTERVAL_TICKS == 0) moved += pullFrom(machine, request.count() - moved);
         int gained = moved - before;
         if (moved >= request.count()) return new Done("已从 ME 网络取出 " + moved + " 个 " + request.itemSelector(), gained);
-        if (backpackFull()) {
+        ItemStack wanted = prototype();
+        if (wanted.isEmpty() && filter != null) wanted = machine.extract(filter, 1, true);
+        if (cannotHold(wanted)) {
             return moved > 0
                 ? new Done("背包已满，已从 ME 网络取出 " + moved + " 个 " + request.itemSelector(), gained)
                 : new Failed("NPC 背包已满，无法从 ME 网络取物", "INVENTORY_FULL", gained);
@@ -251,11 +253,12 @@ final class MachineTaskRunner {
         if (!rest.isEmpty()) npc.spawnAtLocation(rest);
     }
 
-    private boolean backpackFull() {
-        for (int slot = 0; slot < CodexNpcEntity.BACKPACK_SIZE; slot++) {
-            if (npc.inventory().getStackInSlot(slot).isEmpty()) return false;
-        }
-        return true;
+    /**
+     * True when the backpack cannot take even one more of {@code sample}: no free slot and no
+     * partial stack of the same item. An empty sample (nothing to take right now) is never "full".
+     */
+    private boolean cannotHold(ItemStack sample) {
+        return !sample.isEmpty() && !insertIntoBackpack(sample.copyWithCount(1), true).isEmpty();
     }
 
     private @Nullable BlockPos findMachine(ServerLevel level, @Nullable ServerPlayer owner) {
@@ -268,12 +271,25 @@ final class MachineTaskRunner {
             candidates.add(position.immutable());
         }
         candidates.sort(Comparator.comparingDouble(position -> position.distSqr(center)));
+        BlockPos withDrops = null;
+        BlockPos idle = null;
         for (BlockPos position : candidates) {
             Optional<MachineAccess> machine = MachineAccessRegistry.open(level, position, null, owner);
             if (machine.isEmpty()) continue;
             if (matchesTask(machine.get())) return position;
+            if (!"machine-collect".equals(kind) || "ae2".equals(machine.get().providerId())) continue;
+            // A machine still processing has nothing to extract yet; its products may already be on
+            // the ground (Create, IE output ports) or will appear while the task waits.
+            if (withDrops == null && request.includeDrops() && hasMatchingDrops(level, position)) withDrops = position;
+            if (idle == null && request.waitTicks() > 0) idle = position;
         }
-        return null;
+        return withDrops != null ? withDrops : idle;
+    }
+
+    private boolean hasMatchingDrops(ServerLevel level, BlockPos position) {
+        Predicate<ItemStack> accepts = filter == null ? stack -> true : filter;
+        return !level.getEntitiesOfClass(ItemEntity.class, new AABB(position).inflate(DROP_PICKUP_RADIUS),
+            entity -> entity.isAlive() && accepts.test(entity.getItem())).isEmpty();
     }
 
     private boolean matchesTask(MachineAccess machine) {

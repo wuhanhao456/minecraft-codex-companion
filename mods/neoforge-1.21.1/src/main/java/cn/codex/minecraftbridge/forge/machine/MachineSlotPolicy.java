@@ -4,7 +4,7 @@ import cn.codex.minecraftbridge.forge.machine.MachineAccess.SlotRole;
 
 import java.util.Locale;
 
-/** Loader-free rules for slot roles, shared by every provider and covered by unit tests. */
+/** Pure rules for slot roles and multiblock parts, shared by every provider and covered by unit tests. */
 public final class MachineSlotPolicy {
     private MachineSlotPolicy() {
     }
@@ -57,6 +57,36 @@ public final class MachineSlotPolicy {
             return SlotRole.INPUT;
         }
         return SlotRole.INPUT_OUTPUT;
+    }
+
+    /**
+     * Keeps the multiblock parts that belong to the same instance as {@code start}: each part
+     * goes to its nearest master (ties to the first listed). With fewer than two masters every
+     * part is kept.
+     */
+    public static java.util.List<net.minecraft.core.BlockPos> partsOfInstance(
+        net.minecraft.core.BlockPos start,
+        java.util.List<net.minecraft.core.BlockPos> parts,
+        java.util.List<net.minecraft.core.BlockPos> masters
+    ) {
+        if (masters.size() < 2) return parts;
+        net.minecraft.core.BlockPos own = nearest(start, masters);
+        java.util.List<net.minecraft.core.BlockPos> kept = new java.util.ArrayList<>();
+        for (net.minecraft.core.BlockPos part : parts) {
+            if (nearest(part, masters).equals(own)) kept.add(part);
+        }
+        return kept;
+    }
+
+    private static net.minecraft.core.BlockPos nearest(
+        net.minecraft.core.BlockPos from,
+        java.util.List<net.minecraft.core.BlockPos> candidates
+    ) {
+        net.minecraft.core.BlockPos best = candidates.get(0);
+        for (net.minecraft.core.BlockPos candidate : candidates) {
+            if (candidate.distSqr(from) < best.distSqr(from)) best = candidate;
+        }
+        return best;
     }
 
     /** Slot class names that vanilla and most mods use for result slots in menus. */
