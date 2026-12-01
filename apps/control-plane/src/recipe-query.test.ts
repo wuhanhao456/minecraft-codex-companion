@@ -261,6 +261,40 @@ describe("planAcquisition", () => {
     expect(handle?.children[0]).toEqual(expect.objectContaining({ itemId: "minecraft:stick", method: "inventory" }));
   });
 
+  it("falls back to loot sources when the best recipe cycles back to the item", async () => {
+    const block = recipe({
+      id: "minecraft:diamond_block",
+      type: "minecraft:crafting",
+      executor: "npc",
+      inputs: [slot(["minecraft:diamond"], 9)],
+      outputs: [{ kind: "item", id: "minecraft:diamond_block", count: 1 }],
+    });
+    const fromBlock = recipe({
+      id: "minecraft:diamond",
+      type: "minecraft:crafting",
+      executor: "npc",
+      inputs: [slot(["minecraft:diamond_block"])],
+      outputs: [{ kind: "item", id: "minecraft:diamond", count: 9 }],
+    });
+    const run = async (query: RecipeQuery): Promise<RecipeQueryResult> => {
+      if (query.kind === "recipes") {
+        const recipes = query.itemId === "minecraft:diamond" ? [fromBlock] : query.itemId === "minecraft:diamond_block" ? [block] : [];
+        return { kind: "recipes", fingerprint: "fp", itemId: query.itemId, role: "output", total: recipes.length, recipes };
+      }
+      if (query.kind === "sources") {
+        const sources: ItemSource[] = query.itemId === "minecraft:diamond"
+          ? [{ lootTable: "minecraft:blocks/diamond_ore", kind: "block", sourceId: "minecraft:diamond_ore" }]
+          : [];
+        return { kind: "sources", fingerprint: "fp", itemId: query.itemId, total: sources.length, sources };
+      }
+      throw new Error("unexpected query");
+    };
+    const plan = await planAcquisition("minecraft:diamond", 1, run);
+    expect(plan.root.method).toBe("loot");
+    expect(plan.rawMaterials).toEqual([expect.objectContaining({ itemId: "minecraft:diamond", count: 1, method: "loot" })]);
+    expect(plan.workstations).toEqual([]);
+  });
+
   it("stops at the query budget and reports truncation", async () => {
     const { run } = fakeGame();
     const plan = await planAcquisition("minecraft:iron_pickaxe", 1, run, { maxQueries: 1 });

@@ -117,6 +117,7 @@ public final class RecipeViewers {
                     if (!stations.contains(station) && stations.size() < 16) stations.add(station);
                 }
                 if (entry.has("hiddenInViewer")) server.add("hiddenInViewer", entry.get("hiddenInViewer"));
+                addMissingInputs(server.getAsJsonArray("inputs"), entry.getAsJsonArray("inputs"));
                 continue;
             }
             // Viewer-only entries: categories outside the RecipeManager, or recipes the server
@@ -127,6 +128,43 @@ public final class RecipeViewers {
             }
         }
         result.addProperty("viewer", viewer);
+    }
+
+    /**
+     * Adds viewer input slots that no server slot covers. Mod recipes often keep
+     * fluids, chemicals or extra items outside {@code getIngredients()}, so the
+     * server answer can lack inputs the viewer shows. Server slots stay as they
+     * are; a viewer slot is added only when it shares no accepted id of the same
+     * kind with any server slot.
+     */
+    static void addMissingInputs(JsonArray serverInputs, JsonArray viewerInputs) {
+        if (serverInputs == null || viewerInputs == null) return;
+        List<JsonObject> original = new ArrayList<>();
+        for (JsonElement element : serverInputs) original.add(element.getAsJsonObject());
+        for (JsonElement element : viewerInputs) {
+            if (serverInputs.size() >= 64) return;
+            JsonObject slot = element.getAsJsonObject();
+            boolean covered = false;
+            for (JsonObject server : original) {
+                if (sameKind(server, slot) && sharesOption(server, slot)) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (!covered && slot.getAsJsonArray("options").size() > 0) serverInputs.add(slot.deepCopy());
+        }
+    }
+
+    private static boolean sameKind(JsonObject left, JsonObject right) {
+        return left.get("kind").getAsString().equals(right.get("kind").getAsString());
+    }
+
+    private static boolean sharesOption(JsonObject left, JsonObject right) {
+        JsonArray options = left.getAsJsonArray("options");
+        for (JsonElement option : right.getAsJsonArray("options")) {
+            if (options.contains(option)) return true;
+        }
+        return false;
     }
 
     static String itemId(ItemStack stack) {

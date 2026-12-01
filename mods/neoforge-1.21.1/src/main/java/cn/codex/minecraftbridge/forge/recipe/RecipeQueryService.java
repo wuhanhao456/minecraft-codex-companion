@@ -336,7 +336,10 @@ public final class RecipeQueryService {
                 }
                 if (scanned >= MODIFICATION_SCAN_LIMIT) continue;
                 scanned++;
-                if ("modified".equals(verdict(resources, entry).modification())) modified++;
+                // A JSON that only a datapack or KubeJS folder provides is an addition too.
+                String modification = verdict(resources, entry).modification();
+                if ("modified".equals(modification)) modified++;
+                else if ("added".equals(modification)) added++;
             }
             List<String> removedSample = new ArrayList<>();
             int removed = 0;

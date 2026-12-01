@@ -194,6 +194,8 @@ export function rankRecipes(
   return scored.map((entry) => entry.recipe);
 }
 
+const MAX_RECIPE_ATTEMPTS = 3;
+
 /**
  * Expands one item into a bounded acquisition tree using live game queries:
  * inventory first, then the best recipe, then loot-table sources. The plan is
@@ -264,6 +266,114 @@ export async function planAcquisition(
     else rawMaterials.set(key, { ...requirement });
   }
 
+  // Items a subtree had to mark as cycles. A recipe whose subtree cycles back to
+  // the item it makes is abandoned for the next recipe or the item's sources.
+  const cyclesOf = new WeakMap<AcquisitionNode, ReadonlySet<string>>();
+
+  function snapshot() {
+    return {
+      inventory: new Map(inventory),
+      rawMaterials: new Map([...rawMaterials].map(([key, value]) => [key, { ...value }] as const)),
+      workstations: new Set(workstations),
+      nonNpcSteps: new Map(nonNpcSteps),
+    };
+  }
+
+  function restore(state: ReturnType<typeof snapshot>): void {
+    inventory.clear();
+    for (const [key, value] of state.inventory) inventory.set(key, value);
+    rawMaterials.clear();
+    for (const [key, value] of state.rawMaterials) rawMaterials.set(key, { ...value });
+    workstations.clear();
+    for (const value of state.workstations) workstations.add(value);
+    nonNpcSteps.clear();
+    for (const [key, value] of state.nonNpcSteps) nonNpcSteps.set(key, value);
+  }
+
+  function withCycles(node: AcquisitionNode, cycles: ReadonlySet<string>): AcquisitionNode {
+    if (cycles.size > 0) cyclesOf.set(node, cycles);
+    return node;
+  }
+
+  async function expandRecipe(
+    recipe: RecipeEntry,
+    id: string,
+    needed: number,
+    remaining: number,
+    prefix: AcquisitionNode[],
+    depth: number,
+    path: readonly string[],
+  ): Promise<{ node: AcquisitionNode; cycles: Set<string> }> {
+    const children = [...prefix];
+    const cycles = new Set<string>();
+    const perCraft = outputPerCraft(recipe, id);
+    const crafts = Math.ceil(remaining / perCraft);
+    for (const station of recipe.workstations) workstations.add(station);
+    if (recipe.executor !== "npc") {
+      nonNpcSteps.set(recipe.id, { recipeId: recipe.id, type: recipe.type, executor: recipe.executor });
+    }
+    // Split each slot's demand across the accepted options the inventory
+    // already holds, so "any planks" can use one oak and one birch plank.
+    const demand = new Map<string, { kind: RecipeIngredient["kind"]; count: number }>();
+    const available = new Map(inventory);
+    for (const slot of recipe.inputs) {
+      // Chanced inputs are catalysts or optional extras; they are not consumed per craft.
+      if (slot.chance !== undefined && slot.chance <= 0) continue;
+      if (slot.options.length === 0) continue;
+      let remainingForSlot = Math.ceil(slot.count * crafts);
+      for (const option of slot.options) {
+        if (remainingForSlot <= 0) break;
+        const held = available.get(option) ?? 0;
+        if (held <= 0) continue;
+        const take = Math.min(held, remainingForSlot);
+        available.set(option, held - take);
+        remainingForSlot -= take;
+        addDemand(demand, slot.kind, option, take);
+      }
+      if (remainingForSlot > 0) {
+        addDemand(demand, slot.kind, pickIngredientOption(slot, available) ?? slot.options[0]!, remainingForSlot);
+      }
+    }
+    for (const [key, { kind, count: total }] of demand) {
+      const option = key.slice(key.indexOf(":") + 1);
+      if (kind !== "item") {
+        addRaw({ itemId: option, count: total, method: "unknown" });
+        children.push({
+          itemId: option,
+          count: total,
+          method: "unknown",
+          children: [],
+          note: kind === "fluid" ? "流体输入" : "非物品输入",
+        });
+        continue;
+      }
+      const child = await expand(option, total, depth + 1, [...path, id]);
+      for (const target of cyclesOf.get(child) ?? []) cycles.add(target);
+      children.push(child);
+    }
+    // Leftover output (e.g. 4 planks per log when 2 were needed) goes back to the
+    // shared inventory so later branches reuse it instead of crafting again.
+    const surplus = Math.floor(crafts * perCraft - remaining);
+    if (surplus > 0) inventory.set(id, (inventory.get(id) ?? 0) + surplus);
+    const node: AcquisitionNode = {
+      itemId: id,
+      count: needed,
+      method: "recipe",
+      crafts,
+      recipe: {
+        id: recipe.id,
+        type: recipe.type,
+        source: recipe.source,
+        executor: recipe.executor,
+        workstations: recipe.workstations,
+        modification: recipe.modification,
+        origin: recipe.origin,
+      },
+      children,
+    };
+    return { node, cycles };
+  }
+
   async function expand(id: string, needed: number, depth: number, path: readonly string[]): Promise<AcquisitionNode> {
     const have = inventory.get(id) ?? 0;
     const used = Math.min(have, needed);
@@ -271,98 +381,50 @@ export async function planAcquisition(
     const remaining = needed - used;
     if (remaining <= 0) return { itemId: id, count: needed, method: "inventory", children: [] };
 
-    const children: AcquisitionNode[] = [];
-    if (used > 0) children.push({ itemId: id, count: used, method: "inventory", children: [] });
+    const prefix: AcquisitionNode[] = [];
+    if (used > 0) prefix.push({ itemId: id, count: used, method: "inventory", children: [] });
 
     if (path.includes(id)) {
       addRaw({ itemId: id, count: remaining, method: "cycle" });
-      return { itemId: id, count: needed, method: "cycle", children, note: "配方循环，需要先获得一份" };
+      return withCycles(
+        { itemId: id, count: needed, method: "cycle", children: prefix, note: "配方循环，需要先获得一份" },
+        new Set([id]),
+      );
     }
     if (depth >= maxDepth) {
       addRaw({ itemId: id, count: remaining, method: "depth-limit" });
-      return { itemId: id, count: needed, method: "depth-limit", children, note: "超过展开深度" };
+      return { itemId: id, count: needed, method: "depth-limit", children: prefix, note: "超过展开深度" };
     }
 
     const recipes = await recipesFor(id);
     const ranked = recipes ? rankRecipes(recipes, id, inventory) : [];
-    const recipe = ranked[0];
-    if (recipe) {
-      const perCraft = outputPerCraft(recipe, id);
-      const crafts = Math.ceil(remaining / perCraft);
-      for (const station of recipe.workstations) workstations.add(station);
-      if (recipe.executor !== "npc") {
-        nonNpcSteps.set(recipe.id, { recipeId: recipe.id, type: recipe.type, executor: recipe.executor });
-      }
-      // Split each slot's demand across the accepted options the inventory
-      // already holds, so "any planks" can use one oak and one birch plank.
-      const demand = new Map<string, { kind: RecipeIngredient["kind"]; count: number }>();
-      const available = new Map(inventory);
-      for (const slot of recipe.inputs) {
-        // Chanced inputs are catalysts or optional extras; they are not consumed per craft.
-        if (slot.chance !== undefined && slot.chance <= 0) continue;
-        if (slot.options.length === 0) continue;
-        let remainingForSlot = Math.ceil(slot.count * crafts);
-        for (const option of slot.options) {
-          if (remainingForSlot <= 0) break;
-          const held = available.get(option) ?? 0;
-          if (held <= 0) continue;
-          const take = Math.min(held, remainingForSlot);
-          available.set(option, held - take);
-          remainingForSlot -= take;
-          addDemand(demand, slot.kind, option, take);
-        }
-        if (remainingForSlot > 0) {
-          addDemand(demand, slot.kind, pickIngredientOption(slot, available) ?? slot.options[0]!, remainingForSlot);
-        }
-      }
-      for (const [key, { kind, count: total }] of demand) {
-        const option = key.slice(key.indexOf(":") + 1);
-        if (kind !== "item") {
-          addRaw({ itemId: option, count: total, method: "unknown" });
-          children.push({
-            itemId: option,
-            count: total,
-            method: "unknown",
-            children: [],
-            note: kind === "fluid" ? "流体输入" : "非物品输入",
-          });
-          continue;
-        }
-        children.push(await expand(option, total, depth + 1, [...path, id]));
-      }
-      // Leftover output (e.g. 4 planks per log when 2 were needed) goes back to the
-      // shared inventory so later branches reuse it instead of crafting again.
-      const surplus = Math.floor(crafts * perCraft - remaining);
-      if (surplus > 0) inventory.set(id, (inventory.get(id) ?? 0) + surplus);
-      return {
-        itemId: id,
-        count: needed,
-        method: "recipe",
-        crafts,
-        recipe: {
-          id: recipe.id,
-          type: recipe.type,
-          source: recipe.source,
-          executor: recipe.executor,
-          workstations: recipe.workstations,
-          modification: recipe.modification,
-          origin: recipe.origin,
-        },
-        children,
-      };
+    // A recipe whose subtree needs this same item again (diamond <- diamond block
+    // <- diamond) is set aside; the next recipe or a loot source is tried first.
+    let cyclic: { node: AcquisitionNode; cycles: Set<string>; state: ReturnType<typeof snapshot> } | undefined;
+    for (const recipe of ranked.slice(0, MAX_RECIPE_ATTEMPTS)) {
+      const before = snapshot();
+      const { node, cycles } = await expandRecipe(recipe, id, needed, remaining, prefix, depth, path);
+      if (!cycles.has(id)) return withCycles(node, cycles);
+      cycles.delete(id);
+      cyclic ??= { node, cycles, state: snapshot() };
+      restore(before);
     }
 
     const sources = await sourcesFor(id);
     if (sources && sources.length > 0) {
       addRaw({ itemId: id, count: remaining, method: "loot", sources: sources.slice(0, 5) });
-      return { itemId: id, count: needed, method: "loot", sources: sources.slice(0, 5), children };
+      return { itemId: id, count: needed, method: "loot", sources: sources.slice(0, 5), children: prefix };
+    }
+    if (cyclic) {
+      restore(cyclic.state);
+      return withCycles(cyclic.node, cyclic.cycles);
     }
     addRaw({ itemId: id, count: remaining, method: "unknown" });
     return {
       itemId: id,
       count: needed,
       method: "unknown",
-      children,
+      children: prefix,
       note: recipes === undefined || sources === undefined ? "查询次数已用完" : "没有找到配方或掉落来源",
     };
   }
