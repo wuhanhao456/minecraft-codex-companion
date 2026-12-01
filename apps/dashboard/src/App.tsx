@@ -78,6 +78,10 @@ function taskLabel(task: TaskRecord): string {
     dragon: "养龙",
     build: "建造",
     macro: "技能",
+    "inspect-machine": "查看机器",
+    "machine-collect": "机器取物",
+    "machine-feed": "机器投料",
+    "me-request": "ME 下单",
   };
   return labels[task.spec.kind];
 }

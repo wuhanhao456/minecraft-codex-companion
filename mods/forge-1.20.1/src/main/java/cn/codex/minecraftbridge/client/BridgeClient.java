@@ -212,6 +212,8 @@ public final class BridgeClient {
         companion.addProperty("bridgeVersion", bridgeVersion());
         JsonArray capabilities = new JsonArray();
         CAPABILITIES.forEach(capabilities::add);
+        // Modded machine tasks (AE2, Mekanism, Create, IE) are implemented by the NeoForge NPC only.
+        if ("neoforge-1.21.1".equals(config.backend())) capabilities.add("machines");
         companion.add("capabilities", capabilities);
         companion.add("snapshot", actor.snapshot(minecraft));
         actor.decorateDescriptor(companion);

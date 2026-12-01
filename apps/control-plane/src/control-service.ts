@@ -115,6 +115,10 @@ const TASK_CAPABILITIES: Partial<Record<TaskSpec["kind"], ReturnType<typeof capa
   combat: "combat",
   dragon: "dragon-care",
   build: "build",
+  "inspect-machine": "machines",
+  "machine-collect": "machines",
+  "machine-feed": "machines",
+  "me-request": "machines",
 };
 
 const MAX_CHAT_MESSAGES = 200;

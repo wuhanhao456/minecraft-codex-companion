@@ -430,6 +430,7 @@ public final class NpcTaskEngine {
         ActiveWork paused = pausedWorks.stream().filter(work -> work.id.equals(taskId)).findFirst().orElse(null);
         if (paused == null) return;
         pausedWorks.remove(paused);
+        cancelMachineJob(paused);
         FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(paused, "paused-task-cancel");
         suspendLifeInteraction(paused);
         if (!paused.id.startsWith("local:")) {
@@ -1017,6 +1018,7 @@ public final class NpcTaskEngine {
                     case "combat" -> tickCombat(work);
                     case "build" -> tickBuild(work);
                     case "dragon" -> tickDragon(work);
+                    case "inspect-machine", "machine-collect", "machine-feed", "me-request" -> tickMachineTask(work);
                     case "macro" -> fail(work, "声明式技能应由控制服务展开", "MACRO_NOT_EXPANDED");
                     default -> fail(work, "不支持的 NPC 任务：" + work.kind, "UNSUPPORTED_TASK");
                 }
@@ -1228,6 +1230,7 @@ public final class NpcTaskEngine {
 
     private void cancelPausedWorks(String reason, String code) {
         for (ActiveWork work : pausedWorks) {
+            cancelMachineJob(work);
             FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(work, "cancel-paused-work");
             if (!work.id.startsWith("local:")) {
                 CodexNetwork.sendResult(npc, work.id, false, reason + recovery.detail(), code);
@@ -4202,6 +4205,38 @@ public final class NpcTaskEngine {
         work.workstation = findHomeStorage(null, false, work, radius);
         if (work.workstation == null) work.workstation = createHomeStorageIfPossible(work, radius);
         progress(work, work.completed / (double) work.requestedCount, "已存放 " + work.completed + "/" + work.requestedCount);
+    }
+
+    private void tickMachineTask(ActiveWork work) {
+        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc, work.completed, work.machineCraftOutstanding);
+        MachineTaskRunner.Step step = work.machineTask.tick();
+        if (step instanceof MachineTaskRunner.Approach approach) {
+            if (approach(work, approach.target(), MachineTaskRunner.REACH, 1.0D)) work.machineTask.arrived();
+            return;
+        }
+        int moved = switch (step) {
+            case MachineTaskRunner.Progress progress -> progress.moved();
+            case MachineTaskRunner.Done done -> done.moved();
+            case MachineTaskRunner.Failed failed -> failed.moved();
+            default -> 0;
+        };
+        if (moved > 0) {
+            work.completed += moved;
+            recordInventoryAction(work, work.kind);
+            npc.swing(InteractionHand.MAIN_HAND);
+        }
+        if (step instanceof MachineTaskRunner.Progress progress) {
+            if (moved > 0 || work.ticks % MachineTaskRunner.POLL_INTERVAL_TICKS == 0) progress(work, progress.value(), progress.message());
+        } else if (step instanceof MachineTaskRunner.Done done) {
+            complete(work, done.message());
+        } else if (step instanceof MachineTaskRunner.Failed failed) {
+            fail(work, failed.message(), failed.code());
+        }
+    }
+
+    /** Every way a machine task ends unsuccessfully (failure, cancel, emergency stop) stops its AE2 crafting job. */
+    private static void cancelMachineJob(ActiveWork work) {
+        if (work.machineTask != null) work.machineTask.cancel();
     }
 
     private void tickRetrieve(ActiveWork work) {
@@ -15941,6 +15976,7 @@ public final class NpcTaskEngine {
     }
 
     private void fail(ActiveWork work, String message, String code) {
+        cancelMachineJob(work);
         suspendLifeInteraction(work);
         FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(work, "task-failed:" + code);
         message += recovery.detail();
@@ -16018,6 +16054,8 @@ public final class NpcTaskEngine {
         checkpoint.addProperty("gatherSearchRadius", work.gatherSearchRadius);
         checkpoint.addProperty("gatherExcursions", work.gatherExcursions);
         checkpoint.addProperty("gatherTreeCluster", work.gatherTreeCluster);
+        checkpoint.addProperty("machineCraftOutstanding",
+            work.machineTask != null ? work.machineTask.craftOutstanding() : work.machineCraftOutstanding);
         checkpoint.addProperty("gatherClusterReached", work.gatherClusterReached);
         checkpoint.addProperty("gatherTreeRetryPasses", work.gatherTreeRetryPasses);
         checkpoint.addProperty("gatherAccessTarget", work.gatherAccessTarget);
@@ -16176,6 +16214,7 @@ public final class NpcTaskEngine {
         work.gatherSearchRadius = Math.max(16, integer(value, "gatherSearchRadius", 16));
         work.gatherExcursions = Math.max(0, integer(value, "gatherExcursions", 0));
         work.gatherTreeCluster = value.has("gatherTreeCluster") && value.get("gatherTreeCluster").getAsBoolean();
+        work.machineCraftOutstanding = value.has("machineCraftOutstanding") && value.get("machineCraftOutstanding").getAsBoolean();
         work.gatherClusterReached = value.has("gatherClusterReached") && value.get("gatherClusterReached").getAsBoolean();
         work.gatherTreeRetryPasses = Math.max(0, integer(value, "gatherTreeRetryPasses", 0));
         work.gatherAccessTarget = value.has("gatherAccessTarget") && value.get("gatherAccessTarget").getAsBoolean();
@@ -16854,6 +16893,9 @@ public final class NpcTaskEngine {
         private BlockPos lastTeleportTarget;
         private BlockPos gatherTimedTarget;
         private BlockPos workstation;
+        private MachineTaskRunner machineTask;
+        /** Restored from a save: an ME job was in flight, so the new runner re-attaches before ordering. */
+        private boolean machineCraftOutstanding;
         private BlockPos taskOwnedWorkstation;
         private BlockPos pendingWorkstationPlacement;
         private BlockPos buildOrigin;
