@@ -67,10 +67,16 @@ final class MachineTaskRunner {
     private int moved;
     private int waitedTicks;
     private @Nullable MachineAccess.CraftRequest craft;
+    private @Nullable MachineAccess.CraftState craftState;
+    /** An ME job was submitted before a save and reload; re-attach to it before ordering again. */
+    private boolean resumeCraft;
 
-    private MachineTaskRunner(String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request, int alreadyMoved) {
+    private MachineTaskRunner(
+        String kind, JsonObject spec, CodexNpcEntity npc, MachineTaskPolicy.Request request, int alreadyMoved, boolean resumeCraft
+    ) {
         this.kind = kind;
         this.moved = Math.max(0, alreadyMoved);
+        this.resumeCraft = resumeCraft;
         this.spec = spec;
         this.npc = npc;
         this.request = request;
@@ -86,9 +92,16 @@ final class MachineTaskRunner {
     /**
      * @param alreadyMoved items this task already moved before a save and reload (the work's
      *     persisted checkpoint), so a resumed task only moves what is still missing
+     * @param resumeCraft the task had an ME crafting job in flight when it was saved
      */
-    static MachineTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyMoved) {
-        return new MachineTaskRunner(kind, spec, npc, MachineTaskPolicy.request(kind, spec), alreadyMoved);
+    static MachineTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyMoved, boolean resumeCraft) {
+        return new MachineTaskRunner(kind, spec, npc, MachineTaskPolicy.request(kind, spec), alreadyMoved, resumeCraft);
+    }
+
+    /** True while an ME crafting job this task ordered may still be running; persisted with the work. */
+    boolean craftOutstanding() {
+        if (craft == null) return resumeCraft;
+        return craftState != MachineAccess.CraftState.DONE && craftState != MachineAccess.CraftState.FAILED;
     }
 
     void arrived() {
@@ -187,11 +200,22 @@ final class MachineTaskRunner {
         if (!request.craft() || crafting.isEmpty()) {
             return new Failed(missingMessage(), "ME_ITEM_MISSING", gained);
         }
+        if (craft == null && resumeCraft) {
+            resumeCraft = false;
+            ItemStack prototype = prototype();
+            Optional<MachineAccess.CraftRequest> resumed = prototype.isEmpty() ? Optional.empty() : crafting.get().resume(prototype);
+            if (resumed.isPresent()) {
+                craft = resumed.get();
+                craftState = MachineAccess.CraftState.RUNNING;
+                return new Progress(moved / (double) request.count(), "已接上读档前的 ME 合成任务", gained);
+            }
+        }
         if (craft == null) {
             ItemStack prototype = prototype();
             if (prototype.isEmpty()) return new Failed("ME 合成需要具体物品 ID，不能是标签", "ME_CRAFT_NEEDS_ITEM_ID", gained);
             if (!crafting.get().canCraft(prototype)) return new Failed(missingMessage() + "，且网络里没有它的合成样板", "ME_ITEM_MISSING", gained);
             craft = crafting.get().request(prototype, request.count() - moved, npc.owner());
+            craftState = MachineAccess.CraftState.CALCULATING;
             return new Progress(moved / (double) request.count(), "已向 ME 网络下单合成 " + (request.count() - moved) + " 个 " + request.itemSelector(), gained);
         }
         if (++waitedTicks > request.waitTicks()) {
@@ -199,6 +223,7 @@ final class MachineTaskRunner {
         }
         if (waitedTicks % POLL_INTERVAL_TICKS != 0) return new Progress(moved / (double) request.count(), "等待 ME 合成", gained);
         MachineAccess.CraftState state = craft.poll();
+        craftState = state;
         if (state == MachineAccess.CraftState.FAILED) return new Failed(craft.detail(), "ME_CRAFT_FAILED", gained);
         String phase = state == MachineAccess.CraftState.CALCULATING ? "ME 网络正在计算合成" : "ME 网络正在合成";
         return new Progress(moved / (double) request.count(), phase + "，已取出 " + moved + "/" + request.count(), gained);

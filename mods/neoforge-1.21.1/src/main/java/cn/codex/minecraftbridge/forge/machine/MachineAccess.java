@@ -83,6 +83,14 @@ public interface MachineAccess {
         boolean canCraft(ItemStack prototype);
 
         CraftRequest request(ItemStack prototype, int count, @Nullable ServerPlayer actor);
+
+        /**
+         * Re-attaches to a crafting job for {@code prototype} that an earlier request submitted
+         * before the world was saved and reloaded, so it is not ordered a second time.
+         */
+        default Optional<CraftRequest> resume(ItemStack prototype) {
+            return Optional.empty();
+        }
     }
 
     interface CraftRequest {

@@ -92,6 +92,7 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
         Class<?> plan,
         Class<?> submitResult,
         Class<?> link,
+        Class<?> cpu,
         Object modulate,
         Object simulate,
         Object reportMissing
@@ -111,6 +112,7 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                 require("appeng.api.networking.crafting.ICraftingPlan"),
                 require("appeng.api.networking.crafting.ICraftingSubmitResult"),
                 require("appeng.api.networking.crafting.ICraftingLink"),
+                require("appeng.api.networking.crafting.ICraftingCPU"),
                 requireEnum("appeng.api.config.Actionable", "MODULATE"),
                 requireEnum("appeng.api.config.Actionable", "SIMULATE"),
                 requireEnum("appeng.api.networking.crafting.CalculationStrategy", "REPORT_MISSING_ITEMS")
@@ -245,10 +247,25 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                 Object future = Reflect.call(api.craftingService, craftingService, "beginCraftingCalculation",
                     (Level) level, requester, key, (long) count, api.reportMissing);
                 if (!(future instanceof Future<?> calculation)) return failed("AE2 没有返回合成计算");
-                return new Ae2CraftRequest(api, craftingService, calculation, source);
+                return new Ae2CraftRequest(api, craftingService, calculation, source, key);
             } catch (ReflectiveOperationException | RuntimeException failed) {
                 return failed("AE2 合成请求失败：" + failed.getClass().getSimpleName());
             }
+        }
+
+        @Override
+        public Optional<CraftRequest> resume(ItemStack prototype) {
+            try {
+                Object key = Reflect.callStatic(api.itemKey, "of", prototype);
+                if (key == null) return Optional.empty();
+                Object craftingService = Reflect.call(api.grid, grid, "getCraftingService");
+                for (Object cpu : cpus(api, craftingService)) {
+                    if (runs(api, cpu, key)) return Optional.of(Ae2CraftRequest.adopt(api, craftingService, source, key, cpu));
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Nothing to resume; the caller orders a new job.
+            }
+            return Optional.empty();
         }
 
         private long extractKey(Object key, long amount, boolean simulateOnly) {
@@ -314,26 +331,62 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
         };
     }
 
+    private static List<Object> cpus(Api api, Object craftingService) throws ReflectiveOperationException {
+        List<Object> cpus = new ArrayList<>();
+        if (Reflect.call(api.craftingService, craftingService, "getCpus") instanceof Iterable<?> all) {
+            for (Object cpu : all) cpus.add(cpu);
+        }
+        return cpus;
+    }
+
+    private static boolean busy(Api api, Object cpu) throws ReflectiveOperationException {
+        return Boolean.TRUE.equals(Reflect.call(api.cpu, cpu, "isBusy"));
+    }
+
+    /** True when {@code cpu} is busy with a job whose final output is {@code key}. */
+    private static boolean runs(Api api, Object cpu, Object key) throws ReflectiveOperationException {
+        if (!busy(api, cpu)) return false;
+        Object status = Reflect.call(api.cpu, cpu, "getJobStatus");
+        if (status == null) return false;
+        Object crafting = Reflect.callOptional(status, "crafting").orElse(null);
+        Object what = crafting == null ? null : Reflect.callOptional(crafting, "what").orElse(null);
+        return key.equals(what);
+    }
+
+    /**
+     * Follows one AE2 job. AE2 returns no link for a job submitted without a requester, so the
+     * CPU the job landed on is kept instead: it reports when the job ends and can cancel it.
+     */
     private static final class Ae2CraftRequest implements CraftRequest {
         private final Api api;
         private final Object craftingService;
-        private final Future<?> calculation;
+        private final @Nullable Future<?> calculation;
         private final Object source;
+        private final Object key;
         private CraftState state = CraftState.CALCULATING;
         private String detail = "";
         private @Nullable Object link;
+        private @Nullable Object cpu;
 
-        private Ae2CraftRequest(Api api, Object craftingService, Future<?> calculation, Object source) {
+        private Ae2CraftRequest(Api api, Object craftingService, @Nullable Future<?> calculation, Object source, Object key) {
             this.api = api;
             this.craftingService = craftingService;
             this.calculation = calculation;
             this.source = source;
+            this.key = key;
+        }
+
+        static Ae2CraftRequest adopt(Api api, Object craftingService, Object source, Object key, Object cpu) {
+            Ae2CraftRequest request = new Ae2CraftRequest(api, craftingService, null, source, key);
+            request.cpu = cpu;
+            request.state = CraftState.RUNNING;
+            return request;
         }
 
         @Override
         public CraftState poll() {
             try {
-                if (state == CraftState.CALCULATING && calculation.isDone()) submit(calculation.get());
+                if (state == CraftState.CALCULATING && calculation != null && calculation.isDone()) submit(calculation.get());
                 if (state == CraftState.RUNNING && link != null) {
                     if (Boolean.TRUE.equals(Reflect.call(api.link, link, "isCanceled"))) {
                         state = CraftState.FAILED;
@@ -341,6 +394,10 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                     } else if (Boolean.TRUE.equals(Reflect.call(api.link, link, "isDone"))) {
                         state = CraftState.DONE;
                     }
+                } else if (state == CraftState.RUNNING && cpu != null && !runs(api, cpu, key)) {
+                    // The job finished (or a player cancelled it in the CPU screen); its output is in the network.
+                    state = CraftState.DONE;
+                    cpu = null;
                 }
             } catch (Exception failed) {
                 state = CraftState.FAILED;
@@ -360,6 +417,10 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                 detail = "AE2 合成缺少材料：" + describeMissing(Reflect.call(api.plan, plan, "missingItems"));
                 return;
             }
+            List<Object> idle = new ArrayList<>();
+            for (Object candidate : cpus(api, craftingService)) {
+                if (!busy(api, candidate)) idle.add(candidate);
+            }
             Object result = Reflect.call(api.craftingService, craftingService, "submitJob", plan, null, null, false, source);
             if (result == null || !Boolean.TRUE.equals(Reflect.call(api.submitResult, result, "successful"))) {
                 Object error = result == null ? null : Reflect.call(api.submitResult, result, "errorCode");
@@ -368,6 +429,13 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
                 return;
             }
             link = Reflect.call(api.submitResult, result, "link");
+            // Submission is synchronous, so the CPU that was idle and now runs this item took the job.
+            for (Object candidate : idle) {
+                if (runs(api, candidate, key)) {
+                    cpu = candidate;
+                    break;
+                }
+            }
             state = CraftState.RUNNING;
         }
 
@@ -398,14 +466,15 @@ final class Ae2MachineProvider implements MachineAccess.Provider {
 
         @Override
         public void cancel() {
-            calculation.cancel(false);
-            if (link != null) {
-                try {
-                    Reflect.call(api.link, link, "cancel");
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // Already finished or AE2 does not allow cancelling it.
-                }
+            if (calculation != null) calculation.cancel(false);
+            try {
+                if (link != null) Reflect.call(api.link, link, "cancel");
+                // Only cancel while the CPU still runs this item, never a job that replaced it.
+                if (cpu != null && runs(api, cpu, key)) Reflect.call(api.cpu, cpu, "cancelJob");
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Already finished or AE2 does not allow cancelling it.
             }
+            cpu = null;
         }
     }
 }

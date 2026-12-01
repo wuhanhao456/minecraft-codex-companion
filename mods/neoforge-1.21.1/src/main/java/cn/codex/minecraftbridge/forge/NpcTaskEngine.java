@@ -4199,7 +4199,7 @@ public final class NpcTaskEngine {
     }
 
     private void tickMachineTask(ActiveWork work) {
-        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc, work.completed);
+        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc, work.completed, work.machineCraftOutstanding);
         MachineTaskRunner.Step step = work.machineTask.tick();
         if (step instanceof MachineTaskRunner.Approach approach) {
             if (approach(work, approach.target(), MachineTaskRunner.REACH, 1.0D)) work.machineTask.arrived();
@@ -15994,6 +15994,8 @@ public final class NpcTaskEngine {
         checkpoint.addProperty("gatherSearchRadius", work.gatherSearchRadius);
         checkpoint.addProperty("gatherExcursions", work.gatherExcursions);
         checkpoint.addProperty("gatherTreeCluster", work.gatherTreeCluster);
+        checkpoint.addProperty("machineCraftOutstanding",
+            work.machineTask != null ? work.machineTask.craftOutstanding() : work.machineCraftOutstanding);
         checkpoint.addProperty("gatherClusterReached", work.gatherClusterReached);
         checkpoint.addProperty("gatherTreeRetryPasses", work.gatherTreeRetryPasses);
         checkpoint.addProperty("gatherAccessTarget", work.gatherAccessTarget);
@@ -16152,6 +16154,7 @@ public final class NpcTaskEngine {
         work.gatherSearchRadius = Math.max(16, integer(value, "gatherSearchRadius", 16));
         work.gatherExcursions = Math.max(0, integer(value, "gatherExcursions", 0));
         work.gatherTreeCluster = value.has("gatherTreeCluster") && value.get("gatherTreeCluster").getAsBoolean();
+        work.machineCraftOutstanding = value.has("machineCraftOutstanding") && value.get("machineCraftOutstanding").getAsBoolean();
         work.gatherClusterReached = value.has("gatherClusterReached") && value.get("gatherClusterReached").getAsBoolean();
         work.gatherTreeRetryPasses = Math.max(0, integer(value, "gatherTreeRetryPasses", 0));
         work.gatherAccessTarget = value.has("gatherAccessTarget") && value.get("gatherAccessTarget").getAsBoolean();
@@ -16831,6 +16834,8 @@ public final class NpcTaskEngine {
         private BlockPos gatherTimedTarget;
         private BlockPos workstation;
         private MachineTaskRunner machineTask;
+        /** Restored from a save: an ME job was in flight, so the new runner re-attaches before ordering. */
+        private boolean machineCraftOutstanding;
         private BlockPos taskOwnedWorkstation;
         private BlockPos pendingWorkstationPlacement;
         private BlockPos buildOrigin;
