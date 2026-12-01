@@ -262,6 +262,14 @@ export class SimulatorBackend implements CompanionBackend {
         return { start: `正在建造 ${spec.planId}`, progress: "放置方块", done: "建筑已完成" };
       case "macro":
         return { start: `正在执行技能 ${spec.skillId}`, progress: "执行技能", done: `技能 ${spec.skillId} 已完成` };
+      case "inspect-machine":
+        return { start: "正在查看机器", progress: "读取机器槽位", done: "已读取机器状态" };
+      case "machine-collect":
+        return { start: `正在从机器取出 ${spec.itemId ?? "产物"}`, progress: "取出产物中", done: `已取出 ${spec.count} 个产物` };
+      case "machine-feed":
+        return { start: `正在向机器放入 ${spec.itemId}`, progress: "放入原料中", done: `已放入 ${spec.count} 个 ${spec.itemId}` };
+      case "me-request":
+        return { start: `正在从 ME 网络取 ${spec.itemId}`, progress: "ME 取物或合成中", done: `已取出 ${spec.count} 个 ${spec.itemId}` };
     }
   }
 }

@@ -1008,6 +1008,7 @@ public final class NpcTaskEngine {
                     case "combat" -> tickCombat(work);
                     case "build" -> tickBuild(work);
                     case "dragon" -> tickDragon(work);
+                    case "inspect-machine", "machine-collect", "machine-feed", "me-request" -> tickMachineTask(work);
                     case "macro" -> fail(work, "声明式技能应由控制服务展开", "MACRO_NOT_EXPANDED");
                     default -> fail(work, "不支持的 NPC 任务：" + work.kind, "UNSUPPORTED_TASK");
                 }
@@ -4193,6 +4194,34 @@ public final class NpcTaskEngine {
         work.workstation = findHomeStorage(null, false, work, radius);
         if (work.workstation == null) work.workstation = createHomeStorageIfPossible(work, radius);
         progress(work, work.completed / (double) work.requestedCount, "已存放 " + work.completed + "/" + work.requestedCount);
+    }
+
+    private void tickMachineTask(ActiveWork work) {
+        if (work.machineTask == null) work.machineTask = MachineTaskRunner.start(work.kind, work.spec, npc);
+        MachineTaskRunner.Step step = work.machineTask.tick();
+        if (step instanceof MachineTaskRunner.Approach approach) {
+            if (approach(work, approach.target(), MachineTaskRunner.REACH, 1.0D)) work.machineTask.arrived();
+            return;
+        }
+        int moved = switch (step) {
+            case MachineTaskRunner.Progress progress -> progress.moved();
+            case MachineTaskRunner.Done done -> done.moved();
+            case MachineTaskRunner.Failed failed -> failed.moved();
+            default -> 0;
+        };
+        if (moved > 0) {
+            work.completed += moved;
+            recordInventoryAction(work, work.kind);
+            npc.swing(InteractionHand.MAIN_HAND);
+        }
+        if (step instanceof MachineTaskRunner.Progress progress) {
+            if (moved > 0 || work.ticks % MachineTaskRunner.POLL_INTERVAL_TICKS == 0) progress(work, progress.value(), progress.message());
+        } else if (step instanceof MachineTaskRunner.Done done) {
+            complete(work, done.message());
+        } else if (step instanceof MachineTaskRunner.Failed failed) {
+            work.machineTask.cancel();
+            fail(work, failed.message(), failed.code());
+        }
     }
 
     private void tickRetrieve(ActiveWork work) {
@@ -16794,6 +16823,7 @@ public final class NpcTaskEngine {
         private BlockPos lastTeleportTarget;
         private BlockPos gatherTimedTarget;
         private BlockPos workstation;
+        private MachineTaskRunner machineTask;
         private BlockPos taskOwnedWorkstation;
         private BlockPos pendingWorkstationPlacement;
         private BlockPos buildOrigin;

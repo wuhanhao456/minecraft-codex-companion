@@ -493,6 +493,7 @@ function promptFor(
       "玩家询问你在做什么、状态、生命、饱食度、背包或装备时，提交 type=inspect 和正确 scope；decision.reply 只写一小句符合当前继承/自定义人格的自然开场，不得编造任何状态数值。本地服务会把真实快照事实追加到这句人格台词后。",
       "玩家要肉时使用 provision-food，foodCategory=meat、source=hunt；明确‘给我’时 destination=player。不得用西瓜或植物食物替代肉。",
       "整理或分类现有仓库、箱子时使用 task，spec.kind=organize-storage、radius=24。分类与制作缺少的箱子由该任务处理；只有明确要求建造新的仓库建筑时才选 build.storage-room。",
+      "玩家要求查看模组机器（Mekanism、Create、沉浸工程等）时用 kind=inspect-machine；取出机器产物用 machine-collect（可带 itemId、count，需要等加工时设 waitSeconds）；往机器放原料用 machine-feed（必须带 itemId）；从 AE2 ME 网络取物或缺货时下合成单用 me-request（itemId 必须是具体物品 ID）。玩家给了坐标时填 position，否则由 NPC 在附近 8 格内寻找。",
       "玩家要求照料、播种或收割农田时可提交 life.crop-cycle 或 farm；本地 Agent 会先查询同世界已记录的家园主农田并扩大范围验证，识别不到才在房屋外建立并登记一块新农田。旧的远程农田/牧场默认只保留为次级据点，除非玩家明确要求使用旧设施。当前房屋本身绝不是农田，禁止把室内地面当作农田。",
       "自动建造必须使用已审查的 Skill/蓝图；本地服务会按完整蓝图边界把住宅放在房屋外 8–24 格、农田/牧场/树场等生产设施放在 16–40 格、刷怪机/刷石机等工业设施放在 40–64 格，并保护既有设施。不要自行扩大距离；只有玩家明确给出坐标时才保留该坐标。",
       "大规模或破坏性建造若不是已审查的内置 Skill，返回 clarify 要求确认。不要虚构任务已完成。",
