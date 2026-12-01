@@ -984,6 +984,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
             tag.putString("CodexStatus", fallbackStatus);
             tag.putByteArray("CodexTaskSchedulerV2", taskCheckpointCache.lastValid());
         }
+        tasks.saveOwnedForcedChunk(tag);
         if (boundDragonUuid != null) tag.putUUID("CodexBoundDragon", boundDragonUuid);
         if (!boundDragonDimension.isBlank()) tag.putString("CodexBoundDragonDimension", boundDragonDimension);
         if (boundDragonPosition != null) tag.putLong("CodexBoundDragonPosition", boundDragonPosition.asLong());
@@ -1036,6 +1037,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
             setStatus("任务存档损坏，已安全重置为跟随");
             setStance(NpcTaskEngine.Stance.FOLLOW);
         }
+        tasks.loadOwnedForcedChunk(tag);
         boundDragonUuid = tag.hasUUID("CodexBoundDragon") ? tag.getUUID("CodexBoundDragon") : null;
         boundDragonDimension = tag.getString("CodexBoundDragonDimension");
         boundDragonPosition = tag.contains("CodexBoundDragonPosition")
