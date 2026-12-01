@@ -62,7 +62,9 @@
     "test:portable": "npm run test -w @mc/portable-launcher",
     "test:single-exe": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-single-exe.test.ps1",
     "test:updater": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update-hmcl-clone.test.ps1",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "version:bump": "node scripts/bump-version.mjs",
+    "version:check": "node scripts/bump-version.mjs --check"
   },
   "engines": {
     "node": ">=24"

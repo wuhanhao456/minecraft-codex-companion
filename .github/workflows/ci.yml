@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'portable-docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - 'LICENSE'
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'portable-docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - 'LICENSE'
+  workflow_dispatch:
+  # The Release workflow runs this whole suite before it publishes.
+  workflow_call:
+    inputs:
+      skip-artifacts:
+        description: Do not upload the dev JAR (the release builds its own).
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The lockfile resolves from registry.npmmirror.com, which is slow from
+  # GitHub's runners. Same packages and integrity hashes, closer mirror.
+  NPM_REGISTRY_REWRITE: 's#https://registry.npmmirror.com/#https://registry.npmjs.org/#g'
+
+jobs:
+  node:
+    name: Node (typecheck, build, tests)
+    # The repository's npm test script includes PowerShell tests and Windows
+    # path handling, so it runs where users run the product.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          sed -i "$NPM_REGISTRY_REWRITE" package-lock.json
+          npm ci --no-audit --no-fund
+          git checkout -- package-lock.json
+
+      - name: Check release version is consistent
+        run: npm run version:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+  neoforge:
+    name: NeoForge 1.21.1 bridge (build + unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mods/neoforge-1.21.1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Caches Gradle downloads. Only main writes the cache; PRs read it,
+      # which keeps cache storage small.
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Build and test
+        run: bash ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: neoforge-test-report
+          path: mods/neoforge-1.21.1/build/reports/tests/
+          retention-days: 3
+
+      - name: Upload bridge JAR
+        if: ${{ !inputs.skip-artifacts }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: neoforge-bridge-jar
+          path: |
+            mods/neoforge-1.21.1/build/libs/*.jar
+            !mods/neoforge-1.21.1/build/libs/*-sources.jar
+          if-no-files-found: error
+          retention-days: 3
