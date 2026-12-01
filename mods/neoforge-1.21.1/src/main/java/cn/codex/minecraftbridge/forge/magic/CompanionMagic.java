@@ -293,6 +293,11 @@ public final class CompanionMagic {
     /** Starts casting {@code spell}; returns the reason when it cannot. */
     public Optional<String> cast(MagicAdapter.KnownSpell spell, MagicAdapter.Aim aim) {
         if (session != null) return Optional.of("正在施放 " + session.spell().displayName());
+        // The inventory may have changed since the spell list was cached: re-read it so the role,
+        // cost and policy checks belong to the book or scroll that is really in that slot now.
+        Optional<MagicAdapter.KnownSpell> fresh = refreshed(spell);
+        if (fresh.isEmpty()) return Optional.of(spell.displayName() + " 已不在原来的格子里，请重新查看法术");
+        spell = fresh.get();
         Optional<String> rejected = rejectReason(spell);
         if (rejected.isPresent()) return rejected;
         MagicAdapter adapter = adapter(spell.mod());
@@ -311,6 +316,17 @@ public final class CompanionMagic {
             npc.inventory().getStackInSlot(spell.inventorySlot()).copyWithCount(1));
         if (spell.role() == MagicSpellPolicy.Role.SELF) buffUseTicks.put(spell.spellId(), npc.level().getGameTime());
         lastResult = "正在施放 " + spell.displayName();
+        return Optional.empty();
+    }
+
+    private Optional<MagicAdapter.KnownSpell> refreshed(MagicAdapter.KnownSpell spell) {
+        invalidateSpells();
+        for (MagicAdapter.KnownSpell candidate : spells()) {
+            if (candidate.mod().equals(spell.mod()) && candidate.spellId().equals(spell.spellId())
+                && candidate.inventorySlot() == spell.inventorySlot() && candidate.bookSlot() == spell.bookSlot()) {
+                return Optional.of(candidate);
+            }
+        }
         return Optional.empty();
     }
 
