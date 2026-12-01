@@ -144,7 +144,9 @@ final class MachineTaskRunner {
         }
         int gained = moved - before;
         if (moved >= request.count()) return new Done("已从 " + label(machine) + " 取出 " + moved + " 个产物", gained);
-        if (cannotHold(machine.extract(filter == null ? stack -> true : filter, 1, true))) {
+        // Full only when something matches but no matching product fits; another product may still merge.
+        if (machine.extract(fitsBackpack(), 1, true).isEmpty()
+            && cannotHold(machine.extract(filter == null ? stack -> true : filter, 1, true))) {
             return moved > 0
                 ? new Done("背包已满，已从 " + label(machine) + " 取出 " + moved + " 个产物", gained)
                 : new Failed("NPC 背包已满，无法取出机器产物", "INVENTORY_FULL", gained);
@@ -235,7 +237,7 @@ final class MachineTaskRunner {
 
     /** Moves up to {@code wanted} items from the machine into the NPC backpack, never more than it can hold. */
     private int pullFrom(MachineAccess machine, int wanted) {
-        Predicate<ItemStack> accepts = filter == null ? stack -> true : filter;
+        Predicate<ItemStack> accepts = fitsBackpack();
         int total = 0;
         for (int guard = 0; guard < 64 && total < wanted; guard++) {
             ItemStack preview = machine.extract(accepts, wanted - total, true);
@@ -292,6 +294,12 @@ final class MachineTaskRunner {
      * True when the backpack cannot take even one more of {@code sample}: no free slot and no
      * partial stack of the same item. An empty sample (nothing to take right now) is never "full".
      */
+    /** Matches the task's selector and can enter the backpack, so a blocked product never hides the rest. */
+    private Predicate<ItemStack> fitsBackpack() {
+        Predicate<ItemStack> base = filter == null ? stack -> true : filter;
+        return stack -> base.test(stack) && insertIntoBackpack(stack.copyWithCount(1), true).isEmpty();
+    }
+
     private boolean cannotHold(ItemStack sample) {
         return !sample.isEmpty() && !insertIntoBackpack(sample.copyWithCount(1), true).isEmpty();
     }
