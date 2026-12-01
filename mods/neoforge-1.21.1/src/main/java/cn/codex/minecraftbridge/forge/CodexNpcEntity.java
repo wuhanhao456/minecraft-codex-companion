@@ -114,6 +114,9 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
     private String liveFixtureMode = "";
     private String liveFixtureStatus = "";
     private String nextLiveFixtureAckStatus;
+    private cn.codex.minecraftbridge.forge.magic.CompanionMagic magic;
+    private int magicResolutionDepth;
+    private CompoundTag pendingMagicTag;
 
     public CodexNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -121,6 +124,29 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
         setCanPickUpLoot(true);
         setCustomName(Component.literal(settings.name));
         setCustomNameVisible(true);
+    }
+
+    /** Spellcasting state for Iron's Spells and Ars Nouveau (inert when neither is installed). */
+    public cn.codex.minecraftbridge.forge.magic.CompanionMagic magic() {
+        if (magic == null) magic = new cn.codex.minecraftbridge.forge.magic.CompanionMagic(this);
+        return magic;
+    }
+
+    /**
+     * While a magic mod resolves the companion's spell the NPC is not pickable, so the mod's
+     * aim ray from the caster player (standing inside the NPC) reaches the real target.
+     */
+    public void beginMagicResolution() {
+        magicResolutionDepth++;
+    }
+
+    public void endMagicResolution() {
+        magicResolutionDepth = Math.max(0, magicResolutionDepth - 1);
+    }
+
+    @Override
+    public boolean isPickable() {
+        return magicResolutionDepth == 0 && super.isPickable();
     }
 
     public BridgeConfig settings() {
@@ -457,6 +483,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
                 return;
             }
             if (recoveryRecallPending && !completeRecoveryRecall()) return;
+            if (cn.codex.minecraftbridge.forge.magic.CompanionMagic.anyModLoaded()) magic().tick();
             tasks.tick();
             syncTaskPresentation();
             if (tickCount % 10 == 0) {
@@ -985,6 +1012,8 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
             tag.putByteArray("CodexTaskSchedulerV2", taskCheckpointCache.lastValid());
         }
         tasks.saveOwnedForcedChunk(tag);
+        if (magic != null) magic.save(tag);
+        else if (pendingMagicTag != null) tag.put("CodexMagic", pendingMagicTag.copy());
         if (boundDragonUuid != null) tag.putUUID("CodexBoundDragon", boundDragonUuid);
         if (!boundDragonDimension.isBlank()) tag.putString("CodexBoundDragonDimension", boundDragonDimension);
         if (boundDragonPosition != null) tag.putLong("CodexBoundDragonPosition", boundDragonPosition.asLong());
@@ -1038,6 +1067,10 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
             setStance(NpcTaskEngine.Stance.FOLLOW);
         }
         tasks.loadOwnedForcedChunk(tag);
+        if (tag.contains("CodexMagic", Tag.TAG_COMPOUND)) {
+            pendingMagicTag = tag.getCompound("CodexMagic").copy();
+            magic().load(tag);
+        }
         boundDragonUuid = tag.hasUUID("CodexBoundDragon") ? tag.getUUID("CodexBoundDragon") : null;
         boundDragonDimension = tag.getString("CodexBoundDragonDimension");
         boundDragonPosition = tag.contains("CodexBoundDragonPosition")

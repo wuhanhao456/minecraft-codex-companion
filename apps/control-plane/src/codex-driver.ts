@@ -249,6 +249,8 @@ function transactionActionLabel(action: string, delta: number): string {
     "machine-collect": ["从机器取出产物", "机器取物期间移出"],
     "machine-feed": ["机器放料期间收入", "放入机器作为原料"],
     "me-request": ["从 ME 网络取出", "ME 取物期间移出"],
+    "backpack-store": ["整理背包期间收入", "放进精妙背包"],
+    "backpack-take": ["从精妙背包取出", "背包取物期间移出"],
     "inventory-change": ["进入背包", "离开背包（原因未细分）"],
   };
   const pair = labels[action];

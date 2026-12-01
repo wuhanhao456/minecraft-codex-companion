@@ -56,12 +56,42 @@ NPC tasks using the registry live in `forge/MachineTaskRunner`:
 blocks of the machine), `machine-feed` and `me-request`. The bridge reports the
 `machines` capability on NeoForge only.
 
+## Magic mods (Iron's Spells 'n Spellbooks, Ars Nouveau)
+
+`forge/magic` adapts Iron's Spells 3.x and Ars Nouveau 5.x reflectively (both
+are All Rights Reserved: only runtime calls, no code, jars or assets copied).
+Each NPC owns a `FakePlayer` with the owner's profile (`CompanionMagic.caster()`)
+that holds a copy of the spell book while casting, so the mods see a real player:
+their mana, cooldowns, cast events, claims and summon ownership apply. Spells
+that land on the caster (heals, buffs, Ars `Self`) are cast with the NPC as
+caster and charged to the same mana pool. The NPC is not pickable while a spell
+resolves, and `MagicEvents` stops the companion's own projectiles from hitting
+it and its spells from hurting the owner. `MagicSpellPolicy` holds the pure
+rules (roles, ranges, blocked spells, server limits, combat choice) and is unit
+tested. Tasks: `inspect-magic`, `cast-spell`; `combat` takes `useSpells` and
+`useScrolls`. The bridge reports the `magic` capability when either mod is
+installed. See `docs/MAGIC-AND-SOPHISTICATED.zh-CN.md`.
+
+## Sophisticated Storage and Backpacks
+
+`forge/storage` reads Sophisticated storages through the inventory their GUI
+shows (`IStorageWrapper.getInventoryHandler`). `StorageContainers.of` turns a
+Sophisticated chest, barrel, shulker box or placed backpack into a `Container`
+(`ItemHandlerContainer`), so home storage, store, retrieve and provisioning use
+them; deposits and withdrawals go through the handler's own insert/extract.
+`organize-storage` presses their own sort instead of rewriting their slots.
+`inspect-machine` lists slot use, stack limit, sort order and upgrades.
+`BackpackTaskRunner` adds `inspect-backpack`, `backpack-store` and
+`backpack-take` for backpacks the NPC carries; the owner's backpacks
+(inventory, armor and Curios) are read only. Capability: `backpacks`.
+
 ## Dedicated servers
 
 `CompanionServerPolicy` (NeoForge only) reads `config/minecraft-codex-companion-server.json`
 on dedicated servers: player allowlist, companion limit, creative-material rule,
-task cooldown, speech broadcast radius, chunk force-loading and live-fixture
-permission. Each `CodexNpcEntity` keeps its own `BridgeConfig` copy (name,
+task cooldown, speech broadcast radius, chunk force-loading, live-fixture
+permission and spellcasting (`allowSpellcasting`, `allowBlockAlteringSpells`,
+`spellBlacklist`, `maxSpellLevel`). Each `CodexNpcEntity` keeps its own `BridgeConfig` copy (name,
 material mode, food reserve, saved in NBT); the client sends them in the
 `ensure` payload under `settings`. Single-player and LAN worlds skip the policy.
 
@@ -72,4 +102,7 @@ game session was started. The machine adapters were written against the public
 AE2 19, Mekanism 10.7, Create 6 and IE 12 APIs from memory and have not been run
 against those mods yet. Further, dragon mod adapters (Book of Dragons, Saints
 Dragons) target 1.20.1 builds and stay inert unless matching 1.21.1 builds
-exist, and the vehicle mixin, renderer and menu need an in-game check.
+exist, and the vehicle mixin, renderer and menu need an in-game check. The magic
+and Sophisticated adapters were written against the 1.21.1 source of Iron's
+Spells, Ars Nouveau and Sophisticated Core/Storage/Backpacks but have not been
+run in a live game yet.

@@ -29,6 +29,8 @@ export const capabilitySchema = z.enum([
   "dragon-care",
   "multi-bot",
   "machines",
+  "magic",
+  "backpacks",
 ]);
 export type Capability = z.infer<typeof capabilitySchema>;
 
@@ -555,7 +557,17 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
   z.object({ ...taskBase, kind: z.literal("fish"), count: z.number().int().min(1).max(64).default(1), radius: z.number().int().min(4).max(64).default(24) }),
   z.object({ ...taskBase, kind: z.literal("sleep"), radius: z.number().int().min(4).max(64).default(32) }),
   z.object({ ...taskBase, kind: z.literal("explore"), radius: z.number().min(8).max(2048), direction: z.enum(["north", "south", "east", "west", "any"]).default("any") }),
-  z.object({ ...taskBase, kind: z.literal("combat"), targetType: z.union([z.literal("hostile"), resourceLocationSchema]), maxDistance: z.number().min(2).max(64).default(24) }),
+  z.object({
+    ...taskBase,
+    kind: z.literal("combat"),
+    targetType: z.union([z.literal("hostile"), resourceLocationSchema]),
+    maxDistance: z.number().min(2).max(64).default(24),
+    // Iron's Spells / Ars Nouveau: "full" (default when the NPC carries spell books) casts
+    // heals, buffs and attack spells; "support" only heals and buffs; "off" fights with melee only.
+    useSpells: z.enum(["off", "support", "full"]).optional(),
+    // Single-use scrolls are spent in combat only when this is true.
+    useScrolls: z.boolean().optional(),
+  }),
   z.object({
     ...taskBase,
     kind: z.literal("dragon"),
@@ -596,6 +608,34 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     count: z.number().int().min(1).max(4096),
     craft: z.boolean().default(true),
     waitSeconds: z.number().int().min(0).max(300).default(300),
+  }),
+  z.object({ ...taskBase, kind: z.literal("inspect-magic") }),
+  z.object({
+    ...taskBase,
+    kind: z.literal("cast-spell"),
+    // A spell id ("irons_spellbooks:fireball"), its display name, or an Ars Nouveau book slot ("ars_nouveau:slot2").
+    spellId: z.string().trim().min(1).max(256),
+    mod: z.string().trim().min(1).max(64).optional(),
+    targetEntityId: z.string().uuid().optional(),
+    position: vec3Schema.optional(),
+    target: z.enum(["self", "hostile"]).optional(),
+    maxDistance: z.number().min(4).max(64).default(24),
+    repeat: z.number().int().min(1).max(10).default(1),
+  }),
+  z.object({ ...taskBase, kind: z.literal("inspect-backpack"), owner: z.boolean().default(false) }),
+  z.object({
+    ...taskBase,
+    kind: z.literal("backpack-store"),
+    itemId: resourceSelectorSchema.optional(),
+    count: z.number().int().min(1).max(4096).optional(),
+    backpackSlot: z.number().int().min(0).max(63).optional(),
+  }),
+  z.object({
+    ...taskBase,
+    kind: z.literal("backpack-take"),
+    itemId: resourceSelectorSchema,
+    count: z.number().int().min(1).max(4096).default(64),
+    backpackSlot: z.number().int().min(0).max(63).optional(),
   }),
   z.object({
     ...taskBase,
@@ -1086,6 +1126,11 @@ export const taskProgressDetailsSchema = z.object({
     "machine-collect",
     "machine-feed",
     "me-request",
+    "inspect-magic",
+    "cast-spell",
+    "inspect-backpack",
+    "backpack-store",
+    "backpack-take",
   ]).optional(),
   stepProgress: z.number().min(0).max(1).optional(),
   completedCount: z.number().int().nonnegative().optional(),

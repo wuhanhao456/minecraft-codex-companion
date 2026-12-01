@@ -17,13 +17,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@link MachineAccessRegistry} takes over. Methods are resolved on the named public API type
  * so calls into non-public implementation classes stay legal.
  */
-final class Reflect {
+public final class Reflect {
     private static final Map<String, Optional<Class<?>>> CLASSES = new ConcurrentHashMap<>();
 
     private Reflect() {
     }
 
-    static Optional<Class<?>> type(String name) {
+    public static Optional<Class<?>> type(String name) {
         return CLASSES.computeIfAbsent(name, key -> {
             try {
                 return Optional.of(Class.forName(key, false, Reflect.class.getClassLoader()));
@@ -37,12 +37,12 @@ final class Reflect {
         });
     }
 
-    static boolean isInstance(String typeName, @Nullable Object value) {
+    public static boolean isInstance(String typeName, @Nullable Object value) {
         return value != null && type(typeName).map(type -> type.isInstance(value)).orElse(false);
     }
 
     /** True when {@code value}'s class or one of its superclasses has the given simple name. */
-    static boolean hasClassNamed(@Nullable Object value, String simpleName) {
+    public static boolean hasClassNamed(@Nullable Object value, String simpleName) {
         for (Class<?> type = value == null ? null : value.getClass(); type != null; type = type.getSuperclass()) {
             if (type.getSimpleName().equals(simpleName)) return true;
         }
@@ -50,13 +50,13 @@ final class Reflect {
     }
 
     /** Invokes a public method declared on {@code owner} (an API interface or class). */
-    static @Nullable Object call(Class<?> owner, Object target, String name, Object... args) throws ReflectiveOperationException {
+    public static @Nullable Object call(Class<?> owner, Object target, String name, Object... args) throws ReflectiveOperationException {
         Method method = find(owner, name, args);
         if (method == null) throw new NoSuchMethodException(owner.getName() + "#" + name + "/" + args.length);
         return method.invoke(target, args);
     }
 
-    static @Nullable Object callStatic(Class<?> owner, String name, Object... args) throws ReflectiveOperationException {
+    public static @Nullable Object callStatic(Class<?> owner, String name, Object... args) throws ReflectiveOperationException {
         Method method = find(owner, name, args);
         if (method == null || !Modifier.isStatic(method.getModifiers())) {
             throw new NoSuchMethodException(owner.getName() + "." + name + "/" + args.length);
@@ -65,7 +65,7 @@ final class Reflect {
     }
 
     /** Invokes a public no-argument method found anywhere on the target's public types, if present. */
-    static Optional<Object> callOptional(Object target, String name) {
+    public static Optional<Object> callOptional(Object target, String name) {
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
             if (!Modifier.isPublic(type.getModifiers())) continue;
             try {
@@ -79,7 +79,7 @@ final class Reflect {
     }
 
     /** Reads a field declared on the target's class or a superclass, whatever its visibility. */
-    static Optional<Object> field(Object target, String name) {
+    public static Optional<Object> field(Object target, String name) {
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
             try {
                 Field field = type.getDeclaredField(name);
@@ -95,7 +95,7 @@ final class Reflect {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    static @Nullable Object enumConstant(String typeName, String constant) {
+    public static @Nullable Object enumConstant(String typeName, String constant) {
         return type(typeName)
             .filter(Class::isEnum)
             .map(type -> {

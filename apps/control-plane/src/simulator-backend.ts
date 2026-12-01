@@ -270,6 +270,16 @@ export class SimulatorBackend implements CompanionBackend {
         return { start: `正在向机器放入 ${spec.itemId}`, progress: "放入原料中", done: `已放入 ${spec.count} 个 ${spec.itemId}` };
       case "me-request":
         return { start: `正在从 ME 网络取 ${spec.itemId}`, progress: "ME 取物或合成中", done: `已取出 ${spec.count} 个 ${spec.itemId}` };
+      case "inspect-magic":
+        return { start: "正在查看法术与法力", progress: "读取法术书", done: "已读取法术与法力" };
+      case "cast-spell":
+        return { start: `正在施放 ${spec.spellId}`, progress: "施法中", done: `已施放 ${spec.spellId}${spec.repeat > 1 ? ` ${spec.repeat} 次` : ""}` };
+      case "inspect-backpack":
+        return { start: "正在查看精妙背包", progress: "读取背包", done: "已读取背包内容" };
+      case "backpack-store":
+        return { start: `正在把 ${spec.itemId ?? "物品"} 放进背包`, progress: "放入背包中", done: "已放进背包" };
+      case "backpack-take":
+        return { start: `正在从背包取出 ${spec.itemId}`, progress: "取出中", done: `已取出 ${spec.itemId}` };
     }
   }
 }
