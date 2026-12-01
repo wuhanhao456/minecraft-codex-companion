@@ -119,6 +119,8 @@ const TASK_CAPABILITIES: Partial<Record<TaskSpec["kind"], ReturnType<typeof capa
   "machine-collect": "machines",
   "machine-feed": "machines",
   "me-request": "machines",
+  "logistics-stock": "machines",
+  "logistics-request": "machines",
   "inspect-magic": "magic",
   "cast-spell": "magic",
   "inspect-backpack": "backpacks",

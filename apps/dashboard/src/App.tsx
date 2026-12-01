@@ -82,6 +82,8 @@ function taskLabel(task: TaskRecord): string {
     "machine-collect": "机器取物",
     "machine-feed": "机器投料",
     "me-request": "ME 下单",
+    "logistics-stock": "查看物流库存",
+    "logistics-request": "物流下单",
     "inspect-magic": "查看法术",
     "cast-spell": "施法",
     "inspect-backpack": "查看背包",

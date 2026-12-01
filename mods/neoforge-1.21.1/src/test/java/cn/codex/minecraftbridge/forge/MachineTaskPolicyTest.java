@@ -68,4 +68,36 @@ final class MachineTaskPolicyTest {
         MachineTaskPolicy.Request request = MachineTaskPolicy.request("me-request", json("{\"itemId\":\"minecraft:stick\",\"count\":1}"));
         assertEquals("8 格内没有找到 AE2 ME 网络方块", MachineTaskPolicy.notFoundMessage("me-request", request));
     }
+
+    @Test
+    void logisticsRequestNeedsAnItemIdAndKeepsTheAddress() {
+        MachineTaskPolicy.Request request = MachineTaskPolicy.request("logistics-request",
+            json("{\"itemId\":\"minecraft:iron_ingot\",\"count\":32,\"address\":\"  Base  \"}"));
+        assertEquals("Base", request.address());
+        assertEquals(6_000, request.waitTicks());
+        assertTrue(MachineTaskPolicy.validate("logistics-request", request).isEmpty());
+        assertTrue(MachineTaskPolicy.validate("logistics-request",
+            MachineTaskPolicy.request("logistics-request", json("{}"))).isPresent());
+        assertTrue(MachineTaskPolicy.validate("logistics-request",
+            MachineTaskPolicy.request("logistics-request", json("{\"itemId\":\"#c:ingots\"}"))).orElseThrow().contains("标签"));
+        assertNull(MachineTaskPolicy.request("logistics-request", json("{\"itemId\":\"minecraft:stone\",\"address\":\" \"}")).address());
+        assertEquals(MachineTaskPolicy.MAX_ADDRESS_LENGTH, MachineTaskPolicy.request("logistics-request",
+            json("{\"itemId\":\"minecraft:stone\",\"address\":\"" + "x".repeat(100) + "\"}")).address().length());
+    }
+
+    @Test
+    void logisticsStockNeedsNothingAndDoesNotWait() {
+        MachineTaskPolicy.Request request = MachineTaskPolicy.request("logistics-stock", json("{}"));
+        assertTrue(MachineTaskPolicy.validate("logistics-stock", request).isEmpty());
+        assertEquals(0, request.waitTicks());
+        assertTrue(MachineTaskPolicy.notFoundMessage("logistics-stock", request).contains("Stock Ticker"));
+    }
+
+    @Test
+    void logisticsOrderSurvivesACheckpointRoundTrip() {
+        MachineTaskRunner.LogisticsOrder order = new MachineTaskRunner.LogisticsOrder(16, 4, "Base");
+        assertEquals(order, MachineTaskRunner.LogisticsOrder.fromJson(order.toJson()));
+        assertNull(MachineTaskRunner.LogisticsOrder.fromJson(null));
+        assertNull(MachineTaskRunner.LogisticsOrder.fromJson(json("{\"orderedCount\":3,\"address\":\" \"}")));
+    }
 }

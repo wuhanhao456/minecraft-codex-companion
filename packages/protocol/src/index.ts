@@ -609,6 +609,26 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     craft: z.boolean().default(true),
     waitSeconds: z.number().int().min(0).max(300).default(300),
   }),
+  // Create 6 logistics: read what a Stock Ticker's network holds (optionally one item).
+  z.object({
+    ...taskBase,
+    kind: z.literal("logistics-stock"),
+    position: vec3Schema.optional(),
+    radius: z.number().int().min(1).max(16).default(8),
+    itemId: resourceSelectorSchema.optional(),
+  }),
+  // Create 6 logistics: order through a Stock Ticker like a player at a Stock Keeper and open the
+  // packages that arrive. address defaults to the last address typed at that ticker.
+  z.object({
+    ...taskBase,
+    kind: z.literal("logistics-request"),
+    position: vec3Schema.optional(),
+    radius: z.number().int().min(1).max(16).default(8),
+    itemId: resourceSelectorSchema,
+    count: z.number().int().min(1).max(4096),
+    address: z.string().trim().min(1).max(64).optional(),
+    waitSeconds: z.number().int().min(0).max(300).default(300),
+  }),
   z.object({ ...taskBase, kind: z.literal("inspect-magic") }),
   z.object({
     ...taskBase,
@@ -1126,6 +1146,8 @@ export const taskProgressDetailsSchema = z.object({
     "machine-collect",
     "machine-feed",
     "me-request",
+    "logistics-stock",
+    "logistics-request",
     "inspect-magic",
     "cast-spell",
     "inspect-backpack",

@@ -1,6 +1,7 @@
 package cn.codex.minecraftbridge.forge.magic;
 
 import cn.codex.minecraftbridge.forge.CodexNpcEntity;
+import cn.codex.minecraftbridge.forge.CompanionIdentity;
 import cn.codex.minecraftbridge.forge.CompanionServerPolicy;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.Holder;
@@ -43,6 +44,8 @@ import java.util.function.Supplier;
  */
 public final class CompanionMagic {
     private static final List<MagicAdapter> ADAPTERS = loadAdapters();
+    /** Every companion's caster player, so events can tell companion spells from the owner's own. */
+    private static final Set<FakePlayer> CASTERS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private static final int SPELL_CACHE_TICKS = 20;
 
     private final CodexNpcEntity npc;
@@ -92,6 +95,14 @@ public final class CompanionMagic {
         return List.copyOf(adapters);
     }
 
+    /** True when {@code player} is the private caster of some companion. */
+    public static boolean isCompanionCaster(@Nullable Object player) {
+        if (!(player instanceof FakePlayer fake)) return false;
+        synchronized (CASTERS) {
+            return CASTERS.contains(fake);
+        }
+    }
+
     /** True when at least one supported magic mod is installed. */
     public static boolean anyModLoaded() {
         return !ADAPTERS.isEmpty();
@@ -119,7 +130,9 @@ public final class CompanionMagic {
             policy.allowSpellcasting,
             policy.allowBlockAlteringSpells,
             Set.copyOf(policy.spellBlacklist),
-            policy.maxSpellLevel
+            policy.maxSpellLevel,
+            Set.copyOf(policy.blockAlteringSpells),
+            Set.copyOf(policy.trustedSpells)
         );
     }
 
@@ -128,12 +141,10 @@ public final class CompanionMagic {
     /** The companion's FakePlayer, created on first use with the owner's profile. */
     public FakePlayer caster() {
         ServerLevel level = level();
-        ServerPlayer owner = npc.owner();
-        // Keep the owner's identity while they are offline, so a running cast and its cooldowns stay with it.
-        UUID id = owner != null ? owner.getUUID() : npc.ownerUuid().orElse(npc.getUUID());
-        GameProfile profile = owner != null ? owner.getGameProfile()
-            : caster != null && caster.getUUID().equals(id) ? caster.getGameProfile()
-            : new GameProfile(id, npc.companionName());
+        // The owner's identity, kept while they are offline, so a running cast, its cooldowns
+        // and claim permissions stay with it.
+        GameProfile wanted = CompanionIdentity.profile(npc);
+        GameProfile profile = caster != null && caster.getUUID().equals(wanted.getId()) ? caster.getGameProfile() : wanted;
         if (caster != null && (caster.level() != level || !caster.getUUID().equals(profile.getId()))) {
             if (session != null) {
                 // The old caster carried the cast; it cannot continue on a new player.
@@ -151,6 +162,9 @@ public final class CompanionMagic {
         if (caster == null) {
             FakePlayer created = new FakePlayer(level, profile);
             caster = created;
+            synchronized (CASTERS) {
+                CASTERS.add(created);
+            }
             CompoundTag restore = pendingRestore;
             mirrorArmor(created);
             for (MagicAdapter adapter : ADAPTERS) safely(() -> adapter.restore(created, restore));

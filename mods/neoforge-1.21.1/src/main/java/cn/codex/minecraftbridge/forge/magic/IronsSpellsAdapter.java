@@ -72,6 +72,7 @@ final class IronsSpellsAdapter implements MagicAdapter {
         FakePlayer caster = magic.caster();
         Object casterData = data(caster);
         List<KnownSpell> spells = new ArrayList<>();
+        boolean griefing = spellGriefing();
         for (int slot = 0; slot < CodexNpcEntity.INVENTORY_SIZE; slot++) {
             ItemStack stack = npc.inventory().getStackInSlot(slot);
             if (stack.isEmpty() || !Boolean.TRUE.equals(staticCall(containerType, "isSpellContainer", stack))) continue;
@@ -95,12 +96,38 @@ final class IronsSpellsAdapter implements MagicAdapter {
                 String name = String.valueOf(call(spellType, spell, "getSpellName"));
                 spells.add(new KnownSpell(
                     modId(), id, name, level, slot, index instanceof Integer value ? value : 0, scroll,
-                    MagicSpellPolicy.ironsRole(id), MagicSpellPolicy.ironsBlockAltering(id),
+                    MagicSpellPolicy.ironsRole(id), MagicSpellPolicy.ironsBlockAltering(id, griefing),
                     scroll ? 0.0D : cost instanceof Number number ? number.doubleValue() : 0.0D,
                     onCooldown, MagicSpellPolicy.ironsRange(id), source));
             }
         }
         return spells;
+    }
+
+    /** Iron's own {@code spellGriefing} server option: fire and explosion spells may then damage terrain. */
+    private boolean spellGriefing() {
+        try {
+            Object value = Reflect.type(PKG + "config.ServerConfigs")
+                .flatMap(type -> {
+                    try {
+                        return Optional.ofNullable(type.getField("SPELL_GREIFING").get(null));
+                    } catch (ReflectiveOperationException | RuntimeException error) {
+                        return Optional.empty();
+                    }
+                })
+                .map(config -> {
+                    try {
+                        return config.getClass().getMethod("get").invoke(config);
+                    } catch (ReflectiveOperationException | RuntimeException error) {
+                        return null;
+                    }
+                })
+                .orElse(null);
+            // Unknown means "might grief": the spell then needs the server's block-altering permission.
+            return !(value instanceof Boolean enabled) || enabled;
+        } catch (RuntimeException | LinkageError error) {
+            return true;
+        }
     }
 
     @Override

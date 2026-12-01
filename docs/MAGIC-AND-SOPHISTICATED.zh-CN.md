@@ -18,7 +18,9 @@
 - 读取伙伴背包里的法术书、卷轴和带法术的武器；
 - 支持瞬发、蓄力、持续施法，持续施法最长 30 秒；
 - 卷轴是一次性的，只有 `cast-spell` 指定或战斗任务 `useScrolls=true` 时才会用掉；
-- 传送、回城、口袋维度、骑马、冲刺类等需要玩家自己操控的法术默认不施放。
+- 传送、回城、口袋维度、骑马、冲刺类等需要玩家自己操控的法术默认不施放；
+- 铁魔法附属模组的法术（注册在铁魔法法术表里，ID 不以 `irons_spellbooks:` 开头）按法术 ID 单独判断，详见 [整合包兼容说明](MODPACK-COMPAT.zh-CN.md)。没核对过的附属法术一律按“可能改地形”处理，默认不施放；
+- 铁魔法自己的服务器选项 `spellGriefing` 打开时，火球、火焰箭、烈焰风暴、火焰弹幕、黑洞、火焰吐息也算改动方块的法术。
 
 ## 新生魔艺（Ars Nouveau 5.x）
 
@@ -56,11 +58,13 @@
   "allowSpellcasting": true,
   "allowBlockAlteringSpells": false,
   "spellBlacklist": ["irons_spellbooks:black_hole", "ars_nouveau:glyph_explosion"],
-  "maxSpellLevel": 0
+  "maxSpellLevel": 0,
+  "blockAlteringSpells": ["some_addon:*"],
+  "trustedSpells": ["some_addon:harmless_bolt"]
 }
 ```
 
-`spellBlacklist` 可以写铁魔法法术 ID，也可以写新生魔艺雕文 ID（含该雕文的法术都会被禁用）。`maxSpellLevel` 为 0 表示不限制。
+`spellBlacklist` 可以写铁魔法法术 ID，也可以写新生魔艺雕文 ID（含该雕文的法术都会被禁用），还可以写 `命名空间:*` 一次禁用整个附属模组。`maxSpellLevel` 为 0 表示不限制。`blockAlteringSpells` 把更多法术归为“改动方块”，`trustedSpells` 放行服务器确认不会改动方块的法术（包括还没核对过的附属法术）。
 
 ## 尚未在游戏内验证
 

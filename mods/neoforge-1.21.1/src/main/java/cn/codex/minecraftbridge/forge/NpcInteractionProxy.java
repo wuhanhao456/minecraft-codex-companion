@@ -141,14 +141,16 @@ final class NpcInteractionProxy {
         player.fishing = null;
     }
 
+    /** The proxy player placed at the NPC with an empty hand, for claim checks of direct world edits. */
+    FakePlayer actor() {
+        return prepare(ItemStack.EMPTY);
+    }
+
     private FakePlayer prepare(ItemStack mainHand) {
         ServerLevel level = (ServerLevel) npc.level();
-        ServerPlayer owner = npc.owner();
-        // Protection mods commonly key Forge right-click events by the complete
-        // profile. A mismatched owner UUID/NPC name pair is neither identity.
-        GameProfile profile = owner == null
-            ? new GameProfile(npc.getUUID(), config.name)
-            : owner.getGameProfile();
+        // Claim mods key their checks by the player's profile; the companion
+        // keeps its owner's profile even while the owner is offline.
+        GameProfile profile = CompanionIdentity.profile(npc);
         FakePlayer player = FakePlayerFactory.get(level, profile);
         player.setPos(npc.getX(), npc.getY(), npc.getZ());
         player.setYRot(npc.getYRot());

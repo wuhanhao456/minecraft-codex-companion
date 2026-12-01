@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -58,13 +59,34 @@ public final class MagicSpellPolicy {
         }
     }
 
-    /** Server or world settings that limit casting. */
-    public record Settings(boolean enabled, boolean allowBlockAltering, Set<String> blacklist, int maxSpellLevel) {
+    /**
+     * Server or world settings that limit casting. {@code blockAlteringSpells} marks more spells
+     * as terrain changing; {@code trustedSpells} are spells the server owner checked and found
+     * harmless to blocks. Entries are spell ids, Ars glyph ids or {@code namespace:*}.
+     */
+    public record Settings(
+        boolean enabled,
+        boolean allowBlockAltering,
+        Set<String> blacklist,
+        int maxSpellLevel,
+        Set<String> blockAlteringSpells,
+        Set<String> trustedSpells
+    ) {
         public static final Settings DEFAULT = new Settings(true, false, Set.of(), 0);
 
         public Settings {
-            blacklist = Set.copyOf(blacklist);
+            blacklist = normalizeIds(blacklist);
+            blockAlteringSpells = normalizeIds(blockAlteringSpells);
+            trustedSpells = normalizeIds(trustedSpells);
         }
+
+        public Settings(boolean enabled, boolean allowBlockAltering, Set<String> blacklist, int maxSpellLevel) {
+            this(enabled, allowBlockAltering, blacklist, maxSpellLevel, Set.of(), Set.of());
+        }
+    }
+
+    /** How the companion may use one spell from an Iron's Spells add-on. */
+    record AddonSpell(Role role, boolean blockAltering, double range) {
     }
 
     /** One castable entry the companion found in its inventory. */
@@ -96,6 +118,85 @@ public final class MagicSpellPolicy {
         "angel_wing", "planar_sight", "gluttony", "wololo", "throw"
     );
     private static final Set<String> IRONS_BLOCK_ALTERING = Set.of("touch_dig");
+    /**
+     * Spells whose projectiles break blocks or start fires when Iron's own {@code spellGriefing}
+     * server option is on (it is off by default).
+     */
+    private static final Set<String> IRONS_GRIEFING = Set.of(
+        "fireball", "fire_arrow", "blaze_storm", "flaming_barrage", "black_hole", "fire_breath"
+    );
+    /**
+     * Spells added to Iron's Spells by other mods, checked against their code and descriptions
+     * (KaleidoCraftia modpack, 2026-12). Any add-on spell missing here is unverified: it may change
+     * terrain, so it is treated as block altering until the server owner trusts it.
+     */
+    static final Map<String, AddonSpell> IRONS_ADDON_SPELLS = Map.ofEntries(
+        // Alshanex's Familiars: Ice Age, Ice Chamber and End's Mayhem freeze water and lava into
+        // ice and magma; Fire Fist explodes with mob griefing; Switcheroo swaps places with a familiar.
+        addon("alshanex_familiars:end_mayhem", Role.ATTACK, true, DEFAULT_ATTACK_RANGE),
+        addon("alshanex_familiars:fire_fist", Role.ATTACK, true, DEFAULT_ATTACK_RANGE),
+        addon("alshanex_familiars:ice_age", Role.ATTACK, true, AREA_SPELL_RANGE),
+        addon("alshanex_familiars:ice_chamber", Role.ATTACK, true, DEFAULT_ATTACK_RANGE),
+        addon("alshanex_familiars:megido", Role.ATTACK, false, AREA_SPELL_RANGE),
+        addon("alshanex_familiars:summon_shadows", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("alshanex_familiars:switcheroo", Role.BLOCKED, false, 0.0D),
+        // Crystal Chronicles and Dark Doppelganger: portal travel.
+        addon("crystal_chronicles:prismatic_portal", Role.BLOCKED, true, 0.0D),
+        addon("darkdoppelganger:doppel_portal", Role.BLOCKED, false, 0.0D),
+        addon("darkdoppelganger:summon_doppel_minion", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("gaze:soulward_shield", Role.SELF, false, 0.0D),
+        // GTBC's Geomancy Plus: earth pillars, walls and boulders are entities, not placed blocks.
+        addon("gtbcs_geomancy_plus:chunker", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("gtbcs_geomancy_plus:dripstone_bolt", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("gtbcs_geomancy_plus:eroding_boulder", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("gtbcs_geomancy_plus:fissure", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("gtbcs_geomancy_plus:geo_conductor", Role.SELF, false, 0.0D),
+        addon("gtbcs_geomancy_plus:petrivise", Role.ATTACK, false, AREA_SPELL_RANGE),
+        addon("gtbcs_geomancy_plus:pillar_of_the_resounding_earth", Role.ATTACK, false, AREA_SPELL_RANGE),
+        addon("gtbcs_geomancy_plus:seismic_surf", Role.BLOCKED, false, 0.0D),
+        addon("gtbcs_geomancy_plus:solar_beam", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("gtbcs_geomancy_plus:solar_storm", Role.SELF, false, 0.0D),
+        addon("gtbcs_geomancy_plus:tremor_spike", Role.ATTACK, false, AREA_SPELL_RANGE),
+        addon("gtbcs_geomancy_plus:tremor_step", Role.SELF, false, 0.0D),
+        // Magic from the East: Anchoring Kunai hands the caster throwables, Magic Cloud is a mount.
+        addon("iss_magicfromtheeast:anchoring_kunai", Role.BLOCKED, false, 0.0D),
+        addon("iss_magicfromtheeast:ashigaru_squad", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:bagua_array_circle", Role.ATTACK, false, AREA_SPELL_RANGE),
+        addon("iss_magicfromtheeast:bone_hands", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:calamity_cut", Role.ATTACK, false, MELEE_SPELL_RANGE),
+        addon("iss_magicfromtheeast:cloud_ride", Role.BLOCKED, false, 0.0D),
+        addon("iss_magicfromtheeast:dragon_glide", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:drapes_of_reflection", Role.SELF, false, 0.0D),
+        addon("iss_magicfromtheeast:jade_bullet", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:jade_judgement", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:jiangshi_invoke", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:kitsune_pack", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:nephrite_slash", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:phantom_charge", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:punishing_heaven", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:revenant_of_honor", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:soul_burst", Role.ATTACK, false, AREA_SPELL_RANGE),
+        addon("iss_magicfromtheeast:soul_catalyst", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:spirit_challenging", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:splitting_shuriken", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:sword_dance", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("iss_magicfromtheeast:underworld_aid", Role.ATTACK, false, AREA_SPELL_RANGE),
+        // Touhou Little Maid: Spell. Star Rift Assault teleports the caster across its target.
+        addon("touhou_little_maid_spell:companion_black_hole", Role.SELF, false, 0.0D),
+        addon("touhou_little_maid_spell:magic_shotgun", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("touhou_little_maid_spell:spellbreaking_echo", Role.SELF, false, 0.0D),
+        addon("touhou_little_maid_spell:star_shadow_strike", Role.ATTACK, false, MELEE_SPELL_RANGE),
+        addon("touhou_little_maid_spell:starfall_modified", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("touhou_little_maid_spell:sword_prison", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("touhou_little_maid_spell:teleport_modified", Role.BLOCKED, false, 0.0D),
+        addon("touhou_little_maid_spell:triple_star_arrow", Role.ATTACK, false, DEFAULT_ATTACK_RANGE),
+        addon("touhou_little_maid_spell:void_phase", Role.SELF, false, 0.0D)
+    );
+    /** Words in an unknown add-on spell id that mean it moves or teleports the caster. */
+    private static final List<String> MOVEMENT_WORDS = List.of(
+        "teleport", "portal", "recall", "blink", "dash", "step", "warp", "swap", "switcheroo", "ride", "surf",
+        "glide", "flight", "leap", "jump", "rift", "pocket"
+    );
     private static final Set<String> IRONS_MELEE = Set.of(
         "flaming_strike", "shadow_slash", "blood_slash", "divine_smite", "stomp", "devour", "electrocute",
         "fire_breath", "poison_breath", "dragon_breath", "cone_of_cold", "ray_of_siphoning", "frostbite"
@@ -125,9 +226,31 @@ public final class MagicSpellPolicy {
     private MagicSpellPolicy() {
     }
 
-    /** Role of an Iron's Spells spell id such as {@code irons_spellbooks:fireball}. */
+    private static Map.Entry<String, AddonSpell> addon(String id, Role role, boolean blockAltering, double range) {
+        return Map.entry(id, new AddonSpell(role, blockAltering, range));
+    }
+
+    /** True for spells of Iron's Spells itself, as opposed to add-ons that register into its registry. */
+    static boolean ironsCore(String spellId) {
+        return namespace(spellId).equals(IRONS);
+    }
+
+    /** True when the companion knows what this spell does: Iron's own spells and the checked add-ons. */
+    public static boolean ironsVerified(String spellId) {
+        return ironsCore(spellId) || IRONS_ADDON_SPELLS.containsKey(spellId.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Role of a spell from the Iron's Spells registry, such as {@code irons_spellbooks:fireball}
+     * or an add-on's {@code iss_magicfromtheeast:jade_bullet}.
+     */
     public static Role ironsRole(String spellId) {
         String path = path(spellId);
+        if (!ironsCore(spellId)) {
+            AddonSpell known = IRONS_ADDON_SPELLS.get(spellId.toLowerCase(Locale.ROOT));
+            if (known != null) return known.role();
+            return MOVEMENT_WORDS.stream().anyMatch(path::contains) ? Role.BLOCKED : Role.ATTACK;
+        }
         if (IRONS_BLOCKED.contains(path)) return Role.BLOCKED;
         if (IRONS_SELF.contains(path)) return Role.SELF;
         if (IRONS_ALLY_AREA.contains(path)) return Role.ALLY_AREA;
@@ -135,11 +258,27 @@ public final class MagicSpellPolicy {
     }
 
     public static boolean ironsBlockAltering(String spellId) {
-        return IRONS_BLOCK_ALTERING.contains(path(spellId));
+        return ironsBlockAltering(spellId, false);
+    }
+
+    /**
+     * True when the spell breaks, places or changes blocks. {@code spellGriefing} is Iron's own
+     * server option that lets fire and explosion spells damage terrain. Unverified add-on spells
+     * count as block altering.
+     */
+    public static boolean ironsBlockAltering(String spellId, boolean spellGriefing) {
+        String path = path(spellId);
+        if (ironsCore(spellId)) return IRONS_BLOCK_ALTERING.contains(path) || spellGriefing && IRONS_GRIEFING.contains(path);
+        AddonSpell known = IRONS_ADDON_SPELLS.get(spellId.toLowerCase(Locale.ROOT));
+        return known == null || known.blockAltering();
     }
 
     public static double ironsRange(String spellId) {
         String path = path(spellId);
+        if (!ironsCore(spellId)) {
+            AddonSpell known = IRONS_ADDON_SPELLS.get(spellId.toLowerCase(Locale.ROOT));
+            return known != null && known.range() > 0.0D ? known.range() : DEFAULT_ATTACK_RANGE;
+        }
         if (IRONS_MELEE.contains(path)) return MELEE_SPELL_RANGE;
         if (IRONS_AREA.contains(path)) return AREA_SPELL_RANGE;
         return DEFAULT_ATTACK_RANGE;
@@ -183,7 +322,12 @@ public final class MagicSpellPolicy {
         if (!settings.enabled()) return Optional.of("服务器已关闭 NPC 施法");
         if (candidate.role() == Role.BLOCKED) return Optional.of(candidate.spellId() + " 是 NPC 无法安全使用的法术");
         if (blacklisted(candidate.spellId(), settings.blacklist())) return Optional.of(candidate.spellId() + " 在服务器禁用法术列表中");
-        if (candidate.blockAltering() && !settings.allowBlockAltering()) {
+        if (!settings.allowBlockAltering() && blockAltering(candidate, settings)) {
+            if (IRONS.equals(candidate.mod()) && !ironsVerified(candidate.spellId())
+                && !listed(candidate.spellId(), settings.blockAlteringSpells())) {
+                return Optional.of(candidate.spellId() + " 是未核实的铁魔法附属法术，可能改动地形，服务器未允许"
+                    + "（服务器可把它加入 trustedSpells 放行）");
+            }
             return Optional.of(candidate.spellId() + " 会破坏或改变方块，服务器未允许");
         }
         if (settings.maxSpellLevel() > 0 && candidate.level() > settings.maxSpellLevel()) {
@@ -239,13 +383,61 @@ public final class MagicSpellPolicy {
             .min(preference);
     }
 
+    /**
+     * Whether the candidate changes blocks under these settings: its own flag or the server's
+     * {@code blockAlteringSpells} list, unless the server listed it in {@code trustedSpells}.
+     */
+    static boolean blockAltering(Candidate candidate, Settings settings) {
+        if (listed(candidate.spellId(), settings.blockAlteringSpells())) return true;
+        if (trusted(candidate.spellId(), settings.trustedSpells())) return false;
+        return candidate.blockAltering();
+    }
+
+    /**
+     * Trusted as harmless to blocks: the exact spell id or its namespace, or for an Ars recipe
+     * every block-altering glyph in it trusted one by one (trusting Break does not trust Explosion).
+     */
+    static boolean trusted(String spellId, Set<String> ids) {
+        if (ids.isEmpty()) return false;
+        String id = spellId.toLowerCase(Locale.ROOT);
+        if (ids.contains(id) || ids.contains(namespace(id) + ":*")) return true;
+        if (!id.startsWith(ARS + ":")) return false;
+        List<String> altering = List.of(id.substring(id.indexOf('/') + 1).split("\\+")).stream()
+            .map(MagicSpellPolicy::path)
+            .filter(ARS_BLOCK_ALTERING::contains)
+            .toList();
+        return !altering.isEmpty() && altering.stream().allMatch(glyph -> ids.contains(ARS + ":" + glyph));
+    }
+
     /** Matches a spell id, or for Ars Nouveau any glyph id (such as {@code ars_nouveau:glyph_explosion}) it contains. */
     static boolean blacklisted(String spellId, Set<String> blacklist) {
-        if (blacklist.contains(spellId)) return true;
-        if (!spellId.startsWith(ARS + ":")) return false;
-        String recipe = spellId.substring(spellId.indexOf('/') + 1);
+        return listed(spellId, blacklist);
+    }
+
+    /**
+     * True when {@code ids} names the spell: its exact id, {@code namespace:*}, or for Ars
+     * Nouveau any glyph id (such as {@code ars_nouveau:glyph_explosion}) it contains.
+     */
+    static boolean listed(String spellId, Set<String> ids) {
+        if (ids.isEmpty()) return false;
+        String id = spellId.toLowerCase(Locale.ROOT);
+        if (ids.contains(id) || ids.contains(namespace(id) + ":*")) return true;
+        if (!id.startsWith(ARS + ":")) return false;
+        String recipe = id.substring(id.indexOf('/') + 1);
         List<String> glyphs = List.of(recipe.split("\\+"));
-        return blacklist.stream().anyMatch(entry -> entry.startsWith(ARS + ":") && glyphs.contains(path(entry)));
+        return ids.stream().anyMatch(entry -> entry.startsWith(ARS + ":") && glyphs.contains(path(entry)));
+    }
+
+    static Set<String> normalizeIds(Collection<String> ids) {
+        return ids.stream()
+            .filter(id -> id != null && !id.isBlank())
+            .map(id -> id.trim().toLowerCase(Locale.ROOT))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    static String namespace(String id) {
+        int colon = id.indexOf(':');
+        return colon >= 0 ? id.substring(0, colon).toLowerCase(Locale.ROOT) : "minecraft";
     }
 
     static boolean isHeal(String spellId) {

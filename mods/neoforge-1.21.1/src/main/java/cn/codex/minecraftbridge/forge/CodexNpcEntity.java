@@ -20,6 +20,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -50,9 +51,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public final class CodexNpcEntity extends PathfinderMob implements MenuProvider {
+/**
+ * The companion. It is an {@link OwnableEntity} so claim and pet mods (Open Parties and Claims
+ * among them) attribute what it does in the world to its owner, the way they do for tamed pets.
+ */
+public final class CodexNpcEntity extends PathfinderMob implements MenuProvider, OwnableEntity {
     static final String DELIVERY_RECIPIENT_TAG = "CodexDeliveryRecipient";
     static final String DISCARDED_BY_TAG = "CodexDiscardedBy";
+    private String lastOwnerName = "";
     public static final int BACKPACK_SIZE = 27;
     public static final int MAIN_HAND_SLOT = 27;
     public static final int OFF_HAND_SLOT = 28;
@@ -228,10 +234,26 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
 
     public void setOwner(ServerPlayer player) {
         entityData.set(OWNER, Optional.of(player.getUUID()));
+        lastOwnerName = player.getGameProfile().getName();
     }
 
     public Optional<UUID> ownerUuid() {
         return entityData.get(OWNER);
+    }
+
+    @Override
+    @Nullable
+    public UUID getOwnerUUID() {
+        return ownerUuid().orElse(null);
+    }
+
+    /** The owner's player name as last seen online, for acting as the owner while they are away. */
+    public String lastOwnerName() {
+        return lastOwnerName;
+    }
+
+    void rememberOwnerName(String name) {
+        if (name != null && !name.isBlank()) lastOwnerName = name;
     }
 
     public boolean isOwnedBy(Player player) {
@@ -984,6 +1006,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         ownerUuid().ifPresent(uuid -> tag.putUUID("CodexOwner", uuid));
+        if (!lastOwnerName.isEmpty()) tag.putString("CodexOwnerName", lastOwnerName);
         tag.putByte("CodexStance", stance().id());
         tag.putString("CodexCompanionName", settings.name);
         tag.putString("CodexMaterialMode", settings.npcMaterialMode);
@@ -1024,6 +1047,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
         super.readAdditionalSaveData(tag);
         setNoAi(false);
         if (tag.hasUUID("CodexOwner")) entityData.set(OWNER, Optional.of(tag.getUUID("CodexOwner")));
+        if (tag.contains("CodexOwnerName", Tag.TAG_STRING)) lastOwnerName = tag.getString("CodexOwnerName");
         setStance(NpcTaskEngine.Stance.fromId(tag.getByte("CodexStance")));
         if (tag.contains("CodexCompanionName", Tag.TAG_STRING)) {
             settings.name = CompanionServerPolicy.sanitizeName(tag.getString("CodexCompanionName"), settings.name);

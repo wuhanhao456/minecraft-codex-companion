@@ -53,8 +53,16 @@ matches an installed mod simply falls through to the next layer.
 
 NPC tasks using the registry live in `forge/MachineTaskRunner`:
 `inspect-machine`, `machine-collect` (also picks up matching drops within 3
-blocks of the machine), `machine-feed` and `me-request`. The bridge reports the
-`machines` capability on NeoForge only.
+blocks of the machine), `machine-feed` and `me-request`, plus the Create 6
+logistics tasks `logistics-stock` and `logistics-request` (Stock Ticker orders,
+see `forge/machine/CreateLogistics` and `docs/MODPACK-COMPAT.zh-CN.md`). The
+bridge reports the `machines` capability on NeoForge only.
+
+`forge/CompanionIdentity` decides the profile every companion FakePlayer uses
+(interaction proxy and spell caster): the owner's, also while the owner is
+offline, so FTB Chunks and Open Parties and Claims apply the owner's team and
+party permissions. `CodexNpcEntity` implements `OwnableEntity` for the same
+reason.
 
 ## Magic mods (Iron's Spells 'n Spellbooks, Ars Nouveau)
 
