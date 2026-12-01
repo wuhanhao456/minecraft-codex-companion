@@ -138,6 +138,10 @@ The Forge NPC has independent health, hunger, equipment, and inventory. Right-cl
 
 Install the same bridge JAR on the dedicated server and on every player's client. The NPC and task engine run on the server; each player keeps running the control service and AI on their own PC, so API keys never leave that machine.
 
+Each Agent connects to its own player's Companion MCP endpoint, usually `http://127.0.0.1:8765/mcp`. The Minecraft server runs the bridge mod and exchanges game packets with each client.
+
+Updated bridges negotiate snapshot deltas for each game connection. The server sends a full snapshot on join, actor or dimension changes, and resynchronization, with periodic full snapshots as a recovery check. A compatible peer that has not negotiated deltas keeps using full snapshots. Task results and chat use their existing packets.
+
 1. Put `minecraft_codex_bridge-neoforge-1.21.1-*.jar` in the server's `mods` folder and start it once; it writes `config/minecraft-codex-companion-server.json`.
 2. Players who want a companion start the portable app and join the server. Their client sends the companion name, material mode and food reserve chosen in the Dashboard; each player's companion keeps its own settings.
 

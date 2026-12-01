@@ -231,6 +231,10 @@ Dashboard 与 MCP 都可对 NPC 执行 `summon`、`recall`、`follow`、`stay`�
 
 服务端和每个玩家的客户端都要安装同一个桥接 JAR。同伴 NPC 和任务引擎运行在服务端；每个玩家仍在自己电脑上运行控制服务和 AI，API Key 不会离开本机。
 
+每位 Agent 连接自己的 Companion MCP，默认地址为 `http://127.0.0.1:8765/mcp`。Minecraft 服务器运行桥接 Mod，通过游戏连接与各客户端交换数据。
+
+更新后的客户端和服务器会按每条游戏连接协商快照增量。加入世界、切换维度或 NPC、重新同步时发送完整快照，正常同步时只发送变化的字段，并定期补发完整快照。未协商增量的兼容端继续接收完整快照。聊天和任务结果沿用原有消息。
+
 1. 把 `minecraft_codex_bridge-neoforge-1.21.1-*.jar` 放进专用服务器的 `mods` 目录并启动一次，服务端会生成 `config/minecraft-codex-companion-server.json`。
 2. 需要同伴的玩家启动便携版和本机控制服务后进入服务器。客户端会把 Dashboard 里设置的同伴名字、材料模式和常备口粮发给服务器，每个玩家的同伴互不影响。
 
