@@ -366,6 +366,7 @@ public final class CompanionMagic {
         if (running && now - current.startedTick() > MagicSpellPolicy.MAX_CAST_TICKS) {
             safely(() -> current.adapter().cancel(this));
             running = false;
+            lastResult = current.spell().displayName() + " 施法超时，已中断";
         }
         if (!running) {
             session = null;

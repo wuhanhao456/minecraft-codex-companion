@@ -17,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * NPC tasks for magic mods: {@code inspect-magic} and {@code cast-spell}.
@@ -49,21 +50,24 @@ final class MagicTaskRunner {
     private final JsonObject spec;
     private final CodexNpcEntity npc;
     private final int repeat;
+    /** Combat eligibility from the engine: never the owner, allies, other companions or (without PvP) players. */
+    private final Predicate<LivingEntity> mayAttack;
     private int casts;
     private boolean started;
     private int waitedTicks;
     private @Nullable LivingEntity targetEntity;
 
-    private MagicTaskRunner(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyCast) {
+    private MagicTaskRunner(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyCast, Predicate<LivingEntity> mayAttack) {
         this.kind = kind;
+        this.mayAttack = mayAttack;
         this.spec = spec;
         this.npc = npc;
         this.repeat = Math.max(1, Math.min(MAX_REPEAT, integer(spec, "repeat", 1)));
         this.casts = Math.max(0, alreadyCast);
     }
 
-    static MagicTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyCast) {
-        return new MagicTaskRunner(kind, spec, npc, alreadyCast);
+    static MagicTaskRunner start(String kind, JsonObject spec, CodexNpcEntity npc, int alreadyCast, Predicate<LivingEntity> mayAttack) {
+        return new MagicTaskRunner(kind, spec, npc, alreadyCast, mayAttack);
     }
 
     /** Stops a cast this task started. */
@@ -104,7 +108,7 @@ final class MagicTaskRunner {
         } else {
             Optional<MagicAdapter.Aim> resolved = resolveAim(level);
             if (resolved.isEmpty()) {
-                return new Failed(spell.displayName() + " 需要目标：targetEntityId、position 或 target=\"hostile\"", "SPELL_TARGET_MISSING");
+                return new Failed(spell.displayName() + " 需要可攻击的目标：targetEntityId、position 或 target=\"hostile\"（主人、盟友、其他伙伴和未开 PvP 时的玩家不可作为目标）", "SPELL_TARGET_MISSING");
             }
             aim = resolved.get();
             Vec3 point = aim.target();
@@ -137,14 +141,14 @@ final class MagicTaskRunner {
     }
 
     private Optional<MagicAdapter.Aim> resolveAim(ServerLevel level) {
-        if (targetEntity != null && targetEntity.isAlive() && targetEntity.level() == level) {
+        if (targetEntity != null && targetEntity.isAlive() && targetEntity.level() == level && mayAttack.test(targetEntity)) {
             return Optional.of(new MagicAdapter.Aim(targetEntity, null));
         }
         String id = string(spec, "targetEntityId", "");
         if (!id.isBlank()) {
             try {
                 Entity entity = level.getEntity(UUID.fromString(id));
-                if (entity instanceof LivingEntity living && living.isAlive() && living != npc) {
+                if (entity instanceof LivingEntity living && living.isAlive() && living != npc && mayAttack.test(living)) {
                     targetEntity = living;
                     return Optional.of(new MagicAdapter.Aim(living, null));
                 }
@@ -162,7 +166,7 @@ final class MagicTaskRunner {
             double radius = Math.max(4.0D, Math.min(64.0D, number(spec, "maxDistance", DEFAULT_SEARCH_RADIUS)));
             AABB box = npc.getBoundingBox().inflate(radius);
             Optional<LivingEntity> nearest = level.getEntitiesOfClass(LivingEntity.class, box,
-                    entity -> entity instanceof Enemy && entity.isAlive() && npc.hasLineOfSight(entity))
+                    entity -> entity instanceof Enemy && entity.isAlive() && mayAttack.test(entity) && npc.hasLineOfSight(entity))
                 .stream().min(Comparator.comparingDouble(npc::distanceToSqr));
             nearest.ifPresent(entity -> targetEntity = entity);
             return nearest.map(entity -> new MagicAdapter.Aim(entity, null));

@@ -461,7 +461,13 @@ public final class NpcTaskEngine {
         npc.getNavigation().stop();
         npc.setTarget(null);
         clearAssistTarget();
+        cancelSpell();
         setStance(Stance.STAY);
+    }
+
+    /** Stops a spell started by combat automation, which belongs to no task's runner. */
+    private void cancelSpell() {
+        if (CompanionMagic.anyModLoaded() && npc.magic().casting()) npc.magic().cancel();
     }
 
     public boolean isExplicitEating() {
@@ -1195,6 +1201,7 @@ public final class NpcTaskEngine {
 
     private void clearAssistTarget(boolean resumeWork) {
         boolean wasAssisting = assistTarget != null;
+        if (wasAssisting) cancelSpell();
         if (assistTarget != null) {
             if (npc.getTarget() == assistTarget) npc.setTarget(null);
             npc.getNavigation().stop();
@@ -4260,7 +4267,7 @@ public final class NpcTaskEngine {
     }
 
     private void tickMagicTask(ActiveWork work) {
-        if (work.magicTask == null) work.magicTask = MagicTaskRunner.start(work.kind, work.spec, npc, work.completed);
+        if (work.magicTask == null) work.magicTask = MagicTaskRunner.start(work.kind, work.spec, npc, work.completed, this::mayAttack);
         MagicTaskRunner.Step step = work.magicTask.tick();
         work.completed = work.magicTask.casts();
         switch (step) {
@@ -11230,8 +11237,20 @@ public final class NpcTaskEngine {
     }
 
     private boolean matchesCombatTarget(LivingEntity entity, String requestedType) {
+        if (!mayAttack(entity)) return false;
+        String type = id(entity);
+        if (!requestedType.equals("hostile")) {
+            return type.equalsIgnoreCase(requestedType) || entity.getName().getString().equalsIgnoreCase(requestedType);
+        }
+        return entity instanceof Monster
+            || entity instanceof Player
+            || config.hostileEntityAllowlist.stream().anyMatch(type::equalsIgnoreCase);
+    }
+
+    /** Owner, allies, other companions and (without PvP) players are never attacked, by melee or spell. */
+    private boolean mayAttack(LivingEntity entity) {
         ServerPlayer owner = npc.owner();
-        boolean allowed = CombatAssistPolicy.shouldAssist(
+        return CombatAssistPolicy.shouldAssist(
             entity.isAlive(),
             entity == owner,
             entity instanceof CodexNpcEntity,
@@ -11240,14 +11259,6 @@ public final class NpcTaskEngine {
             entity instanceof Player,
             config.allowPvp
         );
-        if (!allowed) return false;
-        String type = id(entity);
-        if (!requestedType.equals("hostile")) {
-            return type.equalsIgnoreCase(requestedType) || entity.getName().getString().equalsIgnoreCase(requestedType);
-        }
-        return entity instanceof Monster
-            || entity instanceof Player
-            || config.hostileEntityAllowlist.stream().anyMatch(type::equalsIgnoreCase);
     }
 
     private void attack(LivingEntity target) {
@@ -16087,6 +16098,7 @@ public final class NpcTaskEngine {
 
     private void fail(ActiveWork work, String message, String code) {
         cancelMachineJob(work);
+        if ("combat".equals(work.kind)) cancelSpell();
         suspendLifeInteraction(work);
         FurnaceRecoverySummary recovery = recoverAllTaskFurnaces(work, "task-failed:" + code);
         message += recovery.detail();
