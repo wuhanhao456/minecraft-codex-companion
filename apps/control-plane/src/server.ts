@@ -32,8 +32,15 @@ import { ControlService } from "./control-service.js";
 import { registerDashboardAssets } from "./dashboard-static.js";
 import { ControlError } from "./errors.js";
 import { GameEventReactor, respondToGameEvents } from "./game-event-reactor.js";
+import {
+  HERMES_OWNER,
+  HermesAgentBridge,
+  HermesAgentError,
+  isHermesRecoveryMessage,
+} from "./hermes-agent-bridge.js";
 import { asHttpClientError } from "./http-error.js";
 import { liveFixturesEnabled, registerLiveFixtureRoute } from "./live-fixture-route.js";
+import { hermesMcpConfigYaml } from "./hermes-config.js";
 import { createMinecraftMcpServer } from "./mcp-server.js";
 import { ProviderAwareCodexClient } from "./provider-aware-codex.js";
 import {
@@ -111,6 +118,12 @@ const antigravityAgent = new AntigravityAgentBridge({
     : {}),
 });
 const ANTIGRAVITY_DIRECTED_MESSAGE = /^\s*@?(?:反重力|antigravity)(?:\s*[,，:：]\s*|\s+)(.+)$/iu;
+const HERMES_DIRECTED_MESSAGE = /^\s*@?(?:hermes|赫尔墨斯)(?:\s*[,，:：]\s*|\s+)(.+)$/iu;
+type ExternalAgentRoute = "antigravity" | "hermes";
+const hermesAgent = new HermesAgentBridge({
+  stateDirectory,
+  resolveProvider: () => aiProviders.hermesRuntime(),
+});
 const gameEventReactor = new GameEventReactor({
   settings: (id) => service.getChatSettings(id),
   react: async (events, settings) => {
@@ -119,7 +132,12 @@ const gameEventReactor = new GameEventReactor({
       message: `收到 ${settings.playerName} 的游戏事件：${events.map((event) => event.message).join("；")}`,
       data: { source: "game-event", kinds: events.map((event) => event.kind) },
     });
-    await respondToGameEvents(events, settings, { control: service, antigravity: antigravityAgent, codex: providerClient });
+    await respondToGameEvents(events, settings, {
+      control: service,
+      antigravity: antigravityAgent,
+      hermes: hermesAgent,
+      codex: providerClient,
+    });
   },
   onError: (companionId, error) => service.events.publish({
     type: "warning", companionId,
@@ -150,13 +168,26 @@ const bridgeManager = new BridgeManager({
       }
       return true;
     }
+    if (configuredPlayer && isHermesRecoveryMessage(message.message)) {
+      try {
+        const reset = await hermesAgent.resetSession();
+        await service.sendChat(message.companionId, reset.message, "hermes-recovery", { phase: "chat" });
+      } catch (caught) {
+        const detail = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
+        await service.sendChat(message.companionId, `Hermes 会话重置失败：${detail}`, "hermes-recovery", { phase: "chat" })
+          .catch(() => undefined);
+      }
+      return true;
+    }
     const directedAntigravity = message.message.match(ANTIGRAVITY_DIRECTED_MESSAGE);
-    const routedMessage = directedAntigravity?.[1]
-      ? { ...message, message: directedAntigravity[1] }
+    const directedHermes = directedAntigravity ? null : message.message.match(HERMES_DIRECTED_MESSAGE);
+    const directedText = directedAntigravity?.[1] ?? directedHermes?.[1];
+    const routedMessage = directedText
+      ? { ...message, message: directedText }
       : message;
     const immediate = await codexDriver.handleImmediateInGameChat(routedMessage);
     if (immediate.handled) return true;
-    if (!directedAntigravity?.[1]) {
+    if (!directedText) {
       const localResult = await codexDriver.handleInGameChat({
         companionId: message.companionId,
         sender: message.sender,
@@ -164,38 +195,56 @@ const bridgeManager = new BridgeManager({
       });
       if (localResult.handled) return true;
     }
-    if (directedAntigravity?.[1] || settings.target === "antigravity-mcp") {
+    const externalAgent: ExternalAgentRoute | null = directedAntigravity?.[1]
+      ? "antigravity"
+      : directedHermes?.[1]
+        ? "hermes"
+        : settings.target === "antigravity-mcp"
+          ? "antigravity"
+          : settings.target === "hermes-agent"
+            ? "hermes"
+            : null;
+    if (externalAgent) {
       const recorded = await service.recordIncomingChat(
         routedMessage,
-        Boolean(directedAntigravity?.[1]),
+        Boolean(directedText),
       );
       if (!recorded) return false;
-      const companionPose = settings.actionMode === "smart" ? (() => {
+      const owner = externalAgent === "hermes" ? HERMES_OWNER : "antigravity-autoplay";
+      // Smart-mode decisions are one-use and expire. Build them when the turn
+      // actually starts so time spent queued behind earlier turns does not
+      // consume the decision's lifetime or hand the agent a stale pose.
+      let interactionId: string | undefined;
+      const buildContext = () => {
+        if (settings.actionMode !== "smart") return undefined;
         const snapshot = service.getSnapshot(recorded.companionId);
+        interactionId = service.beginAiDecision(recorded, owner);
         return {
-          dimension: snapshot.dimension,
-          position: snapshot.position,
-          yaw: snapshot.yaw,
+          interactionId,
+          capabilityCatalog: [
+            ...service.listSkills().map((skill) => (
+              `skill ${skill.id}: ${skill.name}; parameters=${skill.parameters.map((parameter) => parameter.name).join(",") || "none"}`
+            )),
+            ...service.listBuildPlans().filter((plan) => plan.confirmed).map((plan) => (
+              `build ${plan.id}: ${plan.name}; blocks=${plan.blocks.length}`
+            )),
+          ],
+          snapshot: { dimension: snapshot.dimension, position: snapshot.position, yaw: snapshot.yaw },
         };
-      })() : undefined;
-      const interactionId = settings.actionMode === "smart"
-        ? service.beginAiDecision(recorded, "antigravity-autoplay")
-        : undefined;
-      const capabilityCatalog = interactionId ? [
-        ...service.listSkills().map((skill) => (
-          `skill ${skill.id}: ${skill.name}; parameters=${skill.parameters.map((parameter) => parameter.name).join(",") || "none"}`
-        )),
-        ...service.listBuildPlans().filter((plan) => plan.confirmed).map((plan) => (
-          `build ${plan.id}: ${plan.name}; blocks=${plan.blocks.length}`
-        )),
-      ] : undefined;
-      void antigravityAgent.trigger(recorded, settings, interactionId
-        ? {
-            interactionId,
-            ...(capabilityCatalog ? { capabilityCatalog } : {}),
-            ...(companionPose ? { snapshot: companionPose } : {}),
-          }
-        : undefined).catch(async (caught) => {
+      };
+      if (externalAgent === "hermes") {
+        void hermesAgent.trigger(recorded, settings, buildContext).catch(async (caught) => {
+          if (interactionId) service.cancelAiDecision(interactionId);
+          const failure = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
+          const code = caught instanceof HermesAgentError ? caught.code : "HERMES_TURN_FAILED";
+          app.log.warn({ component: "hermes-autoplay", code, failure }, "Hermes auto trigger failed");
+          service.events.publish({ type: "warning", companionId: recorded.companionId, message: failure });
+          await service.sendChat(recorded.companionId, failure, HERMES_OWNER).catch(() => undefined);
+        });
+        return true;
+      }
+      const context = buildContext();
+      void antigravityAgent.trigger(recorded, settings, context).catch(async (caught) => {
         if (interactionId) service.cancelAiDecision(interactionId);
         const normalized = normalizeAntigravityAutoTriggerFailure(caught);
         const failure = redactSensitiveText(normalized.message);
@@ -248,6 +297,8 @@ app.post<{ Body: { title?: string } }>("/api/antigravity/bind", async (request) 
 ));
 app.post("/api/antigravity/bind-latest", async () => antigravityAgent.bindLatestConversation());
 app.post("/api/antigravity/recover", async () => antigravityAgent.recoverBoundConversation());
+app.get("/api/hermes/status", async () => hermesAgent.status());
+app.post("/api/hermes/reset-session", async () => hermesAgent.resetSession());
 
 app.get("/api/companions", async () => ({ companions: service.listCompanions() }));
 app.get<{ Params: { id: string } }>("/api/companions/:id", async (request) => service.getCompanion(request.params.id));
@@ -378,10 +429,27 @@ app.delete<{ Params: { id: string } }>("/api/ai/providers/:id", async (request, 
 });
 
 app.post<{ Params: { id: string } }>("/api/ai/providers/:id/activate", async (request) => aiProviders.activate(request.params.id));
-app.post<{ Params: { id: string } }>("/api/ai/providers/:id/test", async (request) => providerClient.testProvider(request.params.id));
+app.post<{ Params: { id: string } }>("/api/ai/providers/:id/test", async (request) => {
+  const provider = await aiProviders.runtime(request.params.id);
+  if (provider.kind !== "hermes-agent") return providerClient.testProvider(request.params.id);
+  try {
+    return await aiProviders.recordTest(provider.id, true, await hermesAgent.test(provider));
+  } catch (caught) {
+    const detail = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
+    return aiProviders.recordTest(provider.id, false, `连接测试失败：${detail}`);
+  }
+});
 
 app.get("/api/ai/mcp-config", async () => ({
   url: mcpUrl,
+  hermes: {
+    yaml: hermesMcpConfigYaml({
+      mcpUrl,
+      nodePath: process.execPath,
+      stdioScript: path.resolve(currentDir, "mcp-stdio.js"),
+      controlUrl: `http://127.0.0.1:${port}`,
+    }),
+  },
   antigravity: {
     mcpServers: {
       minecraft_codex_companion: {

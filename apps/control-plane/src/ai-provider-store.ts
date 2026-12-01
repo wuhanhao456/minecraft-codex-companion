@@ -36,6 +36,18 @@ function safeEndpoint(raw: string, kind: "api" | "mcp"): string {
   return raw.replace(/\/$/, "");
 }
 
+const DEFAULT_HERMES_MODEL = "hermes-agent";
+
+function providerModel(draft: AiProviderDraft): string | null {
+  if (draft.kind === "hermes-agent") return draft.model?.trim() || DEFAULT_HERMES_MODEL;
+  return "model" in draft ? draft.model : null;
+}
+
+/** Hermes and Antigravity are external agents: they play through MCP and are never the active chat provider. */
+function isExternalAgentKind(kind: AiProviderKind): boolean {
+  return kind === "antigravity-mcp" || kind === "hermes-agent";
+}
+
 interface StoredProvider {
   id: string;
   name: string;
@@ -116,7 +128,7 @@ export class AiProviderStore {
       name: draft.name,
       kind: draft.kind,
       baseUrl: "baseUrl" in draft ? safeEndpoint(draft.baseUrl, "api") : null,
-      model: "model" in draft ? draft.model : null,
+      model: providerModel(draft),
       mcpUrl: "mcpUrl" in draft ? safeEndpoint(draft.mcpUrl, "mcp") : null,
       encryptedApiKey,
       createdAt: now,
@@ -139,7 +151,7 @@ export class AiProviderStore {
     stored.name = draft.name;
     stored.kind = draft.kind;
     stored.baseUrl = "baseUrl" in draft ? safeEndpoint(draft.baseUrl, "api") : null;
-    stored.model = "model" in draft ? draft.model : null;
+    stored.model = providerModel(draft);
     stored.mcpUrl = "mcpUrl" in draft ? safeEndpoint(draft.mcpUrl, "mcp") : null;
     stored.encryptedApiKey = encryptedApiKey;
     stored.updatedAt = new Date().toISOString();
@@ -199,6 +211,19 @@ export class AiProviderStore {
       mcpUrl: stored.mcpUrl,
       apiKey: stored.encryptedApiKey ? await this.#protector.unprotect(stored.encryptedApiKey) : null,
     };
+  }
+
+  /**
+   * The Hermes Agent profile used for forwarded Minecraft chat. When several are
+   * configured, the most recently updated one wins so editing a profile selects it.
+   */
+  async hermesRuntime(): Promise<RuntimeAiProvider | null> {
+    await this.#ready;
+    const candidates = this.#state.providers
+      .filter((provider) => provider.kind === "hermes-agent")
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    const selected = candidates[0];
+    return selected ? this.runtime(selected.id) : null;
   }
 
   async recordTest(id: string, ok: boolean, message: string): Promise<AiProviderProfile> {
@@ -290,7 +315,10 @@ export class AiProviderStore {
 
   #public(stored: StoredProvider): AiProviderProfile {
     const test = this.#tests.get(stored.id);
-    const external = stored.kind === "antigravity-mcp";
+    const external = isExternalAgentKind(stored.kind);
+    const externalMessage = stored.kind === "hermes-agent"
+      ? "Hermes Agent 通过 API Server 接收游戏聊天，并通过 MCP 控制 Minecraft"
+      : "通过 MCP 外部控制";
     return {
       id: stored.id,
       name: stored.name,
@@ -303,7 +331,7 @@ export class AiProviderStore {
       model: stored.model,
       mcpUrl: stored.mcpUrl,
       state: test?.state ?? (external ? "external" : "ready"),
-      stateMessage: test?.message ?? (external ? "通过 MCP 外部控制" : "已配置，尚未测试"),
+      stateMessage: test?.message ?? (external ? externalMessage : "已配置，尚未测试"),
       lastTestedAt: test?.testedAt ?? null,
       createdAt: stored.createdAt,
       updatedAt: stored.updatedAt,

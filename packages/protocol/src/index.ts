@@ -264,6 +264,7 @@ export const aiProviderKindSchema = z.enum([
   "codex-api",
   "claude-api",
   "antigravity-mcp",
+  "hermes-agent",
 ]);
 export type AiProviderKind = z.infer<typeof aiProviderKindSchema>;
 
@@ -301,6 +302,19 @@ export const aiProviderDraftSchema = z.discriminatedUnion("kind", [
     name: aiProviderNameSchema,
     mcpUrl: httpUrlSchema,
   }),
+  /**
+   * Nous Research Hermes Agent reached through its gateway API server
+   * (`API_SERVER_ENABLED=true`, default http://127.0.0.1:8642). Hermes is an
+   * external agent: it plays through this project's MCP server and is woken by
+   * forwarded Minecraft chat, so it is never the active Codex/Claude provider.
+   */
+  z.object({
+    kind: z.literal("hermes-agent"),
+    name: aiProviderNameSchema,
+    baseUrl: httpUrlSchema,
+    model: z.string().trim().min(1).max(200).optional(),
+    apiKey: z.string().trim().max(4096).optional(),
+  }),
 ]);
 export type AiProviderDraft = z.infer<typeof aiProviderDraftSchema>;
 
@@ -327,6 +341,7 @@ export const freeChatTargetSchema = z.enum([
   "active-provider",
   "multi-agent",
   "antigravity-mcp",
+  "hermes-agent",
 ]);
 export type FreeChatTarget = z.infer<typeof freeChatTargetSchema>;
 

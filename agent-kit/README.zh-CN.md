@@ -22,6 +22,7 @@ skill/play-minecraft/SKILL.md
 skill/play-minecraft/agents/openai.yaml
 skill/play-minecraft/references/tools.md
 mcp-config.example.json
+hermes-config.example.yaml
 manifest.json
 SHA256SUMS.txt
 LICENSE
@@ -33,6 +34,7 @@ README.zh-CN.md
 - `references/tools.md`：MCP 工具、任务类型和参数说明。
 - `agents/openai.yaml`：支持该格式的 Skill 客户端可读取的界面元数据和 MCP 依赖。
 - `mcp-config.example.json`：只连接 `127.0.0.1` 的 Streamable HTTP MCP 示例。
+- `hermes-config.example.yaml`：同一个本机 MCP 条目的 Hermes Agent `config.yaml` 写法，并附带游戏聊天自动唤醒所需的 API Server 设置。
 - `SHA256SUMS.txt`：包内每个文件的 SHA-256，用于检查文件是否被意外修改。
 
 ### 前置条件
@@ -85,6 +87,7 @@ AgentKit 不需要也不应包含你的 API Key。Codex、Claude 兼容 API 或�
 
 - **Codex**：导入 Skill 后再添加上述 MCP 服务器，重新加载任务，确认工具列表中出现 `mc_list_companions`。
 - **Claude 或 Claude 兼容客户端**：在客户端的 MCP 设置中添加 Streamable HTTP 地址；若客户端只支持自己的 JSON 格式，只保留服务器名和 URL 的含义并按它的字段格式填写。
+- **Hermes Agent（Nous Research）**：把 `hermes-config.example.yaml` 合并进 Hermes 的 `config.yaml` 并执行 `/reload mcp`。若要让 Minecraft `T` 聊天自动唤醒 Hermes，再在 Hermes `.env` 中设置 `API_SERVER_ENABLED=true` 和 `API_SERVER_KEY`，在 Dashboard 新增 Hermes Agent 配置，并把自由聊天响应端选为 Hermes Agent（或在消息前加 `@hermes`）。Hermes 可在 Windows 原生运行，详见源码仓库的 `docs/HERMES-AGENT.zh-CN.md`。
 - **反重力**：优先在 EXE/Dashboard 中选择“反重力 MCP”，使用配置合并功能并按完整标题绑定一条现有对话。绑定后复用同一对话及其原有人格；达到本地轮次或字符上限才轮换，不应为每条 Minecraft 消息新建对话。
 
 配置完成后让 AI 依次调用：

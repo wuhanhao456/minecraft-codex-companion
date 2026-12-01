@@ -55,6 +55,7 @@ Copy-Item -LiteralPath (Join-Path $projectRoot ".agents\skills\play-minecraft") 
 Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\README.md") -Destination (Join-Path $stage "README.md")
 Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\README.zh-CN.md") -Destination (Join-Path $stage "README.zh-CN.md")
 Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\mcp-config.example.json") -Destination $stage
+Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\hermes-config.example.yaml") -Destination $stage
 Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\manifest.json") -Destination $stage
 Copy-Item -LiteralPath (Join-Path $projectRoot "LICENSE") -Destination $stage
 

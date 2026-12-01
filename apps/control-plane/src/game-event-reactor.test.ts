@@ -5,6 +5,7 @@ import { GameEventReactor, respondToGameEvents } from "./game-event-reactor.js";
 import { ControlService } from "./control-service.js";
 import { SimulatorBackend } from "./simulator-backend.js";
 import type { AntigravityAgentBridge } from "./antigravity-agent-bridge.js";
+import type { HermesAgentBridge } from "./hermes-agent-bridge.js";
 
 const settings = () => chatSettingsSchema.parse({
   freeChatEnabled: true, playerName: "Crow", companionName: "唯", target: "antigravity-mcp",
@@ -106,6 +107,59 @@ describe("game event reactions", () => {
     expect(trigger).toHaveBeenCalledTimes(1);
     expect(startThread).not.toHaveBeenCalled();
     expect(control.listTasks()).toHaveLength(0);
+  });
+
+  it("routes Hermes notifications through the same one-use chat decision", async () => {
+    vi.useRealTimers();
+    const control = new ControlService();
+    control.registerBackend(new SimulatorBackend());
+    const antigravityTrigger = vi.fn();
+    const hermesTrigger = vi.fn(async (...args: Parameters<HermesAgentBridge["trigger"]>) => {
+      const rawContext = args[2];
+      const context = typeof rawContext === "function" ? rawContext() : rawContext;
+      if (!context?.interactionId) throw new Error("missing notification context");
+      await expect(control.submitAiDecision(context.interactionId, { type: "control", action: "follow", reply: "跟随", summary: "不允许" }))
+        .rejects.toMatchObject({ code: "GAME_EVENT_REPLY_ONLY" });
+      await control.submitAiDecision(context.interactionId, { type: "chat", reply: "我在呢", summary: "回应死亡通知" });
+      return { sessionId: "mc-companion-fixture", output: "" };
+    });
+    const startThread = vi.fn();
+    await respondToGameEvents([event()], { ...settings(), target: "hermes-agent" }, {
+      control,
+      antigravity: { trigger: antigravityTrigger },
+      hermes: { trigger: hermesTrigger },
+      codex: { startThread },
+    });
+    expect(hermesTrigger).toHaveBeenCalledTimes(1);
+    expect(antigravityTrigger).not.toHaveBeenCalled();
+    expect(startThread).not.toHaveBeenCalled();
+  });
+
+  it("starts the Hermes event decision and deadline only when the queued turn begins", async () => {
+    vi.useRealTimers();
+    const control = new ControlService();
+    control.registerBackend(new SimulatorBackend());
+    const begin = vi.spyOn(control, "beginAiDecision");
+    let release!: () => void;
+    const queued = new Promise<void>((resolve) => { release = resolve; });
+    const hermesTrigger = vi.fn(async (...args: Parameters<HermesAgentBridge["trigger"]>) => {
+      await queued;
+      const rawContext = args[2];
+      const context = typeof rawContext === "function" ? rawContext() : rawContext;
+      await control.submitAiDecision(context!.interactionId!, { type: "chat", reply: "我在呢", summary: "回应" });
+      return { sessionId: "mc-companion-fixture", output: "" };
+    });
+    const reply = respondToGameEvents([event()], { ...settings(), target: "hermes-agent" }, {
+      control,
+      antigravity: { trigger: vi.fn() },
+      hermes: { trigger: hermesTrigger },
+      codex: { startThread: vi.fn() },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(begin).not.toHaveBeenCalled();
+    release();
+    await reply;
+    expect(begin).toHaveBeenCalledTimes(1);
   });
 
   it("uses a tool-free provider turn and returns its reply to Minecraft", async () => {

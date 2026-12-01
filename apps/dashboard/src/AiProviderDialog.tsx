@@ -77,12 +77,17 @@ const KIND_LABELS: Record<AiProviderKind, string> = {
   "codex-api": "Codex · 自定义 API",
   "claude-api": "Claude · 兼容 API",
   "antigravity-mcp": "反重力 · MCP",
+  "hermes-agent": "Hermes Agent · API Server",
 };
+
+const HERMES_DEFAULT_BASE_URL = "http://127.0.0.1:8642";
+const HERMES_DEFAULT_MODEL = "hermes-agent";
 
 function iconFor(kind: AiProviderKind): typeof Bot {
   if (kind === "codex-cli") return Bot;
   if (kind === "claude-api") return CloudCog;
   if (kind === "antigravity-mcp") return Orbit;
+  if (kind === "hermes-agent") return Sparkles;
   return Server;
 }
 
@@ -101,6 +106,15 @@ function formFrom(profile: AiProviderProfile): FormState {
 function draftFrom(form: FormState): AiProviderDraft {
   if (form.kind === "antigravity-mcp") {
     return { kind: form.kind, name: form.name.trim(), mcpUrl: form.mcpUrl.trim() };
+  }
+  if (form.kind === "hermes-agent") {
+    return {
+      kind: form.kind,
+      name: form.name.trim(),
+      baseUrl: form.baseUrl.trim() || HERMES_DEFAULT_BASE_URL,
+      ...(form.model.trim() ? { model: form.model.trim() } : {}),
+      ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {}),
+    };
   }
   return {
     kind: form.kind,
@@ -281,10 +295,12 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
     }
   };
 
-  const copyMcp = async () => {
+  const copyMcp = async (target: "antigravity" | "hermes" = "antigravity") => {
     try {
       const config = await fetchMcpConfig();
-      await navigator.clipboard.writeText(JSON.stringify(config.antigravity, null, 2));
+      await navigator.clipboard.writeText(target === "hermes"
+        ? config.hermes.yaml
+        : JSON.stringify(config.antigravity, null, 2));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1_500);
     } catch (caught) {
@@ -303,7 +319,7 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
         <header className="ai-dialog-header">
           <div>
             <h2>AI 生成服务</h2>
-            <p>配置 Codex、Claude 兼容 API 或反重力 MCP</p>
+            <p>配置 Codex、Claude 兼容 API、反重力 MCP 或 Hermes Agent</p>
           </div>
           <div className="ai-dialog-header-actions">
             <button className="secondary-command" type="button" onClick={startCreate}><Plus size={16} />新增配置</button>
@@ -360,6 +376,7 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
                 <option value="active-provider">当前 Codex / Claude</option>
                 <option value="multi-agent">Codex + Claude 协作</option>
                 <option value="antigravity-mcp">反重力 MCP</option>
+                <option value="hermes-agent">Hermes Agent</option>
               </select>
             </label>
 
@@ -376,6 +393,8 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
                 >
                   {chatSettings.target === "antigravity-mcp"
                     ? "继承反重力"
+                    : chatSettings.target === "hermes-agent"
+                      ? "继承 Hermes"
                     : chatSettings.target === "multi-agent"
                       ? "继承协作 Agent"
                       : "继承当前 Agent"}
@@ -446,6 +465,8 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
               <Sparkles size={14} />
               <span>{chatSettings.target === "antigravity-mcp"
                 ? "复用反重力自身已设定的人格，无需重复填写"
+                : chatSettings.target === "hermes-agent"
+                  ? "复用 Hermes 的 SOUL 人格与记忆，Minecraft 消息固定进入同一个 Hermes 会话"
                 : chatSettings.target === "multi-agent"
                   ? "Codex 与 Claude 分别保留独立会话，由 Codex 协调后只回复一次"
                   : "复用当前 Codex / Claude Agent 的现有人格，无需重复填写"}</span>
@@ -501,11 +522,31 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
                     <button type="button" className={form.kind === "codex-api" ? "is-active" : ""} onClick={() => setForm((value) => ({ ...value, kind: "codex-api" }))}>Codex</button>
                     <button type="button" className={form.kind === "claude-api" ? "is-active" : ""} onClick={() => setForm((value) => ({ ...value, kind: "claude-api" }))}>Claude</button>
                     <button type="button" className={form.kind === "antigravity-mcp" ? "is-active" : ""} onClick={() => setForm((value) => ({ ...value, kind: "antigravity-mcp" }))}>反重力</button>
+                    <button type="button" className={form.kind === "hermes-agent" ? "is-active" : ""} onClick={() => setForm((value) => ({
+                      ...value,
+                      kind: "hermes-agent",
+                      baseUrl: value.baseUrl || HERMES_DEFAULT_BASE_URL,
+                      model: value.model || HERMES_DEFAULT_MODEL,
+                    }))}>Hermes</button>
                   </div>
                 </fieldset>
 
-                <label className="provider-field"><span>配置名称</span><input required maxLength={80} value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} placeholder="例如：我的 Claude" /></label>
-                {form.kind === "antigravity-mcp" ? (
+                <label className="provider-field"><span>配置名称</span><input required maxLength={80} value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} placeholder={form.kind === "hermes-agent" ? "例如：本机 Hermes" : "例如：我的 Claude"} /></label>
+                {form.kind === "hermes-agent" ? (
+                  <>
+                    <label className="provider-field"><span>API Server 地址</span><input required type="url" value={form.baseUrl} onChange={(event) => setForm((value) => ({ ...value, baseUrl: event.target.value }))} placeholder={HERMES_DEFAULT_BASE_URL} /></label>
+                    <label className="provider-field"><span>模型</span><input value={form.model} onChange={(event) => setForm((value) => ({ ...value, model: event.target.value }))} placeholder={`${HERMES_DEFAULT_MODEL}（使用 Hermes 网关默认模型）`} /></label>
+                    <label className="provider-field provider-key-field">
+                      <span>API_SERVER_KEY</span>
+                      <span className="key-input-wrap"><KeyRound size={16} /><input type={showKey ? "text" : "password"} value={form.apiKey} onChange={(event) => setForm((value) => ({ ...value, apiKey: event.target.value, clearApiKey: false }))} placeholder={!creating && selected?.hasApiKey ? "已加密保存，留空保持不变" : "与 Hermes .env 中的 API_SERVER_KEY 相同"} /><button type="button" title={showKey ? "隐藏密钥" : "显示密钥"} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+                    </label>
+                    {!creating && selected?.hasApiKey && <label className="clear-key-toggle"><input type="checkbox" checked={form.clearApiKey} onChange={(event) => setForm((value) => ({ ...value, clearApiKey: event.target.checked, apiKey: "" }))} /><span>清除已保存的密钥</span></label>}
+                    <div className="mcp-config-block">
+                      <p className="chat-intelligence-note">先把 Minecraft MCP 加进 Hermes 的 config.yaml，并在 Hermes .env 中开启 API_SERVER_ENABLED；再把自由聊天响应端选为 Hermes Agent，或在 T 聊天用“@hermes”定向。</p>
+                      <button className="secondary-command" type="button" onClick={() => void copyMcp("hermes")}><Copy size={16} />{copied ? "已复制" : "复制 Hermes 配置"}</button>
+                    </div>
+                  </>
+                ) : form.kind === "antigravity-mcp" ? (
                   <label className="provider-field"><span>MCP 地址</span><input required type="url" value={form.mcpUrl} onChange={(event) => setForm((value) => ({ ...value, mcpUrl: event.target.value }))} /></label>
                 ) : (
                   <>

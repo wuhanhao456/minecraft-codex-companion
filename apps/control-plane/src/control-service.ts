@@ -118,7 +118,7 @@ const TASK_CAPABILITIES: Partial<Record<TaskSpec["kind"], ReturnType<typeof capa
 };
 
 const MAX_CHAT_MESSAGES = 200;
-const TERMINAL_CHAT_OWNERS = new Set(["antigravity-autoplay", "codex-driver"]);
+const TERMINAL_CHAT_OWNERS = new Set(["antigravity-autoplay", "hermes-autoplay", "codex-driver"]);
 const START_REPLY_DEDUP_TTL_MS = 10 * 60_000;
 const MAX_START_REPLY_DEDUP_ENTRIES = 512;
 const RANCH_CHAT_FIXTURE_TTL_MS = 30_000;
@@ -480,7 +480,7 @@ export class ControlService {
       type: "system",
       companionId: null,
       message: settings.freeChatEnabled
-        ? `自由聊天已开启：${settings.playerName} -> ${settings.target === "antigravity-mcp" ? "反重力 MCP" : "当前 Codex / Claude"}；智能 AI ${settings.actionMode === "smart" ? "已启用" : "未启用"}`
+        ? `自由聊天已开启：${settings.playerName} -> ${settings.target === "antigravity-mcp" ? "反重力 MCP" : settings.target === "hermes-agent" ? "Hermes Agent" : "当前 Codex / Claude"}；智能 AI ${settings.actionMode === "smart" ? "已启用" : "未启用"}`
         : `自由聊天已关闭；智能 AI ${settings.actionMode === "smart" ? "已启用" : "未启用"}`,
       data: {
         target: settings.target,
@@ -1225,7 +1225,10 @@ export class ControlService {
   }, explicitlyDirected = false): Promise<ChatMessage | null> {
     const settings = await this.getChatSettings(input.companionId);
     if (normalizedPlayerName(input.sender) !== normalizedPlayerName(settings.playerName)) return null;
-    if (!explicitlyDirected && (!settings.freeChatEnabled || settings.target !== "antigravity-mcp")) return null;
+    if (
+      !explicitlyDirected
+      && (!settings.freeChatEnabled || (settings.target !== "antigravity-mcp" && settings.target !== "hermes-agent"))
+    ) return null;
 
     const next = chatMessageSchema.parse({
       sequence: this.#chatSequence + 1,

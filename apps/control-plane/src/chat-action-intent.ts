@@ -341,7 +341,7 @@ function escapeRegExp(value: string): string {
 
 function normalizeAddressedMessage(message: string, companionName = ""): string {
   const explicitName = companionName.trim();
-  const names = [explicitName ? explicitName.repeat(2) : "", explicitName, "codex", "claude", "克劳德", "反重力", "antigravity"]
+  const names = [explicitName ? explicitName.repeat(2) : "", explicitName, "codex", "claude", "克劳德", "反重力", "antigravity", "hermes", "赫尔墨斯"]
     .filter((name, index, values) => name && values.indexOf(name) === index)
     .map(escapeRegExp);
   const address = names.join("|");

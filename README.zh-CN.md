@@ -76,15 +76,16 @@ Forge 桥为以下两个可选第三方龙模组实现了专用适配器：
 
 这两个第三方模组 JAR **不会打包进** EXE 或 AgentKit。EXE 向所选 HMCL 源实例直接安装对应桥接时会保留其中已有的兼容模组。上表是已完成实机测试的目标版本；其他版本可能改变内部实体 API，目前不宣称已经验证。
 
-## 三种 AI 入口
+## AI 入口
 
-Dashboard 只提供三类入口：
+Dashboard 提供四类入口：
 
 | 入口 | 用途 | 配置方式 |
 | --- | --- | --- |
 | Codex | 自动回复游戏聊天并调用 Minecraft 工具 | 使用本机 Codex 登录，或添加 Codex 自定义 API |
 | Claude | 自动回复游戏聊天并调用 Minecraft 工具 | 添加 Claude 兼容 API 的 Base URL、模型 ID 和 API Key |
 | 反重力 | 从反重力侧通过 MCP 控制 Minecraft，并读取自由聊天收件箱 | 把 Dashboard 生成的 MCP 配置加入反重力 |
+| Hermes Agent | Nous Research Hermes 通过 MCP 控制 Minecraft；游戏 `T` 聊天可经 Hermes API Server 自动唤醒固定会话 | 把 Dashboard 生成的 YAML 合并进 Hermes `config.yaml`，再填写 API Server 地址和 `API_SERVER_KEY`，详见 [docs/HERMES-AGENT.zh-CN.md](docs/HERMES-AGENT.zh-CN.md) |
 
 DeepSeek、Kimi 或其他第三方服务不作为独立类型。如果服务商提供 **Claude/Anthropic Messages API 兼容接口**，就在 `Claude` 中配置。当前实现会请求 `/v1/messages`，使用 `x-api-key`、`anthropic-version`、`tool_use` 和 `tool_result`；仅兼容 OpenAI Chat Completions 的地址不能直接填入这条线路。
 
