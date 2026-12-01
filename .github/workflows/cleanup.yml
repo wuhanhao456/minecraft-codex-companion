@@ -1,0 +1,92 @@
+name: Cleanup
+
+# Keeps Actions storage small: deletes old workflow runs (and their logs and
+# artifacts), leftover artifacts, and caches that only pull requests used.
+# Runs weekly; can also be started by hand from the Actions tab.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      run-days:
+        description: Delete finished workflow runs older than this many days
+        default: '14'
+      dry-run:
+        description: Only list what would be deleted
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_DAYS: ${{ inputs.run-days || '14' }}
+      ARTIFACT_DAYS: 3
+      CACHE_DAYS: 7
+      DRY_RUN: ${{ inputs.dry-run || false }}
+    steps:
+      - name: Delete old workflow runs
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d "-$RUN_DAYS days" +%Y-%m-%dT%H:%M:%SZ)
+          ids=()
+          for page in $(seq 1 50); do
+            batch=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&created=%3C$cutoff&per_page=100&page=$page" \
+              --jq '.workflow_runs[].id')
+            [[ -z "$batch" ]] && break
+            ids+=($batch)
+          done
+          echo "Finished runs created before $cutoff: ${#ids[@]}"
+          for id in "${ids[@]}"; do
+            if [[ "$DRY_RUN" == true ]]; then echo "would delete run $id"; continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" --silent || echo "::warning::could not delete run $id"
+          done
+
+      - name: Delete old artifacts
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d "-$ARTIFACT_DAYS days" +%Y-%m-%dT%H:%M:%SZ)
+          ids=()
+          for page in $(seq 1 50); do
+            json=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$page")
+            batch=$(jq -r --arg cutoff "$cutoff" \
+              '.artifacts[] | select((.expired | not) and .created_at < $cutoff) | .id' <<<"$json")
+            ids+=($batch)
+            [[ $(jq '.artifacts | length' <<<"$json") -lt 100 ]] && break
+          done
+          echo "Artifacts created before $cutoff: ${#ids[@]}"
+          for id in "${ids[@]}"; do
+            if [[ "$DRY_RUN" == true ]]; then echo "would delete artifact $id"; continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent || echo "::warning::could not delete artifact $id"
+          done
+
+      - name: Delete stale caches
+        run: |
+          set -euo pipefail
+          # Pull request caches are never reused once the PR is done; main's
+          # caches go once they have not been read for CACHE_DAYS.
+          cutoff=$(date -u -d "-$CACHE_DAYS days" +%Y-%m-%dT%H:%M:%SZ)
+          ids=()
+          for page in $(seq 1 50); do
+            json=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&page=$page")
+            batch=$(jq -r --arg cutoff "$cutoff" \
+              '.actions_caches[] | select(.ref != "refs/heads/main" or .last_accessed_at < $cutoff) | .id' <<<"$json")
+            ids+=($batch)
+            [[ $(jq '.actions_caches | length' <<<"$json") -lt 100 ]] && break
+          done
+          echo "Stale caches: ${#ids[@]}"
+          for id in "${ids[@]}"; do
+            if [[ "$DRY_RUN" == true ]]; then echo "would delete cache $id"; continue; fi
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" --silent || echo "::warning::could not delete cache $id"
+          done

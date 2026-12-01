@@ -1,0 +1,374 @@
+name: Release
+
+# Publishes a stable GitHub Release whenever a new version reaches main.
+#
+#   1. Run `npm run version:bump -- 0.1.15` and merge that change to main.
+#   2. CI runs on main. When it passes, this workflow sees that v0.1.15 has no
+#      release yet, builds the Windows Setup EXE, AgentKit ZIP and bridge JARs,
+#      and publishes release v0.1.15 as the latest stable release.
+#   3. Older releases beyond KEEP_RELEASES are deleted (their git tags stay).
+#
+# The Setup EXE and bridge JARs are only rebuilt when their sources changed.
+# The version job hashes every file that goes into them (with the version
+# number blanked out) and compares it with the hash recorded in the latest
+# release. If nothing changed, that release's EXE and JARs are reused and only
+# the AgentKit ZIP is rebuilt. Run the workflow by hand with force-rebuild to
+# rebuild anyway.
+#
+# Pushing a tag v<version> or running this workflow by hand does the same,
+# running the CI suite first. Pull requests that change the release scripts
+# get a dry run that builds everything and publishes nothing.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      force-rebuild:
+        description: Rebuild the Setup EXE and JARs even if their sources did not change
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/build-portable.ps1'
+      - 'scripts/build-single-exe.ps1'
+      - 'scripts/build-agent-kit.ps1'
+      - 'scripts/scan-portable.ps1'
+      - 'scripts/scan-single-exe.ps1'
+      - 'scripts/bump-version.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # How many of the newest releases to keep. Older ones are deleted.
+  KEEP_RELEASES: 3
+  NPM_REGISTRY_REWRITE: 's#https://registry.npmmirror.com/#https://registry.npmjs.org/#g'
+
+jobs:
+  version:
+    name: Decide whether to release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # After CI, only continue for a passing run of a push to main in this
+    # repository (never for pull requests, including ones from forks).
+    if: >-
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
+    outputs:
+      sha: ${{ steps.decide.outputs.sha }}
+      version: ${{ steps.decide.outputs.version }}
+      tag: ${{ steps.decide.outputs.tag }}
+      prerelease: ${{ steps.decide.outputs.prerelease }}
+      build: ${{ steps.decide.outputs.build }}
+      publish: ${{ steps.decide.outputs.publish }}
+      run-ci: ${{ steps.decide.outputs.run-ci }}
+      exe-key: ${{ steps.reuse.outputs.exe-key }}
+      reuse-from: ${{ steps.reuse.outputs.reuse-from }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+
+          if [[ "$EVENT" == push && "$REF_TYPE" == tag && "$REF_NAME" != "$tag" ]]; then
+            echo "::error::Tag $REF_NAME does not match package.json version $version. Run npm run version:bump first."
+            exit 1
+          fi
+          node scripts/bump-version.mjs --check
+
+          build=true
+          publish=true
+          run_ci=false
+          if [[ "$EVENT" == pull_request ]]; then
+            publish=false
+            echo "Dry run for a pull request: builds the release, publishes nothing."
+          elif gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            build=false
+            publish=false
+            echo "Release $tag already exists. Nothing to do."
+          else
+            # CI already passed for workflow_run; tag pushes and manual runs test first.
+            [[ "$EVENT" != workflow_run ]] && run_ci=true
+            echo "Will publish $tag from $SHA."
+          fi
+          {
+            echo "sha=$SHA"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+            echo "build=$build"
+            echo "publish=$publish"
+            echo "run-ci=$run_ci"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: reuse
+        name: Check whether the Setup EXE needs a rebuild
+        if: steps.decide.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force-rebuild || false }}
+        run: |
+          # Everything except docs, tests, CI config and the AgentKit can end
+          # up in the EXE or the JARs. Version numbers are blanked first so a
+          # plain version bump does not count as a change.
+          node scripts/bump-version.mjs 0.0.0 >/dev/null
+          key=$(git ls-files -z -- . \
+              ':(exclude).github' ':(exclude)docs' ':(exclude)agent-kit' ':(exclude).agents' \
+              ':(exclude)scripts/bump-version.mjs' ':(exclude,glob)*.md' \
+              ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/src/test/**' \
+            | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)
+          git checkout -- .
+          echo "exe-key=$key" >> "$GITHUB_OUTPUT"
+          echo "Setup EXE input hash: $key"
+
+          # The newest release that has a Setup EXE and records its input hash.
+          read -r prev_tag prev_key < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '
+            [ .[] | select(.draft | not)
+              | select(any(.assets[]; .name == "MinecraftCodexCompanion-Setup.exe"))
+              | {tag: .tag_name, key: ((.body // "") | capture("exe-inputs: (?<k>[0-9a-f]{64})").k // "")} ]
+            | first // {tag: "", key: ""} | "\(.tag) \(.key)"') || true
+          if [[ "$FORCE" == true ]]; then
+            echo "force-rebuild requested."
+          elif [[ -n "${prev_key:-}" && "$prev_key" == "$key" ]]; then
+            echo "reuse-from=$prev_tag" >> "$GITHUB_OUTPUT"
+            echo "Sources unchanged since $prev_tag: reusing its Setup EXE and JARs."
+          else
+            echo "Sources changed since ${prev_tag:-the last release} (or no earlier hash): rebuilding."
+          fi
+
+  ci:
+    name: CI
+    needs: version
+    if: needs.version.outputs.run-ci == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      skip-artifacts: true
+
+  build:
+    name: Build release assets (Windows)
+    needs: [version, ci]
+    if: >-
+      !cancelled() &&
+      needs.version.result == 'success' &&
+      needs.version.outputs.build == 'true' &&
+      (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Reuse Setup EXE and JARs from ${{ needs.version.outputs.reuse-from }}
+        if: needs.version.outputs.reuse-from != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ needs.version.outputs.reuse-from }}
+        run: |
+          mkdir -p release-assets
+          gh release download "$FROM" --repo "$GITHUB_REPOSITORY" --dir release-assets \
+            --pattern 'MinecraftCodexCompanion-Setup.exe' \
+            --pattern 'minecraft_codex_bridge-*.jar' \
+            --pattern 'SHA256SUMS.txt'
+          # Check the downloads against the sums published with that release.
+          cd release-assets
+          grep -E ' (MinecraftCodexCompanion-Setup\.exe|minecraft_codex_bridge-.*\.jar)$' SHA256SUMS.txt | sha256sum -c -
+          rm SHA256SUMS.txt
+
+      - uses: actions/setup-node@v5
+        if: needs.version.outputs.reuse-from == ''
+        with:
+          node-version: 24
+
+      # Forge 1.20.1 builds with Java 17, NeoForge 1.21.1 with Java 21.
+      - uses: actions/setup-java@v5
+        if: needs.version.outputs.reuse-from == ''
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+
+      - name: Install dependencies
+        if: needs.version.outputs.reuse-from == ''
+        shell: bash
+        run: |
+          sed -i "$NPM_REGISTRY_REWRITE" package-lock.json
+          npm ci --no-audit --no-fund
+          git checkout -- package-lock.json
+
+      # Same steps as `npm run release:single-exe`, with the ClamAV scan
+      # pointed at the scanner installed below instead of .runtime/security.
+      - name: Build Setup EXE
+        if: needs.version.outputs.reuse-from == ''
+        shell: pwsh
+        run: |
+          $env:MC_COMPANION_JAVA_HOME = $env:JAVA_HOME_17_X64
+          $env:MC_COMPANION_JAVA21_HOME = $env:JAVA_HOME_21_X64
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-single-exe.ps1 -BuildPortable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install ClamAV and fetch signatures
+        if: needs.version.outputs.reuse-from == ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install clamav -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $clamscan = Get-ChildItem -Path $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Filter clamscan.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $clamscan) { throw 'clamscan.exe was not installed.' }
+          $freshclam = Join-Path (Split-Path -Parent $clamscan) 'freshclam.exe'
+          $db = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 'clamav-db')
+          $conf = Join-Path $env:RUNNER_TEMP 'freshclam.conf'
+          Set-Content -LiteralPath $conf -Encoding ascii -Value @(
+            'DatabaseMirror database.clamav.net',
+            "DatabaseDirectory $($db.FullName)"
+          )
+          & $freshclam "--config-file=$conf" "--datadir=$($db.FullName)" --stdout
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "CLAMSCAN=$clamscan" >> $env:GITHUB_ENV
+          "CLAM_DB=$($db.FullName)" >> $env:GITHUB_ENV
+
+      - name: Scan Setup EXE
+        if: needs.version.outputs.reuse-from == ''
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/scan-single-exe.ps1 -ClamScanPath $env:CLAMSCAN -ClamDatabaseRoot $env:CLAM_DB
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build AgentKit ZIP
+        run: npm run release:agent-kit
+
+      - name: Collect release assets
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          REUSED: ${{ needs.version.outputs.reuse-from != '' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = New-Item -ItemType Directory -Force -Path release-assets
+          function Copy-One([string]$Directory, [string]$Filter) {
+            $files = @(Get-ChildItem -LiteralPath $Directory -Filter $Filter -File |
+              Where-Object { $_.Name -notmatch '-(sources|javadoc)\.jar$' })
+            if ($files.Count -ne 1) { throw "Expected one $Filter in $Directory, found $($files.Count)" }
+            Copy-Item -LiteralPath $files[0].FullName -Destination $out
+          }
+          Copy-One 'build/agent-kit' "MinecraftCodexCompanion-AgentKit-v$env:VERSION.zip"
+          if ($env:REUSED -ne 'true') {
+            Copy-One 'build/single-exe' 'MinecraftCodexCompanion-Setup.exe'
+            Copy-One 'mods/neoforge-1.21.1/build/libs' 'minecraft_codex_bridge-neoforge-1.21.1-*.jar'
+            Copy-One 'mods/forge-1.20.1/build/libs' 'minecraft_codex_bridge-forge-1.20.1-*.jar'
+          }
+          foreach ($name in @('MinecraftCodexCompanion-Setup.exe')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $out $name))) { throw "Missing $name" }
+          }
+          foreach ($filter in @('minecraft_codex_bridge-neoforge-1.21.1-*.jar', 'minecraft_codex_bridge-forge-1.20.1-*.jar')) {
+            if (@(Get-ChildItem -LiteralPath $out -Filter $filter).Count -ne 1) { throw "Expected one $filter" }
+          }
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+          # Only needed until the publish job below picks them up.
+          retention-days: 1
+
+  publish:
+    name: Publish stable release
+    needs: [version, build]
+    # !cancelled() is needed because the CI job above may have been skipped.
+    if: >-
+      !cancelled() &&
+      needs.version.outputs.publish == 'true' &&
+      needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: release-assets
+          path: release-assets
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          SHA: ${{ needs.version.outputs.sha }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          EXE_KEY: ${{ needs.version.outputs.exe-key }}
+          REUSED_FROM: ${{ needs.version.outputs.reuse-from }}
+        run: |
+          cd release-assets
+          sha256sum -- * > SHA256SUMS.txt
+          {
+            echo "## Downloads"
+            echo
+            echo "| File | SHA-256 |"
+            echo "| --- | --- |"
+            while read -r hash name; do echo "| \`$name\` | \`$hash\` |"; done < SHA256SUMS.txt
+            echo
+            echo "Built by GitHub Actions from commit $SHA. The Setup EXE is not Authenticode-signed; check its SHA-256 before running it."
+            if [[ -n "$REUSED_FROM" ]]; then
+              echo
+              echo "The Setup EXE and bridge JARs have not changed since $REUSED_FROM, so they are the same files as in that release (the EXE still reports that version internally)."
+            fi
+            echo
+            # Read by the next release to decide whether the EXE needs a rebuild.
+            echo "<!-- exe-inputs: $EXE_KEY -->"
+            echo
+          } > ../notes.md
+          flags=(--latest)
+          [[ "$PRERELEASE" == true ]] && flags=(--prerelease --latest=false)
+          gh release create "$TAG" ./* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SHA" \
+            --title "$TAG" \
+            --notes-file ../notes.md \
+            --generate-notes \
+            "${flags[@]}"
+
+      - name: Delete old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Newest first; keep KEEP_RELEASES, delete the rest with their assets.
+          # Git tags are kept so every version can still be checked out.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq 'map(select(.draft | not)) | sort_by(.created_at) | reverse | .[].tag_name' \
+            | tail -n +"$((KEEP_RELEASES + 1))" \
+            | while read -r old; do
+                echo "Deleting release $old"
+                gh release delete "$old" --repo "$GITHUB_REPOSITORY" --yes
+              done
