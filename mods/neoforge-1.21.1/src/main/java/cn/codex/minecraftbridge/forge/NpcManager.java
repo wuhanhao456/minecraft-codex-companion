@@ -163,6 +163,21 @@ public final class NpcManager {
         );
     }
 
+    /** Checks the server-wide companion limit and tells the player (at most once a minute) when it is reached. */
+    private static boolean mayAddCompanion(ServerPlayer player) {
+        if (CompanionServerPolicy.get().mayCreateCompanion(companionsOwnedByOthers(player), isDedicated(player))) {
+            LIMIT_NOTICES.remove(player.getUUID());
+            return true;
+        }
+        long now = player.server.getTickCount();
+        Long notified = LIMIT_NOTICES.get(player.getUUID());
+        if (notified == null || now - notified >= LIMIT_NOTICE_INTERVAL_TICKS || now < notified) {
+            LIMIT_NOTICES.put(player.getUUID(), now);
+            CodexNetwork.sendSpeech(player, "服务器上的同伴数量已达上限，暂时无法为你召唤同伴。");
+        }
+        return false;
+    }
+
     static boolean isDedicated(ServerPlayer player) {
         return player.server != null && player.server.isDedicatedServer();
     }
@@ -196,6 +211,8 @@ public final class NpcManager {
     public static CodexNpcEntity ensure(ServerPlayer player) {
         CodexNpcEntity existing = find(player);
         if (existing == null && hasRememberedBackup(player)) {
+            // Restoring an unloaded companion adds one to the server just like a new one.
+            if (!mayAddCompanion(player)) return null;
             existing = restoreRemembered(player);
             if (existing == null) return null;
         }
@@ -207,16 +224,7 @@ public final class NpcManager {
             CodexNetwork.sendSnapshot(player, existing);
             return existing;
         }
-        if (!CompanionServerPolicy.get().mayCreateCompanion(companionsOwnedByOthers(player), isDedicated(player))) {
-            long now = player.server.getTickCount();
-            Long notified = LIMIT_NOTICES.get(player.getUUID());
-            if (notified == null || now - notified >= LIMIT_NOTICE_INTERVAL_TICKS || now < notified) {
-                LIMIT_NOTICES.put(player.getUUID(), now);
-                CodexNetwork.sendSpeech(player, "服务器上的同伴数量已达上限，暂时无法为你召唤同伴。");
-            }
-            return null;
-        }
-        LIMIT_NOTICES.remove(player.getUUID());
+        if (!mayAddCompanion(player)) return null;
         CodexNpcEntity created = ModEntities.CODEX_NPC.get().create(player.serverLevel(), null, player.blockPosition(), MobSpawnType.COMMAND, false, false);
         if (created == null) throw new IllegalStateException("Unable to create Codex NPC");
         created.setOwner(player);

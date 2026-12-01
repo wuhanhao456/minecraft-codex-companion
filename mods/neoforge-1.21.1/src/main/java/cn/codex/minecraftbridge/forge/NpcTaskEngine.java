@@ -13255,13 +13255,17 @@ public final class NpcTaskEngine {
     private void maintainTaskChunkTicket(BlockPos position) {
         if (!(npc.level() instanceof ServerLevel level)) return;
         ChunkPos chunk = new ChunkPos(position);
+        boolean dedicated = level.getServer() != null && level.getServer().isDedicatedServer();
+        if (!CompanionServerPolicy.get().mayForceLoadChunks(dedicated)) {
+            // The server owner turned task chunk loading off: no region ticket and no forced chunk.
+            releaseForcedTaskChunk();
+            return;
+        }
         level.getChunkSource().addRegionTicket(TASK_CHUNK_TICKET, chunk, 2, npc.getUUID());
         if (active == null) return;
         if (forcedTaskLevel == level && chunk.equals(forcedTaskChunk)) return;
 
         releaseForcedTaskChunk();
-        boolean dedicated = level.getServer() != null && level.getServer().isDedicatedServer();
-        if (!CompanionServerPolicy.get().mayForceLoadChunks(dedicated)) return;
         boolean alreadyForced = level.getForcedChunks().contains(chunk.toLong());
         if (!alreadyForced) level.setChunkForced(chunk.x, chunk.z, true);
         forcedTaskLevel = level;

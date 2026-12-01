@@ -388,9 +388,17 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider 
     }
 
     public boolean creativeResources() {
-        if (settings.npcMaterialMode.equals("creative")) return true;
         if (settings.npcMaterialMode.equals("survival")) return false;
         ServerPlayer owner = owner();
+        // Re-check the server policy on every use: a de-opped owner or a stricter
+        // policy file must stop free materials immediately, not at the next login.
+        if (level().getServer() != null && level().getServer().isDedicatedServer()) {
+            boolean operator = owner != null && owner.hasPermissions(2);
+            if (CompanionServerPolicy.get().effectiveMaterialMode(settings.npcMaterialMode, operator, true).equals("survival")) {
+                return false;
+            }
+        }
+        if (settings.npcMaterialMode.equals("creative")) return true;
         return owner != null && owner.getAbilities().instabuild;
     }
 
