@@ -9,6 +9,8 @@ import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.AgeableMob;
@@ -59,7 +61,7 @@ public final class CodexNetwork {
     }
 
     public static void sendSnapshot(ServerPlayer player, CodexNpcEntity npc) {
-        send(player, "snapshot", SNAPSHOTS.capture(npc, player, CONFIG));
+        send(player, "snapshot", SNAPSHOTS.capture(npc, player, npc.settings()));
     }
 
     public static void sendProgress(CodexNpcEntity npc, String taskId, double progress, String message) {
@@ -170,11 +172,32 @@ public final class CodexNetwork {
     }
 
     public static void sendSpeech(ServerPlayer player, String message, String deliveryId) {
+        CodexNpcEntity npc = NpcManager.find(player);
+        String name = npc == null ? CONFIG.name : npc.companionName();
+        String text = message.substring(0, Math.min(256, message.length()));
         JsonObject payload = new JsonObject();
-        payload.addProperty("name", CONFIG.name);
-        payload.addProperty("message", message.substring(0, Math.min(256, message.length())));
+        payload.addProperty("name", name);
+        payload.addProperty("message", text);
         if (deliveryId != null && !deliveryId.isBlank()) payload.addProperty("deliveryId", deliveryId);
         send(player, "speech", payload);
+        broadcastSpeechNearby(player, npc, name, text);
+    }
+
+    /**
+     * On a dedicated server other players near the companion see what it says
+     * as a plain chat line, tagged with the owner so a companion name cannot
+     * pass for a server message.
+     */
+    private static void broadcastSpeechNearby(ServerPlayer owner, CodexNpcEntity npc, String name, String text) {
+        if (npc == null || !(npc.level() instanceof ServerLevel level)) return;
+        int radius = CompanionServerPolicy.get().speechRadius(NpcManager.isDedicated(owner));
+        if (radius <= 0) return;
+        double maxDistance = (double) radius * radius;
+        Component line = Component.literal("<" + name + " · " + owner.getGameProfile().getName() + "> " + text);
+        for (ServerPlayer listener : level.players()) {
+            if (listener == owner || listener.distanceToSqr(npc) > maxDistance) continue;
+            listener.sendSystemMessage(line);
+        }
     }
 
     public static void sendBookDragonInputReset(ServerPlayer player, Entity dragon) {
@@ -193,7 +216,11 @@ public final class CodexNetwork {
         if (!(context.player() instanceof ServerPlayer player)) return;
         if (message.kind.equals("recipe-query")) {
             // Read-only lookups are open to every player with the bridge, not only NPC owners.
-            handleRecipeQuery(player, message.payload);
+            try {
+                handleRecipeQuery(player, message.payload);
+            } catch (RuntimeException error) {
+                LOGGER.warn("Ignored malformed recipe query from {}", player.getGameProfile().getName(), error);
+            }
             return;
         }
         if (!NpcManager.shouldOwnNpc(player)) return;
@@ -203,16 +230,32 @@ public final class CodexNetwork {
         } catch (RuntimeException ignored) {
             return;
         }
+        try {
+            handleClientMessage(player, message.kind, payload);
+        } catch (RuntimeException error) {
+            // A malformed packet from one client must not disturb the server.
+            LOGGER.warn("Ignored malformed companion message {} from {}", message.kind, player.getGameProfile().getName(), error);
+        }
+    }
+
+    private static void handleClientMessage(ServerPlayer player, String kind, JsonObject payload) {
+        boolean dedicated = NpcManager.isDedicated(player);
+        CompanionServerPolicy policy = CompanionServerPolicy.get();
         CodexNpcEntity npc = NpcManager.find(player);
-        switch (message.kind) {
-            case "ensure" -> NpcManager.ensure(player);
+        switch (kind) {
+            case "ensure" -> {
+                CodexNpcEntity ensured = NpcManager.ensure(player);
+                if (ensured != null) applyOwnerSettings(player, ensured, payload, dedicated, policy);
+            }
             case "set-food-reserve" -> {
                 if (!payload.has("count") || !payload.get("count").isJsonPrimitive()
                     || !payload.getAsJsonPrimitive("count").isNumber()) break;
                 double requested = payload.get("count").getAsDouble();
                 if (!Double.isFinite(requested) || requested < 0 || requested > 64 || requested != Math.rint(requested)) break;
                 int count = (int) requested;
-                if (!CONFIG.setFoodReserveCount(count)) {
+                // On a server the reserve belongs to this player's companion only;
+                // the server-wide config file is never rewritten by a client.
+                if (!dedicated && !CONFIG.setFoodReserveCount(count)) {
                     sendSpeech(player, "常备口粮设置保存失败，设置未更改，请检查配置文件是否可写");
                     break;
                 }
@@ -231,7 +274,15 @@ public final class CodexNetwork {
             }
             case "run-task" -> {
                 if (npc == null) npc = NpcManager.ensure(player);
-                if (npc != null) npc.tasks().start(payload.getAsJsonObject("task"), payload.getAsJsonObject("buildPlan"));
+                if (npc == null) break;
+                JsonObject task = payload.getAsJsonObject("task");
+                if (!policy.tryStartTask(player.getUUID(), player.server.getTickCount(), dedicated)) {
+                    if (task != null && task.has("id")) {
+                        sendResult(npc, task.get("id").getAsString(), false, "任务提交太频繁，请稍后再试", "server-rate-limited");
+                    }
+                    break;
+                }
+                npc.tasks().start(task, payload.getAsJsonObject("buildPlan"));
             }
             case "cancel-task" -> {
                 if (npc != null) npc.tasks().cancel(payload.get("taskId").getAsString(), payload.get("reason").getAsString());
@@ -295,7 +346,53 @@ public final class CodexNetwork {
         });
     }
 
+    /**
+     * The client reports the companion name, material mode and food reserve its
+     * owner chose in the local Dashboard. The server policy clamps them, so a
+     * player cannot give their companion creative materials on a survival server.
+     */
+    private static void applyOwnerSettings(
+        ServerPlayer player,
+        CodexNpcEntity npc,
+        JsonObject payload,
+        boolean dedicated,
+        CompanionServerPolicy policy
+    ) {
+        if (!payload.has("settings") || !payload.get("settings").isJsonObject()) return;
+        JsonObject settings = payload.getAsJsonObject("settings");
+        String requestedName = stringOrNull(settings, "name");
+        String requestedMode = stringOrNull(settings, "materialMode");
+        String name = CompanionServerPolicy.sanitizeName(requestedName, npc.companionName());
+        String mode = requestedMode == null
+            ? npc.settings().npcMaterialMode
+            : policy.effectiveMaterialMode(requestedMode, player.hasPermissions(2), dedicated);
+        npc.applyOwnerSettings(name, mode);
+        if (settings.has("foodReserveCount") && settings.get("foodReserveCount").isJsonPrimitive()
+            && settings.getAsJsonPrimitive("foodReserveCount").isNumber()) {
+            double count = settings.get("foodReserveCount").getAsDouble();
+            if (Double.isFinite(count) && count == Math.rint(count) && count >= 0 && count <= 64
+                && (int) count != npc.settings().npcFoodReserveCount) {
+                npc.tasks().setFoodReserveCount((int) count);
+            }
+        }
+        boolean wantedCreative = requestedMode != null
+            && java.util.List.of("creative", "owner").contains(requestedMode.trim().toLowerCase(java.util.Locale.ROOT));
+        if (wantedCreative && !mode.equals(requestedMode.trim().toLowerCase(java.util.Locale.ROOT))) {
+            sendSpeech(player, "服务器不允许同伴使用创造模式材料，已按生存模式运行。");
+        }
+        sendSnapshot(player, npc);
+    }
+
+    private static String stringOrNull(JsonObject object, String key) {
+        if (!object.has(key) || !object.get(key).isJsonPrimitive()) return null;
+        return object.get(key).getAsString();
+    }
+
     private static void runLiveFixture(ServerPlayer player, CodexNpcEntity npc, JsonObject request) {
+        if (!CompanionServerPolicy.get().mayRunLiveFixture(player.hasPermissions(2), NpcManager.isDedicated(player))) {
+            sendSpeech(player, "服务器上只有管理员可以运行实机测试动作");
+            return;
+        }
         String suite = request.has("suite") ? request.get("suite").getAsString() : "unknown";
         String mode = request.has("mode") ? request.get("mode").getAsString() : "unknown";
         boolean hasCheats = player.hasPermissions(2);

@@ -226,6 +226,15 @@ public final class NpcTaskEngine {
     private final Deque<ActiveWork> pausedWorks = new ArrayDeque<>();
     private ServerLevel forcedTaskLevel;
     private ChunkPos forcedTaskChunk;
+    /** False when the chunk was already force-loaded (for example by /forceload), so it is never released by us. */
+    private boolean forcedTaskChunkOwned;
+    /**
+     * Chunk this companion had force-loaded when the world was saved. Minecraft
+     * keeps the forced flag across restarts, so it is adopted again (or released)
+     * instead of being mistaken for a chunk an operator forced.
+     */
+    private String restoredForcedDimension;
+    private long restoredForcedChunk;
     private double guardRadius = 12;
     private int attackCooldown;
     private int followRepathCooldown;
@@ -13253,22 +13262,73 @@ public final class NpcTaskEngine {
     private void maintainTaskChunkTicket(BlockPos position) {
         if (!(npc.level() instanceof ServerLevel level)) return;
         ChunkPos chunk = new ChunkPos(position);
+        boolean dedicated = level.getServer() != null && level.getServer().isDedicatedServer();
+        if (!CompanionServerPolicy.get().mayForceLoadChunks(dedicated)) {
+            // The server owner turned task chunk loading off: no region ticket and no forced chunk.
+            releaseForcedTaskChunk();
+            return;
+        }
         level.getChunkSource().addRegionTicket(TASK_CHUNK_TICKET, chunk, 2, npc.getUUID());
         if (active == null) return;
         if (forcedTaskLevel == level && chunk.equals(forcedTaskChunk)) return;
 
+        boolean ownRestoredChunk = restoredForcedDimension != null
+            && restoredForcedDimension.equals(level.dimension().location().toString())
+            && restoredForcedChunk == chunk.toLong();
+        if (ownRestoredChunk) restoredForcedDimension = null;
         releaseForcedTaskChunk();
-        level.setChunkForced(chunk.x, chunk.z, true);
+        boolean alreadyForced = level.getForcedChunks().contains(chunk.toLong());
+        if (!alreadyForced) level.setChunkForced(chunk.x, chunk.z, true);
         forcedTaskLevel = level;
         forcedTaskChunk = chunk;
+        forcedTaskChunkOwned = !alreadyForced || ownRestoredChunk;
     }
 
     private void releaseForcedTaskChunk() {
-        if (forcedTaskLevel != null && forcedTaskChunk != null) {
+        if (forcedTaskLevel != null && forcedTaskChunk != null && forcedTaskChunkOwned) {
             forcedTaskLevel.setChunkForced(forcedTaskChunk.x, forcedTaskChunk.z, false);
         }
         forcedTaskLevel = null;
         forcedTaskChunk = null;
+        forcedTaskChunkOwned = false;
+        releaseRestoredForcedChunk();
+    }
+
+    private void releaseRestoredForcedChunk() {
+        if (restoredForcedDimension == null) return;
+        String dimension = restoredForcedDimension;
+        restoredForcedDimension = null;
+        if (npc.level().getServer() == null) return;
+        ResourceLocation id = ResourceLocation.tryParse(dimension);
+        if (id == null) return;
+        ServerLevel level = npc.level().getServer().getLevel(
+            net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, id)
+        );
+        if (level == null) return;
+        ChunkPos chunk = new ChunkPos(restoredForcedChunk);
+        level.setChunkForced(chunk.x, chunk.z, false);
+    }
+
+    /** Saves the chunk this companion force-loaded itself, so a restart can release it. */
+    public void saveOwnedForcedChunk(net.minecraft.nbt.CompoundTag tag) {
+        String dimension = null;
+        long chunk = 0L;
+        if (forcedTaskLevel != null && forcedTaskChunk != null && forcedTaskChunkOwned) {
+            dimension = forcedTaskLevel.dimension().location().toString();
+            chunk = forcedTaskChunk.toLong();
+        } else if (restoredForcedDimension != null) {
+            dimension = restoredForcedDimension;
+            chunk = restoredForcedChunk;
+        }
+        if (dimension == null) return;
+        tag.putString("CodexOwnedForcedChunkDimension", dimension);
+        tag.putLong("CodexOwnedForcedChunk", chunk);
+    }
+
+    public void loadOwnedForcedChunk(net.minecraft.nbt.CompoundTag tag) {
+        if (!tag.contains("CodexOwnedForcedChunkDimension", net.minecraft.nbt.Tag.TAG_STRING)) return;
+        restoredForcedDimension = tag.getString("CodexOwnedForcedChunkDimension");
+        restoredForcedChunk = tag.getLong("CodexOwnedForcedChunk");
     }
 
     private boolean matchesGatherBlock(BlockPos position, ResourceSelector selector, ItemStack tool) {

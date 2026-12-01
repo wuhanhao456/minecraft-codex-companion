@@ -22,6 +22,7 @@ public final class ForgeNpcActor implements CompanionActor {
     private final BridgeConfig config;
     private JsonObject latestSnapshot;
     private int ticks;
+    private String sentSettings = "";
 
     public ForgeNpcActor(ProgressSink progressSink, ResultSink resultSink, BridgeConfig config) {
         this.progressSink = progressSink;
@@ -33,6 +34,7 @@ public final class ForgeNpcActor implements CompanionActor {
     @Override
     public void onLogin() {
         latestSnapshot = null;
+        sentSettings = "";
         ticks = 0;
     }
 
@@ -50,8 +52,32 @@ public final class ForgeNpcActor implements CompanionActor {
     @Override
     public void tick(Minecraft minecraft) {
         ticks++;
-        if (latestSnapshot == null && ticks % 20 == 1) CodexNetwork.sendToServer("ensure", new JsonObject());
-        else if (ticks % 100 == 0) CodexNetwork.sendToServer("snapshot", new JsonObject());
+        if (latestSnapshot == null && ticks % 20 == 1) sendEnsure();
+        else if (ticks % 100 == 0) {
+            if (!ownerSettings().toString().equals(sentSettings)) sendEnsure();
+            else CodexNetwork.sendToServer("snapshot", new JsonObject());
+        }
+    }
+
+    /**
+     * Tells the server which name, material mode and food reserve this player
+     * picked in the local Dashboard. A dedicated server keeps them per player
+     * and may clamp them; a single-player world simply applies them.
+     */
+    private void sendEnsure() {
+        JsonObject settings = ownerSettings();
+        JsonObject payload = new JsonObject();
+        payload.add("settings", settings);
+        sentSettings = settings.toString();
+        CodexNetwork.sendToServer("ensure", payload);
+    }
+
+    private JsonObject ownerSettings() {
+        JsonObject settings = new JsonObject();
+        settings.addProperty("name", config.name);
+        settings.addProperty("materialMode", config.npcMaterialMode);
+        settings.addProperty("foodReserveCount", config.npcFoodReserveCount);
+        return settings;
     }
 
     @Override
