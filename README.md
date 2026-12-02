@@ -94,7 +94,7 @@ These third-party mod JARs are **not bundled** in either release asset. The port
 | Hermes Agent | Nous Research Hermes controls Minecraft through MCP; in-game `T` chat can wake one pinned Hermes session through the Hermes API Server | Merge the generated YAML into Hermes `config.yaml`, then enter the API Server URL and `API_SERVER_KEY` ([guide, Chinese](docs/HERMES-AGENT.zh-CN.md)) |
 | DeepSeek harness (DSH) | DSH controls Minecraft through MCP; in-game `T` chat, failed tasks and idle autonomy run one `dsh --profile headless` turn that continues the same DSH session | Install `dsh`, set a DeepSeek key, choose DSH as the free-chat target ([guide, Chinese](docs/DSH-AGENT.zh-CN.md)) |
 
-Custom Codex endpoints and Claude-compatible endpoints use different protocols. A service that only supports OpenAI Chat Completions cannot be used through the Claude entry. API keys are stored only in the local state directory and protected with Windows DPAPI; the Dashboard never returns their plaintext values in normal responses.
+Custom Codex endpoints and Claude-compatible endpoints use different protocols. A service that only supports OpenAI Chat Completions cannot be used through the Claude entry. API keys are stored only in the local state directory and protected with Windows DPAPI (on Linux/macOS, encrypted with an owner-only key file in the same directory; see docs/LINUX.zh-CN.md); the Dashboard never returns their plaintext values in normal responses.
 
 ## Smart AI and deterministic local mode
 

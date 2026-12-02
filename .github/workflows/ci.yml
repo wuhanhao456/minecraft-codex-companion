@@ -74,6 +74,42 @@ jobs:
       - name: Test
         run: npm test
 
+  node-linux:
+    name: Node on Ubuntu (control plane, MCP, dashboard)
+    # Covers running the control plane, MCP server, dashboard and the Hermes/DSH
+    # bridges on Linux. The Windows portable launcher and PowerShell tests stay
+    # on the Windows job above.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: |
+          sed -i "$NPM_REGISTRY_REWRITE" package-lock.json
+          npm ci --no-audit --no-fund
+          git checkout -- package-lock.json
+
+      - name: Build
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test:linux
+
+      - name: Offline smoke tests (MCP, Hermes, DSH)
+        run: |
+          npm run smoke:offline
+          npm run smoke:hermes
+          npm run smoke:dsh
+
   neoforge:
     name: NeoForge 1.21.1 bridge (build + unit tests)
     runs-on: ubuntu-latest
