@@ -110,8 +110,9 @@ public final class BridgeClient {
         if (!actor.ready(minecraft)) return;
         if (sessionActive && !isConnected() && connectingGeneration < 0
             && config.autoReconnect && config.isReady() && ticks >= reconnectAfterTick) connect();
-        if (!isConnected()) return;
-        if (ticks % config.snapshotIntervalTicks == 0) sendSnapshot(minecraft);
+        BridgeChannel current = socket;
+        if (current == null || announcedSocket != current || !current.isOpen()) return;
+        if (actor.shouldPublishSnapshot(minecraft, ticks % config.snapshotIntervalTicks == 0)) sendSnapshot(minecraft);
         if (ticks - lastHeartbeatTick >= 100) {
             JsonObject heartbeat = envelope("heartbeat");
             heartbeat.addProperty("at", Instant.now().toString());

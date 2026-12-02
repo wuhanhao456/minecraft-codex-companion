@@ -24,6 +24,8 @@ public final class ForgeNpcActor implements CompanionActor {
     private final SnapshotWire.Subscriber snapshots = new SnapshotWire.Subscriber();
     private int ticks;
     private String sentSettings = "";
+    private JsonObject publishedSnapshot;
+    private String publishedUiState;
 
     public ForgeNpcActor(ProgressSink progressSink, ResultSink resultSink, BridgeConfig config) {
         this.progressSink = progressSink;
@@ -48,6 +50,8 @@ public final class ForgeNpcActor implements CompanionActor {
     @Override
     public void onLogout() {
         snapshots.reset();
+        publishedSnapshot = null;
+        publishedUiState = null;
         ClientRecipeQueries.clear();
     }
 
@@ -93,6 +97,17 @@ public final class ForgeNpcActor implements CompanionActor {
 
     private void requestSnapshot() {
         if (snapshots.tryRequest(ticks)) CodexNetwork.sendToServer(SnapshotWire.FULL, SnapshotWire.request());
+    }
+
+    @Override
+    public boolean shouldPublishSnapshot(Minecraft minecraft, boolean intervalElapsed) {
+        JsonObject current = snapshots.current();
+        if (current == null || (current == publishedSnapshot && !intervalElapsed)) return false;
+        String uiState = clientUiState(minecraft);
+        if (current == publishedSnapshot && uiState.equals(publishedUiState)) return false;
+        publishedSnapshot = current;
+        publishedUiState = uiState;
+        return true;
     }
 
     @Override

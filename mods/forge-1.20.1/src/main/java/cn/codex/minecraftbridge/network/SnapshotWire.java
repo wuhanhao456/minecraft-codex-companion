@@ -13,6 +13,7 @@ public final class SnapshotWire {
     public static final String FULL = "snapshot";
     public static final String DELTA = "snapshot-delta";
     private static final String SUPPORT = "snapshotDeltaV1";
+    private static final String NEARBY_SUPPORT = "nearbyEntityDeltaV1";
     private static final int MAX_DELTAS_BEFORE_FULL = 39;
 
     private SnapshotWire() {
@@ -21,6 +22,7 @@ public final class SnapshotWire {
     public static JsonObject request() {
         JsonObject payload = new JsonObject();
         payload.addProperty(SUPPORT, true);
+        payload.addProperty(NEARBY_SUPPORT, true);
         return payload;
     }
 
@@ -32,10 +34,9 @@ public final class SnapshotWire {
         private final Map<C, Encoder> encoders = new WeakHashMap<>();
 
         public void negotiate(C connection, JsonObject request) {
-            JsonElement support = request.get(SUPPORT);
-            if (connection != null && support != null && support.isJsonPrimitive() && support.getAsJsonPrimitive().isBoolean()
-                && support.getAsBoolean()) {
-                encoders.computeIfAbsent(connection, ignored -> new Encoder());
+            if (connection != null && enabled(request, SUPPORT)) {
+                Encoder encoder = encoders.computeIfAbsent(connection, ignored -> new Encoder());
+                encoder.nearbyEntityDelta = enabled(request, NEARBY_SUPPORT);
             }
         }
 
@@ -48,6 +49,7 @@ public final class SnapshotWire {
     private static final class Encoder {
         private JsonObject previous;
         private int deltas;
+        private boolean nearbyEntityDelta;
 
         Frame encode(JsonObject current, boolean forceFull) {
             // Use a keyframe on dimension/NPC changes and periodically to bound recovery time.
@@ -70,6 +72,14 @@ public final class SnapshotWire {
             delta.addProperty("base", sequence(previous));
             delta.add("changes", changes);
             if (!removed.isEmpty()) delta.add("removed", removed);
+            if (nearbyEntityDelta && changes.get(NearbyEntityDelta.FIELD) instanceof JsonArray entities
+                && previous.get(NearbyEntityDelta.FIELD) instanceof JsonArray baseline) {
+                JsonArray patch = NearbyEntityDelta.encode(baseline, entities);
+                if (patch != null && patch.toString().length() < entities.toString().length()) {
+                    changes.remove(NearbyEntityDelta.FIELD);
+                    delta.add(NearbyEntityDelta.FIELD, patch);
+                }
+            }
 
             String encoded = delta.toString();
             String complete = current.toString();
@@ -99,8 +109,19 @@ public final class SnapshotWire {
             JsonObject result = new JsonObject();
             previous.entrySet().forEach(entry -> result.add(entry.getKey(), entry.getValue()));
             changes.entrySet().forEach(entry -> result.add(entry.getKey(), entry.getValue()));
+            JsonElement nearby = delta.get(NearbyEntityDelta.FIELD);
+            if (nearby != null) {
+                if (changes.has(NearbyEntityDelta.FIELD)) return null;
+                result.add(NearbyEntityDelta.FIELD, NearbyEntityDelta.apply(
+                    previous.getAsJsonArray(NearbyEntityDelta.FIELD), nearby.getAsJsonArray()
+                ));
+            }
             if (delta.has("removed")) {
-                for (JsonElement name : delta.getAsJsonArray("removed")) result.remove(name.getAsString());
+                for (JsonElement name : delta.getAsJsonArray("removed")) {
+                    String field = name.getAsString();
+                    if (nearby != null && NearbyEntityDelta.FIELD.equals(field)) return null;
+                    result.remove(field);
+                }
             }
             return sequence(result) > base && sameActor(previous, result) ? result : null;
         } catch (RuntimeException invalid) {
@@ -150,6 +171,11 @@ public final class SnapshotWire {
 
     private static long sequence(JsonObject snapshot) {
         return snapshot.get("sequence").getAsLong();
+    }
+
+    private static boolean enabled(JsonObject request, String flag) {
+        JsonElement value = request.get(flag);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
     }
 
     private static boolean sameActor(JsonObject a, JsonObject b) {

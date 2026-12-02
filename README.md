@@ -141,7 +141,7 @@ Install the same bridge JAR on the dedicated server and on every player's client
 
 Each Agent connects to its own player's Companion MCP endpoint, usually `http://127.0.0.1:8765/mcp`. The Minecraft server runs the bridge mod and exchanges game packets with each client.
 
-Updated bridges negotiate snapshot deltas for each game connection. The server sends a full snapshot on join, actor or dimension changes, and resynchronization, with periodic full snapshots as a recovery check. A compatible peer that has not negotiated deltas keeps using full snapshots. Task results and chat use their existing packets.
+Updated bridges negotiate snapshot deltas for each game connection. When both sides support nearby-entity deltas, the server reuses unchanged fields for entities that stay in range. The server sends a full snapshot on join, actor or dimension changes, and resynchronization, with periodic full snapshots as a recovery check. Older compatible peers continue using their existing snapshot format. The NeoForge client forwards fresh server snapshots to its local control service on the next client tick, including after a recall or stance change.
 
 1. Put `minecraft_codex_bridge-neoforge-1.21.1-*.jar` in the server's `mods` folder and start it once; it writes `config/minecraft-codex-companion-server.json`.
 2. Players who want a companion start the portable app and join the server. Their client sends the companion name, material mode and food reserve chosen in the Dashboard; each player's companion keeps its own settings.
