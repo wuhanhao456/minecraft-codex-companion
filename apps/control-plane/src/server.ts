@@ -72,6 +72,7 @@ import {
   isRemoteRequest,
   loadOrCreateRemoteToken,
   reachableHosts,
+  redactAccessTokenInUrl,
   registerRemoteAuth,
   remoteListenDescription,
   resolveRemoteAccessConfig,
@@ -113,6 +114,17 @@ const app = Fastify({
         "secret",
       ],
       censor: "[REDACTED]",
+    },
+    serializers: {
+      // Same fields as Fastify's default request serializer, but the remote
+      // login link's ?access_token= never reaches the log.
+      req: (request) => ({
+        method: request.method,
+        url: redactAccessTokenInUrl(request.url),
+        host: request.host,
+        remoteAddress: request.ip,
+        ...(request.socket?.remotePort === undefined ? {} : { remotePort: request.socket.remotePort }),
+      }),
     },
   },
   bodyLimit: 64 * 1024 * 1024,

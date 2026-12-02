@@ -14,6 +14,7 @@ import {
   parseRemoteListen,
   presentedToken,
   reachableHosts,
+  redactAccessTokenInUrl,
   remoteConnectionGuide,
   registerRemoteAuth,
   resolveRemoteAccessConfig,
@@ -111,6 +112,20 @@ describe("LAN connection guide", () => {
     expect(guide).toContain('"token": "bridge-token-123456"');
     expect(guide).toContain(`http://192.168.1.20:8766/?access_token=${TOKEN}`);
     expect(guide).toContain(`Authorization: Bearer ${TOKEN}`);
+  });
+
+  it("brackets IPv6 hosts in the printed URLs", () => {
+    const guide = remoteConnectionGuide({
+      hosts: ["fd00::1234"], port: 8766, tls: false, bridgeToken: "bridge-token-123456", remoteToken: TOKEN,
+    });
+    expect(guide).toContain('"serverUrl": "ws://[fd00::1234]:8766/bridge"');
+    expect(guide).toContain("http://[fd00::1234]:8766/mcp");
+  });
+
+  it("masks the login token in logged URLs", () => {
+    expect(redactAccessTokenInUrl(`/?access_token=${TOKEN}`)).toBe("/?access_token=[REDACTED]");
+    expect(redactAccessTokenInUrl(`/x?a=1&access_token=${TOKEN}&b=2`)).toBe("/x?a=1&access_token=[REDACTED]&b=2");
+    expect(redactAccessTokenInUrl("/api/health")).toBe("/api/health");
   });
 });
 

@@ -283,9 +283,21 @@ export async function closeRemoteListener(server: Server | null): Promise<void> 
   });
 }
 
+/** Host as it appears in a URL authority: IPv6 literals need brackets. */
+export function urlHost(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
 export function remoteListenDescription(config: RemoteAccessConfig): string {
-  const host = config.listen.host.includes(":") ? `[${config.listen.host}]` : config.listen.host;
-  return `${config.tls ? "https" : "http"}://${host}:${config.listen.port}`;
+  return `${config.tls ? "https" : "http"}://${urlHost(config.listen.host)}:${config.listen.port}`;
+}
+
+/**
+ * Request URL with the one-time login token masked, for request logs. The
+ * login link carries the remote token in its query string.
+ */
+export function redactAccessTokenInUrl(url: string): string {
+  return url.replace(new RegExp(`([?&]${REMOTE_TOKEN_QUERY}=)[^&#]*`, "giu"), "$1[REDACTED]");
 }
 
 /** IPv4 addresses other machines on the LAN can use to reach this one. */
@@ -340,7 +352,7 @@ export function remoteConnectionGuide(options: {
   bridgeToken: string;
   remoteToken: string;
 }): string {
-  const host = options.hosts[0] ?? "<服务器局域网IP>";
+  const host = urlHost(options.hosts[0] ?? "<服务器局域网IP>");
   const httpScheme = options.tls ? "https" : "http";
   const wsScheme = options.tls ? "wss" : "ws";
   const base = `${httpScheme}://${host}:${options.port}`;
