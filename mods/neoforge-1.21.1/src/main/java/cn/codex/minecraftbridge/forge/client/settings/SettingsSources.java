@@ -27,6 +27,7 @@ import java.util.function.Consumer;
 public final class SettingsSources {
     private static final long TIMEOUT_MILLIS = 6_000L;
     private static final String LAUNCHER = "启动器";
+    private static final String RESTART = "重启生效";
     private static final String LAUNCHER_NOTE = "通过启动器启动游戏时，这一项会被启动器里的设置覆盖；想长期修改请同时改启动器。";
     private static final Map<String, Consumer<JsonObject>> PENDING_CONTROL = new HashMap<>();
     private static final Map<String, Consumer<JsonObject>> PENDING_SERVER = new HashMap<>();
@@ -131,13 +132,15 @@ public final class SettingsSources {
                     + "，放好后重新打开设置即可选择。其他玩家也会看到。");
             launcher(companion.string("npcSkinPath", "皮肤文件", config.npcSkinPath, defaults.npcSkinPath, 260)
                 .describe("没有使用人物模型时伙伴用的皮肤图片路径。"));
-            companion.bool("npcAutoSpawn", "进入世界时自动召唤", config.npcAutoSpawn, defaults.npcAutoSpawn);
+            companion.bool("npcAutoSpawn", "进入世界时自动召唤", config.npcAutoSpawn, defaults.npcAutoSpawn)
+                .describe("重启游戏后生效。").badge(RESTART);
             companion.integer("npcRecallDistance", "召回距离（格）", config.npcRecallDistance, defaults.npcRecallDistance, 16, 256)
                 .describe("伙伴离你超过这个距离且没有任务时，会被召回到你身边。");
             companion.integer("npcRecoveryTicks", "脱困等待（tick）", config.npcRecoveryTicks, defaults.npcRecoveryTicks, 40, 1200)
                 .describe("伙伴卡住多久后自动脱困（20 tick = 1 秒）。");
 
-            SettingsSchema.Section behavior = descriptor.section("behavior", "行为与安全", "伙伴能做什么、能看多远。");
+            SettingsSchema.Section behavior = descriptor.section("behavior", "行为与安全",
+                "伙伴能做什么、能看多远。单人和局域网世界里由房主的设置决定，保存后几秒内生效；专用服务器上以服务器自己的配置为准。");
             launcher(behavior.bool("allowPvp", "允许攻击玩家", config.allowPvp, defaults.allowPvp)
                 .describe("关闭时伙伴不会攻击任何玩家。"));
             launcher(behavior.bool("allowBreakingContainers", "允许破坏容器", config.allowBreakingContainers, defaults.allowBreakingContainers)

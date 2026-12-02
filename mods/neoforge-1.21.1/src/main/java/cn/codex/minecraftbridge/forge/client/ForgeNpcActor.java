@@ -88,6 +88,19 @@ public final class ForgeNpcActor implements CompanionActor {
         settings.addProperty("foodReserveCount", config.npcFoodReserveCount);
         JsonObject model = cn.codex.minecraftbridge.forge.client.model.ClientModelLibrary.ownerSetting(config.npcModel);
         if (model != null) settings.add("model", model);
+        // Behaviour options from the settings screen. The server only honours them for the host of a
+        // single-player or LAN world; dedicated servers keep their own configuration.
+        JsonObject behavior = new JsonObject();
+        behavior.addProperty("allowPvp", config.allowPvp);
+        behavior.addProperty("allowBreakingContainers", config.allowBreakingContainers);
+        com.google.gson.JsonArray hostile = new com.google.gson.JsonArray();
+        config.hostileEntityAllowlist.stream().limit(64).forEach(hostile::add);
+        behavior.add("hostileEntityAllowlist", hostile);
+        behavior.addProperty("observeRadius", config.observeRadius);
+        behavior.addProperty("snapshotIntervalTicks", config.snapshotIntervalTicks);
+        behavior.addProperty("npcRecallDistance", config.npcRecallDistance);
+        behavior.addProperty("npcRecoveryTicks", config.npcRecoveryTicks);
+        settings.add("behavior", behavior);
         return settings;
     }
 

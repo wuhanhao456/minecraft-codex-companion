@@ -463,6 +463,9 @@ public final class CodexNetwork {
             : policy.effectiveMaterialMode(requestedMode, player.hasPermissions(2), dedicated);
         npc.applyOwnerSettings(name, mode);
         cn.codex.minecraftbridge.forge.model.CompanionModelSync.applyRequested(player, npc, settings.get("model"), dedicated, policy);
+        if (isHost(player) && settings.has("behavior") && settings.get("behavior").isJsonObject()) {
+            npc.applyOwnerBehavior(settings.getAsJsonObject("behavior"));
+        }
         if (settings.has("foodReserveCount") && settings.get("foodReserveCount").isJsonPrimitive()
             && settings.getAsJsonPrimitive("foodReserveCount").isNumber()) {
             double count = settings.get("foodReserveCount").getAsDouble();

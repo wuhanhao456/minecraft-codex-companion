@@ -165,6 +165,42 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider,
         return settings.name;
     }
 
+    /**
+     * Behaviour options the host of a single-player or LAN world changed in the settings screen.
+     * Values outside the config's ranges are clamped; malformed entries are ignored.
+     */
+    public void applyOwnerBehavior(com.google.gson.JsonObject behavior) {
+        settings.allowPvp = bool(behavior, "allowPvp", settings.allowPvp);
+        settings.allowBreakingContainers = bool(behavior, "allowBreakingContainers", settings.allowBreakingContainers);
+        settings.observeRadius = integer(behavior, "observeRadius", settings.observeRadius, 8, 96);
+        settings.snapshotIntervalTicks = integer(behavior, "snapshotIntervalTicks", settings.snapshotIntervalTicks, 2, 200);
+        settings.npcRecallDistance = integer(behavior, "npcRecallDistance", settings.npcRecallDistance, 16, 256);
+        settings.npcRecoveryTicks = integer(behavior, "npcRecoveryTicks", settings.npcRecoveryTicks, 40, 1200);
+        if (behavior.has("hostileEntityAllowlist") && behavior.get("hostileEntityAllowlist").isJsonArray()) {
+            java.util.List<String> hostile = new java.util.ArrayList<>();
+            for (com.google.gson.JsonElement element : behavior.getAsJsonArray("hostileEntityAllowlist")) {
+                if (hostile.size() >= 64) break;
+                if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                    String id = element.getAsString().trim();
+                    if (!id.isEmpty() && id.length() <= 128) hostile.add(id);
+                }
+            }
+            settings.hostileEntityAllowlist = hostile;
+        }
+    }
+
+    private static boolean bool(com.google.gson.JsonObject object, String key, boolean fallback) {
+        return object.has(key) && object.get(key).isJsonPrimitive() && object.getAsJsonPrimitive(key).isBoolean()
+            ? object.get(key).getAsBoolean() : fallback;
+    }
+
+    private static int integer(com.google.gson.JsonObject object, String key, int fallback, int min, int max) {
+        if (!object.has(key) || !object.get(key).isJsonPrimitive() || !object.getAsJsonPrimitive(key).isNumber()) return fallback;
+        double value = object.get(key).getAsDouble();
+        if (!Double.isFinite(value)) return fallback;
+        return (int) Math.max(min, Math.min(max, Math.rint(value)));
+    }
+
     /** Applies the owner's requested settings after the server policy clamped them. */
     public void applyOwnerSettings(String name, String materialMode) {
         settings.name = name;
