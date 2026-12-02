@@ -33,4 +33,22 @@ final class BridgeConfigTest {
         assertFalse(BridgeConfig.isLoopbackBridgeUrl("ws://127.0.0.1:8765/bridge?target=remote"));
         assertFalse(BridgeConfig.isLoopbackBridgeUrl("ws://user@127.0.0.1:8765/bridge"));
     }
+
+    @Test
+    void bridgeEndpointMayBeARemoteControlProgram() {
+        assertTrue(BridgeConfig.isSupportedBridgeUrl("ws://127.0.0.1:8765/bridge"));
+        assertTrue(BridgeConfig.isSupportedBridgeUrl("ws://192.168.1.20:8766/bridge"));
+        assertTrue(BridgeConfig.isSupportedBridgeUrl("wss://companion.example/bridge"));
+        assertFalse(BridgeConfig.isSupportedBridgeUrl("http://192.168.1.20:8766/bridge"));
+        assertFalse(BridgeConfig.isSupportedBridgeUrl("ws://192.168.1.20:8766/other"));
+        assertFalse(BridgeConfig.isSupportedBridgeUrl("ws://192.168.1.20:8766/bridge?token=x"));
+        assertFalse(BridgeConfig.isSupportedBridgeUrl("ws://user@192.168.1.20:8766/bridge"));
+        assertFalse(BridgeConfig.isSupportedBridgeUrl("ws:///bridge"));
+        assertFalse(BridgeConfig.isSupportedBridgeUrl(""));
+
+        BridgeConfig remote = new BridgeConfig();
+        remote.serverUrl = "ws://192.168.1.20:8766/bridge";
+        remote.token = "0123456789abcdef";
+        assertTrue(remote.isReady());
+    }
 }

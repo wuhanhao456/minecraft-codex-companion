@@ -47,7 +47,7 @@ GitHub Releases 提供两种下载：
 - **`MinecraftCodexCompanion-AgentKit-*.zip`**：给支持 Skill/MCP 的外部 Agent 导入。使用时，在同一台电脑启动便携版和 Minecraft。
 - **桥接 JAR**：手动部署时按 Minecraft 版本和加载器选择对应的 JAR。
 
-便携包只支持 Windows。Ubuntu / Linux 上从源码运行控制服务、MCP 和 Dashboard，见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)。
+便携包只支持 Windows。Ubuntu / Linux 上从源码运行控制服务、MCP 和 Dashboard，见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)。游戏在 Windows、控制程序和 AI 放在局域网另一台机器上，见 [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md)。
 
 ## 两分钟安装流程
 

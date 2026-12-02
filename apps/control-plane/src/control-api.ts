@@ -166,9 +166,12 @@ export class RemoteControlError extends Error {
 
 export class HttpControlClient implements MinecraftControlApi {
   readonly #baseUrl: string;
+  readonly #token: string | undefined;
 
-  constructor(baseUrl = "http://127.0.0.1:8765") {
+  /** `token` is the remote access token, needed only for a control plane reached through its remote listener. */
+  constructor(baseUrl = "http://127.0.0.1:8765", token?: string) {
     this.#baseUrl = baseUrl.replace(/\/$/, "");
+    this.#token = token?.trim() || undefined;
   }
 
   async listCompanions(): Promise<Companion[]> {
@@ -430,6 +433,7 @@ export class HttpControlClient implements MinecraftControlApi {
   async #request<T>(path: string, init?: RequestInit): Promise<T> {
     const headers = new Headers(init?.headers);
     if (init?.body) headers.set("content-type", "application/json");
+    if (this.#token) headers.set("authorization", `Bearer ${this.#token}`);
     const response = await fetch(`${this.#baseUrl}${path}`, {
       ...init,
       headers,

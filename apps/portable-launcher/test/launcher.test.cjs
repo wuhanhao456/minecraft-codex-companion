@@ -15,6 +15,7 @@ const {
   classifyServiceHealth,
   companionPrompt,
   configureBridge,
+  remoteBridgeEndpoint,
   createApiContext,
   defaultConfig,
   discoverAntigravityConfigPath,
@@ -810,6 +811,20 @@ test("bridge configuration applies the NPC name and imported skin", async (t) =>
   assert.deepEqual(await fsp.readFile(installedSkin), await fsp.readFile(reference));
   await configureBridge({ ...config, npcSkinMode: "default" }, state);
   assert.equal(fs.existsSync(installedSkin), true);
+});
+
+test("remote bridge endpoints survive launcher reconfiguration", () => {
+  const token = "0123456789abcdef0123";
+  assert.deepEqual(
+    remoteBridgeEndpoint({ serverUrl: "ws://192.168.1.20:8766/bridge", token }),
+    { serverUrl: "ws://192.168.1.20:8766/bridge", token },
+  );
+  assert.equal(remoteBridgeEndpoint({ serverUrl: "wss://companion.example/bridge", token })?.token, token);
+  assert.equal(remoteBridgeEndpoint({ serverUrl: "ws://127.0.0.1:8765/bridge", token }), null);
+  assert.equal(remoteBridgeEndpoint({ serverUrl: "ws://[::1]:8765/bridge", token }), null);
+  assert.equal(remoteBridgeEndpoint({ serverUrl: "ws://192.168.1.20:8766/other", token }), null);
+  assert.equal(remoteBridgeEndpoint({ serverUrl: "ws://192.168.1.20:8766/bridge", token: "short" }), null);
+  assert.equal(remoteBridgeEndpoint(null), null);
 });
 
 test("instance discovery distinguishes isolated Codex clones", async (t) => {

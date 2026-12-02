@@ -4,7 +4,7 @@
 
 Minecraft Codex Companion is designed around a local control boundary:
 
-- the dashboard, bridge, and HTTP MCP listen on loopback by default;
+- the dashboard, bridge, and HTTP MCP listen on loopback by default; the optional remote listener (`MC_REMOTE_LISTEN`, see docs/REMOTE.zh-CN.md) requires a remote access token for every request except the bridge, which authenticates with the bridge token;
 - API keys are stored in the target user's local state and protected with Windows DPAPI (on Linux/macOS, AES-256-GCM under an owner-only key file in the same state directory);
 - worlds, screenshots, logs, launcher accounts, bridge tokens, and local AI configuration are excluded from source and release payloads;
 - configured remote AI providers receive redacted text only, never local files or images;

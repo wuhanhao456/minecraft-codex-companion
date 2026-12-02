@@ -97,13 +97,17 @@ describe("BridgeManager", () => {
   const servers: WebSocketServer[] = [];
   const sockets: WebSocket[] = [];
 
-  async function connect(manager: BridgeManager): Promise<WebSocket> {
+  async function connect(
+    manager: BridgeManager,
+    attachOptions: Parameters<BridgeManager["attach"]>[1] = {},
+    clientOptions: WebSocket.ClientOptions = {},
+  ): Promise<WebSocket> {
     const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     servers.push(server);
-    server.on("connection", (socket) => manager.attach(socket));
+    server.on("connection", (socket) => manager.attach(socket, attachOptions));
     await once(server, "listening");
     const address = server.address() as AddressInfo;
-    const socket = new WebSocket(`ws://127.0.0.1:${address.port}`);
+    const socket = new WebSocket(`ws://127.0.0.1:${address.port}`, clientOptions);
     sockets.push(socket);
     await once(socket, "open");
     return socket;
@@ -145,6 +149,30 @@ describe("BridgeManager", () => {
     const [code] = await closed;
     expect(code).toBe(1008);
     expect(service.listCompanions()).toEqual([]);
+  });
+
+  it("closes a remote bridge that never says hello", async () => {
+    const service = new ControlService();
+    const socket = await connect(new BridgeManager({ service, token: TOKEN }), { keepAliveMs: 50 });
+    const [code] = await once(socket, "close");
+    expect([1006, 1008]).toContain(code);
+  });
+
+  it("keeps a remote bridge that answers pings and drops one that stops", async () => {
+    const service = new ControlService();
+    const manager = new BridgeManager({ service, token: TOKEN });
+    const healthy = await connect(manager, { keepAliveMs: 40 });
+    healthy.send(JSON.stringify(hello()));
+    await waitFor(() => service.listCompanions().some((companion) => companion.connected));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(healthy.readyState).toBe(WebSocket.OPEN);
+    expect(service.listCompanions().find((companion) => companion.id === "codex-forge")?.connected).toBe(true);
+
+    const silent = await connect(manager, { keepAliveMs: 40 }, { autoPong: false });
+    silent.send(JSON.stringify(helloNeoforge()));
+    await waitFor(() => service.listCompanions().some((companion) => companion.id === "codex-neoforge" && companion.connected));
+    await once(silent, "close");
+    await waitFor(() => service.listCompanions().find((companion) => companion.id === "codex-neoforge")?.connected === false);
   });
 
   it("runs a Forge task through the authenticated WebSocket", async () => {

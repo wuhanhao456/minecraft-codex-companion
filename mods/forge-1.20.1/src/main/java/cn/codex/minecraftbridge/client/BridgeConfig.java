@@ -99,7 +99,7 @@ public final class BridgeConfig {
     }
 
     public boolean isReady() {
-        return isLoopbackBridgeUrl(serverUrl) && token != null && token.length() >= 16;
+        return isSupportedBridgeUrl(serverUrl) && token != null && token.length() >= 16;
     }
 
     boolean sameValues(BridgeConfig other) {
@@ -153,6 +153,28 @@ public final class BridgeConfig {
         npcMaterialMode = source.npcMaterialMode;
         npcSkinPath = source.npcSkinPath;
         keepSingleplayerRunningInBackground = source.keepSingleplayerRunningInBackground;
+    }
+
+    /**
+     * The bridge endpoint may be the local control program (ws://127.0.0.1:8765/bridge)
+     * or a control program on another machine, for example one on the same LAN
+     * (ws://192.168.1.20:8766/bridge) or behind a TLS proxy (wss://host/bridge).
+     * The bridge token in the hello message authenticates either way.
+     */
+    static boolean isSupportedBridgeUrl(String value) {
+        if (value == null || value.isBlank()) return false;
+        try {
+            URI uri = URI.create(value);
+            String scheme = uri.getScheme();
+            if (!"ws".equalsIgnoreCase(scheme) && !"wss".equalsIgnoreCase(scheme)) return false;
+            if (uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) return false;
+            if (!"/bridge".equals(uri.getPath())) return false;
+            if (uri.getPort() == 0 || uri.getPort() < -1 || uri.getPort() > 65535) return false;
+            String host = LoopbackWebSocketClient.connectionHost(uri);
+            return host != null && !host.isBlank();
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
     }
 
     static boolean isLoopbackBridgeUrl(String value) {
