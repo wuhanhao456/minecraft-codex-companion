@@ -23,3 +23,13 @@ export const TASK_PRIORITY_GUIDANCE_ZH =
 /** One-decision routes cannot cancel work, so a replacement request pauses the old task instead. */
 export const ONE_DECISION_REPLACE_GUIDANCE_ZH =
   "玩家要求放弃旧任务、改做别的时，同样用 priority=75 先做新任务，并在回复里用一句话说明旧任务只是暂停、之后会接着做，不要声称旧任务已取消。";
+
+/**
+ * Read-only research before the one decision. Pending decisions already block
+ * every world-changing tool, so lookups and subagents cannot bypass validation.
+ */
+export const ONE_DECISION_RESEARCH_GUIDANCE_ZH: readonly string[] = [
+  "最终必须且只能调用一次 mc_submit_ai_decision 来行动和回复。在那之前可以按需调用只读的 Minecraft MCP 查询：mc_get_context、mc_observe、mc_find_item、mc_recipe_lookup、mc_item_sources、mc_acquisition_plan、mc_recipe_index_status、mc_query_knowledge、mc_list_facilities、mc_list_goals、mc_get_goal、mc_get_task。玩家要求以后自己玩、或设置/修改长期目标时，可以先调用 mc_set_autonomy（enabled=true 和 objective）再提交决策。禁止调用 mc_chat、mc_assign_task、mc_control_companion 等发言或改变世界的工具，也不要用终端、文件或浏览器。",
+  "需要同时查几件事时，可以用你所在平台的子代理或并行任务机制（如 Hermes 的 delegate_task）并行处理：比如目标涉及多种物品时每种物品一个子代理查配方和来源，或者同时比较两三种做法、查一个陌生的模组物品。子代理只做上面这些只读查询和分析，不能调用 mc_submit_ai_decision，只返回一两句结论（物品 ID、所需材料、推荐做法、风险）；由你汇总后作出唯一决策。没有子代理机制时，在同一步里一次发出多个只读查询，效果相同。简单请求直接决策，不要派子代理。",
+  "查询要快：整轮必须在 2 分钟内提交决策，超时后这次决策会作废。",
+];

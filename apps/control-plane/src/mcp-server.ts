@@ -1,6 +1,8 @@
 import {
   aiTaskDecisionResultSchema,
   aiTaskDecisionSchema,
+  autonomySettingsDraftSchema,
+  autonomySettingsSchema,
   buildBlockSchema,
   buildImportRequestSchema,
   buildPlanSchema,
@@ -588,6 +590,35 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
   }, async (input) => handleTool(async () => {
     const facility = await control.registerFacility(input);
     return success({ facility }, `设施已记录：${facility.name}。`);
+  }));
+
+  function requireAutonomy() {
+    if (!control.getAutonomySettings || !control.updateAutonomySettings) {
+      throw new ControlError({ code: "AUTONOMY_UNSUPPORTED", message: "当前控制服务不支持自主游玩设置", statusCode: 409 });
+    }
+    return { get: control.getAutonomySettings.bind(control), update: control.updateAutonomySettings.bind(control) };
+  }
+
+  server.registerTool("mc_get_autonomy", {
+    title: "Get autonomous-play settings",
+    description: "Read the standing long-term objective and whether the companion plays on its own when idle (enabled) and re-plans after a failed task (wakeOnFailure).",
+    outputSchema: { settings: autonomySettingsSchema },
+    annotations: READ_ONLY,
+  }, async () => handleTool(async () => {
+    const settings = await requireAutonomy().get();
+    return success({ settings });
+  }));
+
+  server.registerTool("mc_set_autonomy", {
+    title: "Set autonomous-play settings",
+    description: "Change the standing long-term objective or switch autonomous play on/off when the player asks (for example '以后你自己玩，目标是打败末影龙'). With enabled=true the control service wakes the AI to choose the next step whenever the companion has been idle for idleSeconds; wakeOnFailure wakes it once per failed task to fix the cause.",
+    inputSchema: autonomySettingsDraftSchema.shape,
+    outputSchema: { settings: autonomySettingsSchema },
+    annotations: MUTATING,
+  }, async (input) => handleTool(async () => {
+    assertNoSensitiveData(input, "mc_set_autonomy arguments");
+    const settings = await requireAutonomy().update(input);
+    return success({ settings }, settings.enabled ? `自主游玩已开启：${settings.objective}` : "自主游玩已关闭。");
   }));
 
   server.registerTool("mc_control_companion", {

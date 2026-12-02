@@ -46,13 +46,32 @@ For an unfamiliar or modded item, resolve it before assigning work: `mc_find_ite
 
 ## Keep Playing Until The Objective Is Done
 
-When you drive a companion directly (for example from a Hermes CLI/Telegram session or a Codex or Claude session with these MCP tools), behave like a player who keeps working, not like a one-shot command runner.
+When you drive a companion directly (for example from a Hermes CLI/Telegram session or a Codex session with these MCP tools), behave like a player who keeps working, not like a one-shot command runner.
 
 1. Hold one standing objective: the player's latest request, expressed as one or more Agent v2 goals. The goal journal (`mc_list_goals`, `mc_get_goal`) is the source of truth across turns and restarts, not your memory.
 2. Loop: `mc_get_context` -> if a task is running, `mc_wait_task` (it returns after at most 20 seconds) or read `mc_get_goal`; if nothing is running and the objective is not met, call `mc_advance_goal` or assign the next typed task; repeat. Queuing one task is not the end of the work.
 3. Between iterations, check for new player chat (see below) so a change of plan is picked up within one loop.
 4. Send `mc_chat` only at milestones: started, a major step finished, blocked, or done. Do not narrate every poll.
 5. Stop the loop only when the objective is verified done with evidence from `mc_observe`, the player says stop or pause, or you need a decision only the player can make. In that case ask once in chat and wait for the answer instead of guessing.
+
+## Autonomous Play And Long-Term Objectives
+
+The companion app can also drive the AI without player chat. Its autonomy scheduler wakes the configured AI (built-in Codex/Claude, Hermes, or Antigravity) once after each failed task so it can fix the cause, and, when autonomous play is enabled, whenever the companion has been idle (no queued or running task, not told to stay or guard) for `idleSeconds`. Each autonomous turn carries a briefing: the reason, the standing objective, vitals, and the most recent tasks.
+
+- Read and change the standing objective with `mc_get_autonomy` / `mc_set_autonomy`. When the player says something like "以后你自己玩，目标是打败末影龙", call `mc_set_autonomy` with `enabled: true` and that `objective`. Players can also type `长期目标：…`, `开启自主模式`, `关闭自主模式`, or `长期目标是什么` in game.
+- On an autonomous turn, act like a player who decided what to do next: commit one concrete task or skill toward the objective, never `clarify`, and say in one line what you are about to do. Fix the cause of a failure before retrying; after two identical failures, change approach or work on another part of the objective.
+- Autonomous turns may use any audited built-in skill or confirmed blueprint, explore, mine, clear hostile mobs, and cast spells without asking first. They still never attack players or tamed pets and never dismantle the player's own builds or containers.
+- An emergency stop keeps the companion still until the player speaks again.
+
+## Parallel Work With Subagents
+
+Use parallel helpers when one decision depends on several independent lookups. Keep simple requests single-threaded.
+
+- **Good uses:** resolving recipes and sources for several items at once (one helper per item running `mc_find_item` -> `mc_recipe_lookup` / `mc_item_sources` / `mc_acquisition_plan`); comparing two or three approaches (for example strip-mining versus caving for diamonds); researching an unfamiliar modded item or machine; planning a large build's materials while another helper checks storage and facilities; and, with several companions, one helper per companion, each with its own `owner` lease.
+- **Hard rules:** helpers use read-only tools only, unless a helper owns a separate companion's lease. Exactly one writer per companion. A helper returns a short structured result (item ids, materials, recommended approach, risks) and never sends chat. The main agent merges the results and makes the only world-changing decision for its companion.
+- **How, per client:** Codex uses its subagents when they are enabled, otherwise parallel tool calls; Hermes Agent uses `delegate_task`. Without either, issue the independent read-only MCP calls together in one step, which gives the same parallelism.
+- **One-decision routes** (Hermes or Antigravity auto-triggered from game chat, `mc_submit_ai_decision`): read-only lookups and subagents are allowed before the single decision, but the whole turn must finish within about two minutes or the decision expires. Only the main agent calls `mc_submit_ai_decision`.
+- **Built-in Codex/Claude planner** has no tools. Its parallel equivalent is the `multi-agent` free-chat target: a Codex planner and a Claude critic advise in parallel and one coordinator decides. Autonomous turns use that path too when it is selected.
 
 ## Failure Recovery And Stuck Checks
 

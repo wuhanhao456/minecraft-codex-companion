@@ -8,6 +8,8 @@ import type {
   BuildPlanDraft,
   BuildImportRequest,
   ChatMessage,
+  AutonomySettings,
+  AutonomySettingsDraft,
   ChatSettings,
   ChatSettingsDraft,
   Companion,
@@ -51,6 +53,7 @@ import { isTerminalTask, type AgentAdvanceResult, type AiDecisionMutationOptions
 import { AgentJournal, type AgentJournalState } from "./agent-journal.js";
 import { BuildPlanStore } from "./build-plan-store.js";
 import { importBuildDraft } from "./build-importer.js";
+import { AutonomySettingsStore } from "./autonomy.js";
 import { ChatSettingsStore } from "./chat-settings-store.js";
 import { DeclarativeSkillStore } from "./declarative-skill-store.js";
 import { ControlError } from "./errors.js";
@@ -337,6 +340,7 @@ export class ControlService {
   readonly buildPlans = new BuildPlanStore();
   readonly skills: DeclarativeSkillStore;
   readonly chatSettings: ChatSettingsStore;
+  readonly autonomy: AutonomySettingsStore;
   readonly #companions = new Map<string, RuntimeCompanion>();
   readonly #recipeCaches = new Map<string, RecipeQueryCache>();
   readonly #tasks = new Map<string, TaskRecord>();
@@ -357,9 +361,11 @@ export class ControlService {
     stateDirectory?: string;
     skills?: DeclarativeSkillStore;
     chatSettings?: ChatSettingsStore;
+    autonomy?: AutonomySettingsStore;
   } = {}) {
     this.skills = options.skills ?? new DeclarativeSkillStore(options.stateDirectory);
     this.chatSettings = options.chatSettings ?? new ChatSettingsStore(options.stateDirectory);
+    this.autonomy = options.autonomy ?? new AutonomySettingsStore(options.stateDirectory);
     this.#taskJournal = new TaskJournal(options.stateDirectory);
     this.#agentJournal = new AgentJournal(options.stateDirectory);
     this.#agentState = this.#agentJournal.load();
@@ -478,6 +484,23 @@ export class ControlService {
       ...(options.maxDepth !== undefined ? { maxDepth: options.maxDepth } : {}),
       ...(options.maxQueries !== undefined ? { maxQueries: options.maxQueries } : {}),
     });
+  }
+
+  getAutonomySettings(): Promise<AutonomySettings> {
+    return this.autonomy.get();
+  }
+
+  async updateAutonomySettings(input: AutonomySettingsDraft): Promise<AutonomySettings> {
+    const settings = await this.autonomy.update(input);
+    this.events.publish({
+      type: "system",
+      companionId: null,
+      message: settings.enabled
+        ? `自主游玩已开启，长期目标：${settings.objective}`
+        : `自主游玩已关闭；任务失败后${settings.wakeOnFailure ? "仍会" : "不会"}唤醒 AI 重新规划`,
+      data: { autonomy: true, enabled: settings.enabled, wakeOnFailure: settings.wakeOnFailure },
+    });
+    return settings;
   }
 
   getChatSettings(companionId?: string): Promise<ChatSettings> {
@@ -1781,7 +1804,12 @@ export class ControlService {
       });
     });
     this.#persistTaskState();
-    this.events.publish({ type: "warning", companionId: null, message: disconnect ? "所有角色已急停并断开" : "所有角色已急停" });
+    this.events.publish({
+      type: "warning",
+      companionId: null,
+      message: disconnect ? "所有角色已急停并断开" : "所有角色已急停",
+      data: { emergencyStop: true },
+    });
   }
 
   #describeRuntime(runtime: RuntimeCompanion): Companion {

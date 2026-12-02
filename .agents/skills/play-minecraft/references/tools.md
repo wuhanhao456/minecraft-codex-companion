@@ -21,6 +21,8 @@
 | `mc_item_sources` | List loot tables (blocks, mobs, chests, fishing, archaeology) that can drop an item. |
 | `mc_recipe_index_status` | Report recipe/loot index counts, KubeJS presence, and JEI/EMI availability. |
 | `mc_acquisition_plan` | Expand an item into raw materials, recipes, workstations, and non-NPC steps; advisory only. |
+| `mc_get_autonomy` | Read the standing long-term objective and autonomous-play switches. |
+| `mc_set_autonomy` | Set the long-term objective or turn idle autonomy / failure re-planning on or off. |
 | `mc_list_facilities` | List remembered homes, storage, workstations, farms, ranches, mines, builds, redstone facilities, and dragon landing areas. |
 | `mc_register_facility` | Register a reusable in-world facility after observation or construction. |
 | `mc_list_skills` | List built-in and learned declarative routines. |

@@ -403,6 +403,37 @@ describe("CodexDriver", () => {
     expect(smart.fake.started.policies).toHaveLength(0);
   });
 
+  it("plans an autonomous turn with the smart planner even in stable mode", async () => {
+    const { service, fake, driver } = await createHarness("mc-codex-autonomy-");
+    await configureChat(service, { actionMode: "stable", tokenBudget: 512 });
+    fake.started.plannerDecision = {
+      type: "skill",
+      reply: "我去砍点木头备用。",
+      summary: "自主采集木头",
+      skillId: "life.gather-and-deliver",
+      arguments: { itemId: "#minecraft:logs", count: 8, player: "PlayerOne" },
+    };
+    const request = await driver.enqueue({
+      companionId: "codex-sim",
+      sender: "PlayerOne",
+      // Looks like a local command; an autonomous turn must still reach the planner.
+      message: "撸点木头",
+      autonomy: {
+        reason: "idle",
+        objective: "打败末影龙",
+        situation: "已空闲约 90 秒",
+        recentTasks: [],
+      },
+    });
+    await waitForRequest(driver, request.id);
+    expect(fake.started.plannerPrompts).toHaveLength(1);
+    const prompt = String(fake.started.plannerPrompts[0]);
+    expect(prompt).toContain("Autonomous turn");
+    expect(prompt).toContain("打败末影龙");
+    expect(prompt).not.toContain("Player message JSON");
+    expect(service.listTasks()).toHaveLength(1);
+  });
+
   it("decodes an envelope-wrapped smart chat decision without creating a task", async () => {
     const { service, fake, driver } = await createHarness("mc-codex-smart-envelope-");
     await configureChat(service, { actionMode: "smart", tokenBudget: 512 });

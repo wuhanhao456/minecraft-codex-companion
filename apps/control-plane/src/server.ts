@@ -10,9 +10,12 @@ import { z } from "zod";
 import {
   aiProviderDraftSchema,
   aiTaskDecisionSchema,
+  autonomySettingsDraftSchema,
   buildImportRequestSchema,
   buildPlanDraftSchema,
   chatSettingsDraftSchema,
+  type ChatMessage,
+  type ChatSettings,
   companionActionSchema,
   declarativeSkillDraftSchema,
   facilityRecordSchema,
@@ -21,6 +24,12 @@ import {
   taskSpecSchema,
 } from "@mc/protocol";
 import { AiProviderStore } from "./ai-provider-store.js";
+import {
+  AutonomyScheduler,
+  autonomySyntheticMessage,
+  parseAutonomyCommand,
+  type AutonomyBriefing,
+} from "./autonomy.js";
 import {
   AntigravityAgentBridge,
   isAntigravityRecoveryMessage,
@@ -180,6 +189,10 @@ const bridgeManager = new BridgeManager({
       }
       return true;
     }
+    if (configuredPlayer) {
+      autonomyScheduler.notePlayerActivity(message.companionId);
+      if (await handleAutonomyCommand(message.companionId, message.message)) return true;
+    }
     const directedAntigravity = message.message.match(ANTIGRAVITY_DIRECTED_MESSAGE);
     const directedHermes = directedAntigravity ? null : message.message.match(HERMES_DIRECTED_MESSAGE);
     const directedText = directedAntigravity?.[1] ?? directedHermes?.[1];
@@ -211,70 +224,148 @@ const bridgeManager = new BridgeManager({
         Boolean(directedText),
       );
       if (!recorded) return false;
-      const owner = externalAgent === "hermes" ? HERMES_OWNER : "antigravity-autoplay";
-      // Smart-mode decisions are one-use and expire. Build them when the turn
-      // actually starts so time spent queued behind earlier turns does not
-      // consume the decision's lifetime or hand the agent a stale pose.
-      let interactionId: string | undefined;
-      const buildContext = () => {
-        if (settings.actionMode !== "smart") return undefined;
-        const snapshot = service.getSnapshot(recorded.companionId);
-        const activeTaskId = service.getCompanion(recorded.companionId).activeTaskId;
-        let activeTask: { kind: string; status: string; progress: number } | undefined;
-        try {
-          const task = activeTaskId ? service.getTask(activeTaskId) : undefined;
-          if (task) activeTask = { kind: task.spec.kind, status: task.status, progress: Math.round(task.progress * 100) / 100 };
-        } catch {
-          // A task that was pruned between the two reads is simply not reported.
-        }
-        interactionId = service.beginAiDecision(recorded, owner);
-        return {
-          interactionId,
-          capabilityCatalog: [
-            ...service.listSkills().map((skill) => (
-              `skill ${skill.id}: ${skill.name}; parameters=${skill.parameters.map((parameter) => parameter.name).join(",") || "none"}`
-            )),
-            ...service.listBuildPlans().filter((plan) => plan.confirmed).map((plan) => (
-              `build ${plan.id}: ${plan.name}; blocks=${plan.blocks.length}`
-            )),
-          ],
-          snapshot: { dimension: snapshot.dimension, position: snapshot.position, yaw: snapshot.yaw },
-          ...(activeTask ? { activeTask } : {}),
-        };
-      };
-      if (externalAgent === "hermes") {
-        void hermesAgent.trigger(recorded, settings, buildContext).catch(async (caught) => {
-          if (interactionId) service.cancelAiDecision(interactionId);
-          const failure = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
-          const code = caught instanceof HermesAgentError ? caught.code : "HERMES_TURN_FAILED";
-          app.log.warn({ component: "hermes-autoplay", code, failure }, "Hermes auto trigger failed");
-          service.events.publish({ type: "warning", companionId: recorded.companionId, message: failure });
-          await service.sendChat(recorded.companionId, failure, HERMES_OWNER).catch(() => undefined);
-        });
-        return true;
-      }
-      const context = buildContext();
-      void antigravityAgent.trigger(recorded, settings, context).catch(async (caught) => {
-        if (interactionId) service.cancelAiDecision(interactionId);
-        const normalized = normalizeAntigravityAutoTriggerFailure(caught);
-        const failure = redactSensitiveText(normalized.message);
-        if (!normalized.notifyPlayer) {
-          app.log.debug({ component: "antigravity-autoplay", code: normalized.code }, "Antigravity retry suppressed");
-          return;
-        }
-        app.log.warn({ component: "antigravity-autoplay", code: normalized.code, failure }, "Antigravity auto trigger failed");
-        service.events.publish({
-          type: "warning",
-          companionId: recorded.companionId,
-          message: failure,
-        });
-        await service.sendChat(recorded.companionId, failure, "antigravity-autoplay").catch(() => undefined);
-      });
+      dispatchExternalAgentTurn(externalAgent, recorded, settings);
       return true;
     }
     return false;
   },
 });
+
+/**
+ * Starts one Hermes or Antigravity turn for a recorded message. Autonomous turns
+ * always use the one-decision smart route and never chat a failure to the player:
+ * the autonomy scheduler backs off instead.
+ */
+function dispatchExternalAgentTurn(
+  externalAgent: ExternalAgentRoute,
+  recorded: ChatMessage,
+  settings: ChatSettings,
+  autonomy?: AutonomyBriefing,
+): void {
+  const owner = externalAgent === "hermes" ? HERMES_OWNER : "antigravity-autoplay";
+  const turnSettings: ChatSettings = autonomy ? { ...settings, actionMode: "smart" } : settings;
+  // Smart-mode decisions are one-use and expire. Build them when the turn
+  // actually starts so time spent queued behind earlier turns does not
+  // consume the decision's lifetime or hand the agent a stale pose.
+  let interactionId: string | undefined;
+  const buildContext = () => {
+    if (turnSettings.actionMode !== "smart") return undefined;
+    const snapshot = service.getSnapshot(recorded.companionId);
+    const activeTaskId = service.getCompanion(recorded.companionId).activeTaskId;
+    let activeTask: { kind: string; status: string; progress: number } | undefined;
+    try {
+      const task = activeTaskId ? service.getTask(activeTaskId) : undefined;
+      if (task) activeTask = { kind: task.spec.kind, status: task.status, progress: Math.round(task.progress * 100) / 100 };
+    } catch {
+      // A task that was pruned between the two reads is simply not reported.
+    }
+    interactionId = service.beginAiDecision(recorded, owner);
+    return {
+      interactionId,
+      capabilityCatalog: [
+        ...service.listSkills().map((skill) => (
+          `skill ${skill.id}: ${skill.name}; parameters=${skill.parameters.map((parameter) => parameter.name).join(",") || "none"}`
+        )),
+        ...service.listBuildPlans().filter((plan) => plan.confirmed).map((plan) => (
+          `build ${plan.id}: ${plan.name}; blocks=${plan.blocks.length}`
+        )),
+      ],
+      snapshot: { dimension: snapshot.dimension, position: snapshot.position, yaw: snapshot.yaw },
+      ...(activeTask ? { activeTask } : {}),
+      ...(autonomy ? { autonomy } : {}),
+    };
+  };
+  if (externalAgent === "hermes") {
+    void hermesAgent.trigger(recorded, turnSettings, buildContext).catch(async (caught) => {
+      if (interactionId) service.cancelAiDecision(interactionId);
+      const failure = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
+      const code = caught instanceof HermesAgentError ? caught.code : "HERMES_TURN_FAILED";
+      app.log.warn({ component: "hermes-autoplay", code, failure }, "Hermes auto trigger failed");
+      service.events.publish({ type: "warning", companionId: recorded.companionId, message: failure });
+      if (!autonomy) await service.sendChat(recorded.companionId, failure, HERMES_OWNER).catch(() => undefined);
+    });
+    return;
+  }
+  const context = buildContext();
+  void antigravityAgent.trigger(recorded, turnSettings, context).catch(async (caught) => {
+    if (interactionId) service.cancelAiDecision(interactionId);
+    const normalized = normalizeAntigravityAutoTriggerFailure(caught);
+    const failure = redactSensitiveText(normalized.message);
+    if (!normalized.notifyPlayer) {
+      app.log.debug({ component: "antigravity-autoplay", code: normalized.code }, "Antigravity retry suppressed");
+      return;
+    }
+    app.log.warn({ component: "antigravity-autoplay", code: normalized.code, failure }, "Antigravity auto trigger failed");
+    service.events.publish({
+      type: "warning",
+      companionId: recorded.companionId,
+      message: failure,
+    });
+    if (!autonomy) await service.sendChat(recorded.companionId, failure, "antigravity-autoplay").catch(() => undefined);
+  });
+}
+
+const autonomyScheduler = new AutonomyScheduler({
+  control: {
+    listCompanions: () => service.listCompanions(),
+    listTasks: () => service.listTasks(),
+    listGoals: () => service.listGoals(),
+    getChatSettings: (companionId) => service.getChatSettings(companionId),
+    getAutonomySettings: () => service.getAutonomySettings(),
+  },
+  wake: async (companionId, briefing, settings) => {
+    const message = autonomySyntheticMessage(briefing);
+    const route: ExternalAgentRoute | null = settings.target === "antigravity-mcp"
+      ? "antigravity"
+      : settings.target === "hermes-agent" ? "hermes" : null;
+    if (route) {
+      const recorded = await service.recordIncomingChat(
+        { companionId, sender: settings.playerName, message, at: new Date().toISOString() },
+        true,
+      );
+      if (!recorded) throw new Error("自主唤醒没有找到配置的玩家");
+      dispatchExternalAgentTurn(route, recorded, settings, briefing);
+      return;
+    }
+    await codexDriver.enqueue({ companionId, sender: settings.playerName, message, autonomy: briefing });
+  },
+  onWake: (companionId, briefing) => service.events.publish({
+    type: "system",
+    companionId,
+    message: briefing.reason === "task-failed" ? "任务失败，已唤醒 AI 重新规划" : "同伴空闲，已唤醒 AI 按长期目标自主行动",
+    data: { autonomy: true, reason: briefing.reason },
+  }),
+  onError: (companionId, error) => service.events.publish({
+    type: "warning",
+    companionId,
+    message: `自主唤醒失败：${redactSensitiveText(error instanceof Error ? error.message : String(error))}`,
+  }),
+});
+service.events.subscribe((event) => {
+  if (event.data?.emergencyStop === true) autonomyScheduler.noteEmergencyStop();
+});
+autonomyScheduler.start();
+app.addHook("onClose", async () => { autonomyScheduler.stop(); });
+
+async function handleAutonomyCommand(companionId: string, text: string): Promise<boolean> {
+  const command = parseAutonomyCommand(text);
+  if (!command) return false;
+  let reply: string;
+  if (command.kind === "query") {
+    const current = await service.getAutonomySettings();
+    reply = `长期目标：${current.objective}（自主模式${current.enabled ? "已开启" : "未开启"}）`;
+  } else if (command.kind === "disable") {
+    await service.updateAutonomySettings({ enabled: false });
+    reply = "好，我不再自己找事做了，有需要叫我。";
+  } else {
+    const updated = await service.updateAutonomySettings(
+      command.kind === "set-objective" ? { enabled: true, objective: command.objective } : { enabled: true },
+    );
+    reply = `好，没事做的时候我会自己朝这个目标努力：${updated.objective}`;
+  }
+  await service.sendChat(companionId, reply.slice(0, 256), "autonomy", { phase: "chat" });
+  return true;
+}
 
 await app.register(cors, {
   origin: [/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/],
@@ -308,6 +399,8 @@ app.post<{ Body: { title?: string } }>("/api/antigravity/bind", async (request) 
 app.post("/api/antigravity/bind-latest", async () => antigravityAgent.bindLatestConversation());
 app.post("/api/antigravity/recover", async () => antigravityAgent.recoverBoundConversation());
 app.get("/api/hermes/status", async () => hermesAgent.status());
+app.get("/api/autonomy", async () => service.getAutonomySettings());
+app.put("/api/autonomy", async (request) => service.updateAutonomySettings(autonomySettingsDraftSchema.parse(request.body ?? {})));
 app.post("/api/hermes/reset-session", async () => hermesAgent.resetSession());
 
 app.get("/api/companions", async () => ({ companions: service.listCompanions() }));

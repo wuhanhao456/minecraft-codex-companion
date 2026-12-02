@@ -1,4 +1,6 @@
 import type {
+  AutonomySettings,
+  AutonomySettingsDraft,
   AiTaskDecision,
   AiTaskDecisionResult,
   BuildPlan,
@@ -68,6 +70,8 @@ export interface MinecraftControlApi {
   getSnapshot(id: string): WorldSnapshot | Promise<WorldSnapshot>;
   getChatSettings(companionId?: string): ChatSettings | Promise<ChatSettings>;
   updateChatSettings(input: ChatSettingsDraft): ChatSettings | Promise<ChatSettings>;
+  getAutonomySettings?(): AutonomySettings | Promise<AutonomySettings>;
+  updateAutonomySettings?(input: AutonomySettingsDraft): AutonomySettings | Promise<AutonomySettings>;
   submitAiDecision(interactionId: string, decision: AiTaskDecision): AiTaskDecisionResult | Promise<AiTaskDecisionResult>;
   submitGoal(companionId: string, spec: GoalSpec, owner?: string): GoalRecord | Promise<GoalRecord>;
   listGoals(): GoalRecord[] | Promise<GoalRecord[]>;
