@@ -40,7 +40,7 @@
 
 ## 方式 A：在 DSH 里手动加入 Minecraft MCP
 
-在 Dashboard 选中 DSH 响应端后点击“复制 DSH 补丁”，或使用 AgentKit 中的 `dsh-patch.example.yml`：
+在 Dashboard 选中 DSH 响应端后点击“复制 DSH 补丁”，或使用 AgentKit 中的 `dsh-patch.example.yaml`：
 
 ```yaml
 - insert:
@@ -53,7 +53,7 @@
         toolCallTimeoutMs: 120000
 ```
 
-启动时用 `--patch` 加载：`dsh --profile headless --patch dsh-patch.example.yml "看看 Minecraft 里的同伴在干嘛"`。Web UI 也可以在“设置 → MCP”里添加同一个 Streamable HTTP 地址。把本仓库的 `.agents/skills/play-minecraft` 放进工作目录的 `.agents/skills/` 或 `~/.dsh/skills/`，DSH 就会加载这个 Skill。
+启动时用 `--patch` 加载：`dsh --profile headless --patch dsh-patch.example.yaml "看看 Minecraft 里的同伴在干嘛"`。Web UI 也可以在“设置 → MCP”里添加同一个 Streamable HTTP 地址。把本仓库的 `.agents/skills/play-minecraft` 放进工作目录的 `.agents/skills/` 或 `~/.dsh/skills/`，DSH 就会加载这个 Skill。
 
 ## 可选环境变量
 

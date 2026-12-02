@@ -23,7 +23,7 @@ skill/play-minecraft/agents/openai.yaml
 skill/play-minecraft/references/tools.md
 mcp-config.example.json
 hermes-config.example.yaml
-dsh-patch.example.yml
+dsh-patch.example.yaml
 manifest.json
 SHA256SUMS.txt
 LICENSE
@@ -36,7 +36,7 @@ README.zh-CN.md
 - `agents/openai.yaml`: UI metadata and MCP dependency for compatible Skill clients.
 - `mcp-config.example.json`: a Streamable HTTP MCP example restricted to `127.0.0.1`.
 - `hermes-config.example.yaml`: the same loopback MCP entry in Hermes Agent `config.yaml` format, plus the API Server settings for in-game chat.
-- `dsh-patch.example.yml`: the same loopback MCP entry as a DeepSeek harness (DSH) `--patch` file.
+- `dsh-patch.example.yaml`: the same loopback MCP entry as a DeepSeek harness (DSH) `--patch` file.
 - `SHA256SUMS.txt`: SHA-256 for every packaged file.
 
 ### Prerequisites
@@ -90,7 +90,7 @@ This is a loopback endpoint that reaches only the Companion service on the curre
 - **Codex:** add the MCP server after importing the Skill, reload the task, and confirm that `mc_list_companions` is present.
 - **Claude or Claude-compatible clients:** add a Streamable HTTP server in the client's MCP settings. If its JSON schema differs, preserve the server name and URL semantics while using the client's documented field names.
 - **Hermes Agent (Nous Research):** merge `hermes-config.example.yaml` into Hermes `config.yaml` and run `/reload mcp`. To let Minecraft `T` chat wake Hermes, also set `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in Hermes `.env`, add a Hermes Agent profile in the Dashboard, and choose Hermes Agent as the free-chat target (or prefix a message with `@hermes`). Hermes runs natively on Windows; see `docs/HERMES-AGENT.zh-CN.md` in the source repository.
-- **DeepSeek harness (DSH):** install `dsh` and configure a DeepSeek key, then choose DSH as the free-chat target in the Dashboard (or prefix a message with `@dsh`). The control service generates the patch and continues one DSH session. To drive the companion from your own DSH session, start it with `dsh --patch dsh-patch.example.yml`. See `docs/DSH-AGENT.zh-CN.md` in the source repository.
+- **DeepSeek harness (DSH):** install `dsh` and configure a DeepSeek key, then choose DSH as the free-chat target in the Dashboard (or prefix a message with `@dsh`). The control service generates the patch and continues one DSH session. To drive the companion from your own DSH session, start it with `dsh --patch dsh-patch.example.yaml`. See `docs/DSH-AGENT.zh-CN.md` in the source repository.
 - **Antigravity:** select Antigravity MCP in the Dashboard, use the safe configuration merge, and bind one existing conversation by its full title. The binding reuses that conversation and persona until a local rotation limit is reached; it must not create one conversation per Minecraft message.
 
 After connection, ask the AI to use this sequence:
