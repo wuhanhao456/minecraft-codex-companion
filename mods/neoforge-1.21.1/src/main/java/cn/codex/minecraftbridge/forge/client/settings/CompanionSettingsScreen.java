@@ -210,14 +210,15 @@ public final class CompanionSettingsScreen extends Screen {
     private void onSourceChanged(SettingsSources.Source source) {
         boolean finished = source.state == SettingsSources.State.READY || source.state == SettingsSources.State.UNAVAILABLE;
         boolean wasSave = finished && savingSources.remove(source.id);
+        Map<String, JsonElement> sent = wasSave ? submitted.remove(source.id) : null;
+        boolean keepAll = !wasSave || source.lastErrors.containsKey("*");
         Set<String> keep = new java.util.HashSet<>();
-        if (!wasSave || source.lastErrors.containsKey("*")) {
+        for (SettingsField field : fieldsBySource.getOrDefault(source.id, List.of())) {
+            if (!field.isDirty()) continue;
             // A plain (re)load keeps every edit the player has not applied yet, and so does a
             // save that failed as a whole (file not writable, disconnected, timed out), so the
-            // player can retry without typing everything again.
-            for (SettingsField field : fieldsBySource.getOrDefault(source.id, List.of())) {
-                if (field.isDirty()) keep.add(field.key);
-            }
+            // player can retry. After a save, edits made while it was in flight are kept too.
+            if (keepAll || sent == null || !java.util.Objects.equals(sent.get(field.key), field.pending)) keep.add(field.key);
         }
         refreshFields(source, keep);
         if (wasSave) {
@@ -240,6 +241,8 @@ public final class CompanionSettingsScreen extends Screen {
     }
 
     private final Set<String> savingSources = new java.util.HashSet<>();
+    /** The values each saving source was sent, to tell them apart from edits made while it saved. */
+    private final Map<String, Map<String, JsonElement>> submitted = new HashMap<>();
 
     private List<SettingsField> allFields() {
         List<SettingsField> all = new ArrayList<>();
@@ -274,10 +277,17 @@ public final class CompanionSettingsScreen extends Screen {
         Map<SettingsSources.Source, JsonObject> patches = new LinkedHashMap<>();
         for (SettingsSources.Source source : sources) {
             JsonObject patch = new JsonObject();
+            Map<String, JsonElement> sent = new HashMap<>();
             for (SettingsField field : fieldsBySource.getOrDefault(source.id, List.of())) {
-                if (field.isDirty() && !field.readOnly) patch.add(field.key, field.pending);
+                if (field.isDirty() && !field.readOnly) {
+                    patch.add(field.key, field.pending.deepCopy());
+                    sent.put(field.key, field.pending.deepCopy());
+                }
             }
-            if (!patch.isEmpty()) patches.put(source, patch);
+            if (!patch.isEmpty()) {
+                patches.put(source, patch);
+                submitted.put(source.id, sent);
+            }
         }
         if (patches.isEmpty()) {
             if (close) minecraft.setScreen(parent);
