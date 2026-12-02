@@ -42,6 +42,7 @@ import { ControlService } from "./control-service.js";
 import { registerDashboardAssets } from "./dashboard-static.js";
 import { ControlError } from "./errors.js";
 import { GameEventReactor, respondToGameEvents } from "./game-event-reactor.js";
+import { applyBridgeSettings, describeBridgeSettings } from "./bridge-settings.js";
 import {
   HERMES_OWNER,
   HermesAgentBridge,
@@ -180,6 +181,72 @@ const bridgeManager = new BridgeManager({
   service,
   token: bridgeToken,
   onGameEvent: (event) => gameEventReactor.handle(event),
+  onSettingsRequest: async (request) => {
+    const dependencies = {
+      getChatSettings: (id?: string) => service.getChatSettings(id),
+      updateChatSettings: (input: Parameters<typeof service.updateChatSettings>[0]) => service.updateChatSettings(input),
+      getAutonomySettings: () => service.getAutonomySettings(),
+      updateAutonomySettings: (input: Parameters<typeof service.updateAutonomySettings>[0]) => service.updateAutonomySettings(input),
+      providers: aiProviders,
+    };
+    if (request.action === "get") {
+      return {
+        type: "settings-response",
+        requestId: request.requestId,
+        ok: true,
+        descriptor: await describeBridgeSettings(dependencies, request.companionId),
+      };
+    }
+    const result = await applyBridgeSettings(dependencies, request.companionId, request.patch ?? {});
+    const failed = Object.keys(result.errors).length;
+    if (Object.keys(request.patch ?? {}).length > failed) {
+      service.events.publish({
+        type: "system",
+        companionId: request.companionId,
+        message: "已从游戏内设置界面修改控制程序设置",
+        data: { source: "in-game-settings", keys: Object.keys(request.patch ?? {}).slice(0, 32) },
+      });
+    }
+    return {
+      type: "settings-response",
+      requestId: request.requestId,
+      ok: failed === 0,
+      descriptor: result.descriptor,
+      ...(failed ? { errors: result.errors, message: `${failed} 项未保存` } : {}),
+    };
+  },
+  onMarkEvent: async (event) => {
+    const target = event.target;
+    const where = target?.blockPosition ?? target?.position;
+    const coordinates = where ? ` (${Math.round(where.x)}, ${Math.round(where.y)}, ${Math.round(where.z)})` : "";
+    const summary = event.action === "clear"
+      ? `${event.playerName} 清除了全部标记`
+      : event.action === "remove"
+        ? `${event.playerName} 取消了标记 #${target?.index ?? "?"} ${target?.label ?? ""}`.trim()
+        : `${event.playerName} 标记了 #${target?.index ?? "?"} ${target?.label ?? ""}${coordinates}`;
+    service.events.publish({
+      type: "system",
+      companionId: event.companionId,
+      message: summary,
+      data: {
+        source: "mark",
+        action: event.action,
+        remaining: event.remaining,
+        ...(target ? { target: { index: target.index, kind: target.kind, typeId: target.typeId, label: target.label } } : {}),
+      },
+    });
+    if (!event.notify || event.action !== "add" || !target) return;
+    const facts = target.facts.slice(0, 4).join("；");
+    await gameEventReactor.handle({
+      type: "game-event",
+      companionId: event.companionId,
+      messageId: event.messageId,
+      kind: "mark",
+      playerName: event.playerName,
+      message: `标记 #${target.index} ${target.label}${coordinates}${facts ? `：${facts}` : ""}`.slice(0, 512),
+      at: event.at,
+    });
+  },
   onDiagnostic: (message) => app.log.warn({ component: "minecraft-bridge" }, redactSensitiveText(message)),
   onChat: async (message) => {
     const settings = await service.getChatSettings(message.companionId);
@@ -302,6 +369,7 @@ function dispatchExternalAgentTurn(
         )),
       ],
       snapshot: { dimension: snapshot.dimension, position: snapshot.position, yaw: snapshot.yaw },
+      ...(snapshot.markedTargets?.length ? { markedTargets: snapshot.markedTargets } : {}),
       ...(activeTask ? { activeTask } : {}),
       ...(autonomy ? { autonomy } : {}),
     };

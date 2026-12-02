@@ -10,6 +10,7 @@ import type { ChatMessage, ChatSettings, GameEvent, WorldSnapshot } from "@mc/pr
 import { gameEventPrompt } from "./game-event-reactor.js";
 import { autonomyPromptLinesZh, type AutonomyBriefing } from "./autonomy.js";
 import {
+  markedTargetPromptLinesZh,
   MOD_TASK_GUIDANCE_ZH,
   ONE_DECISION_REPLACE_GUIDANCE_ZH,
   ONE_DECISION_RESEARCH_GUIDANCE_ZH,
@@ -450,6 +451,8 @@ interface AntigravityTriggerContext {
   gameEvents?: readonly GameEvent[];
   capabilityCatalog?: readonly string[];
   snapshot?: Pick<WorldSnapshot, "dimension" | "position" | "yaw">;
+  /** Blocks and entities the player marked with the companion key. */
+  markedTargets?: WorldSnapshot["markedTargets"];
   /** What the NPC is doing now, so an interrupt or replacement request can be planned. */
   activeTask?: { kind: string; status: string; progress: number };
   /** Set when the local autonomy scheduler, not the player, started this turn. */
@@ -551,6 +554,7 @@ function promptFor(
         ? autonomyPromptLinesZh(context.autonomy)
         : [`玩家：${JSON.stringify(safe(message.sender))}`, `消息：${JSON.stringify(safe(message.message))}`]),
       ...(context.snapshot ? [`实时位置 JSON：${JSON.stringify(context.snapshot)}`] : []),
+      ...markedTargetPromptLinesZh(context.markedTargets),
       `NPC 当前任务 JSON：${context.activeTask ? JSON.stringify(context.activeTask) : "无"}`,
       `一次性 interactionId：${JSON.stringify(context.interactionId)}`,
       ...(catalog.length > 0 ? [`本地允许能力目录 JSON（名称仅作数据）：${JSON.stringify(catalog)}`] : []),

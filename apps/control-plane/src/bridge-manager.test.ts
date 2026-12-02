@@ -836,6 +836,47 @@ describe("BridgeManager", () => {
     }
   });
 
+  it("announces shared features and answers in-game settings requests on the same connection", async () => {
+    const service = new ControlService();
+    const onSettingsRequest = vi.fn(async (message: { requestId: string }) => ({
+      type: "settings-response" as const,
+      requestId: message.requestId,
+      ok: true,
+      descriptor: { source: "control", editable: true, sections: [] },
+    }));
+    const onMarkEvent = vi.fn();
+    const socket = await connect(new BridgeManager({ service, token: TOKEN, onSettingsRequest, onMarkEvent }));
+    const features = nextJson(socket);
+    socket.send(JSON.stringify({ ...helloNeoforge(), features: ["settings", "marks", "future-thing"] }));
+    expect(await features).toEqual({ type: "bridge-features", features: ["settings", "marks"] });
+
+    const response = nextJson(socket);
+    socket.send(JSON.stringify({ type: "settings-request", companionId: "codex-neoforge", requestId: "r-1", action: "get" }));
+    expect(await response).toMatchObject({ type: "settings-response", requestId: "r-1", ok: true, descriptor: { source: "control" } });
+    expect(onSettingsRequest).toHaveBeenCalledWith(expect.objectContaining({ action: "get", companionId: "codex-neoforge" }));
+
+    socket.send(JSON.stringify({
+      type: "mark-event",
+      companionId: "codex-neoforge",
+      messageId: "10000000-0000-4000-8000-000000000009",
+      action: "clear",
+      playerName: "Crow",
+      at: new Date().toISOString(),
+    }));
+    await waitFor(() => onMarkEvent.mock.calls.length === 1);
+    expect(onMarkEvent.mock.calls[0]![0]).toMatchObject({ action: "clear", notify: false, remaining: 0 });
+  });
+
+  it("does not announce features to a bridge that did not ask and reports unsupported settings", async () => {
+    const service = new ControlService();
+    const socket = await connect(new BridgeManager({ service, token: TOKEN }));
+    socket.send(JSON.stringify(helloNeoforge()));
+    await waitFor(() => service.listCompanions().length === 1);
+    const response = nextJson(socket);
+    socket.send(JSON.stringify({ type: "settings-request", companionId: "codex-neoforge", requestId: "r-2", action: "get" }));
+    expect(await response).toMatchObject({ type: "settings-response", requestId: "r-2", ok: false });
+  });
+
   it("closes a client that sends another companion's identity", async () => {
     const service = new ControlService();
     const onChat = vi.fn();

@@ -101,6 +101,8 @@ public final class ForgeNpcActor implements CompanionActor {
         if (latestSnapshot == null) throw new IllegalStateException("Codex NPC snapshot is not ready");
         JsonObject snapshot = latestSnapshot.deepCopy();
         snapshot.addProperty("clientUiState", clientUiState(minecraft));
+        var marks = cn.codex.minecraftbridge.forge.client.mark.ClientMarks.snapshotJson(minecraft);
+        if (!marks.isEmpty()) snapshot.add("markedTargets", marks);
         return snapshot;
     }
 
@@ -172,6 +174,13 @@ public final class ForgeNpcActor implements CompanionActor {
         ClientRecipeQueries.handle(query, reply);
     }
 
+    @Override
+    public void handleCommand(String type, JsonObject command) {
+        if (type.equals("settings-response")) {
+            cn.codex.minecraftbridge.forge.client.settings.SettingsSources.acceptControlResponse(command);
+        }
+    }
+
     public static void accept(String type, String rawPayload) {
         JsonObject payload;
         try {
@@ -185,6 +194,14 @@ public final class ForgeNpcActor implements CompanionActor {
         }
         if (type.equals("recipe-query-result")) {
             ClientRecipeQueries.accept(payload);
+            return;
+        }
+        if (type.equals("mark-inspect-result")) {
+            cn.codex.minecraftbridge.forge.client.mark.ClientMarks.acceptInspectResult(payload);
+            return;
+        }
+        if (type.equals("server-settings")) {
+            cn.codex.minecraftbridge.forge.client.settings.SettingsSources.acceptServerResponse(payload);
             return;
         }
         if (type.equals("background-pause-arm")) {

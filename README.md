@@ -50,7 +50,7 @@ Movement, gathering, crafting, smelting, storage, combat, dragon care, and const
 ## Two-minute setup
 
 1. Download the Windows portable ZIP, verify its published SHA-256, extract it, and open `MinecraftCodexCompanion.exe`.
-2. Select the detected HMCL launcher and a Forge 1.20.1 or NeoForge 1.21.1 source instance, then choose your player name, companion name, persona, and optional 128×64 Forge NPC skin. On NeoForge 1.21.1 the companion can also use a Bedrock or Yes Steve Model (YSM) character model that other players on the server see too ([guide, Chinese](docs/COMPANION-MODELS.zh-CN.md)).
+2. Select the detected HMCL launcher and a Forge 1.20.1 or NeoForge 1.21.1 source instance, then choose your player name, companion name, persona, and optional 128×64 Forge NPC skin. On NeoForge 1.21.1 the companion can also use a Bedrock or Yes Steve Model (YSM) character model that other players on the server see too ([guide, Chinese](docs/COMPANION-MODELS.zh-CN.md)). In NeoForge 1.21.1, **Alt + G** opens the companion settings screen and holding **G** marks a block or entity for the AI to reference ([guide, Chinese](docs/COMPANION-KEY.zh-CN.md)).
 3. Let the portable launcher update and directly launch that exact HMCL source instance, then enter a disposable world for the first check. Forge 1.20.1 and NeoForge 1.21.1 (bridge 0.3.0 and later) both provide an independent in-world NPC.
 4. Open the local Dashboard, select Codex, a Claude-compatible provider, or Antigravity MCP, and configure free chat and optional Smart AI. Press `T` in Minecraft to start talking or assigning work.
 

@@ -139,3 +139,27 @@ plays YSM-named animations (`CompanionAnimator`) and draws through
 custom models. The `/companionmodel` client command picks a model from
 `config/minecraft-codex-companion/models`. Encrypted `.ysm` files are refused.
 See `docs/COMPANION-MODELS.zh-CN.md`.
+
+## Companion key, settings screen and marks
+
+`forge/client/ui` registers the companion key (default G, rebindable).
+`CompanionKeyEvents` reads raw key and mouse events, because a `KeyMapping`
+lookup misses the key while Alt is held: Alt + key opens
+`forge/client/settings/CompanionSettingsScreen`, and holding the key toggles a
+mark through `forge/client/mark/ClientMarks`. Client-only preferences live in
+`config/minecraft-codex-companion-client.json` (`ClientUiConfig`), because the
+launcher rewrites the bridge config on every start.
+
+The settings screen renders descriptors (`forge/settings/SettingsSchema`, the
+same shape as `settingsDescriptorSchema` in the protocol) from four sources:
+the local bridge config, the client UI config, the control program
+(`settings-request` over the bridge WebSocket, only after the control program
+announced the `settings` feature) and the server policy
+(`server-settings-get/set` over `CodexNetwork`; `ServerSettingsService` lets
+operators, or the host of a single-player or LAN world, edit it).
+
+Marks ask the server for details with `mark-inspect`; `forge/mark/MarkInspector`
+checks range, line of sight and `markContainerContents` before it reads
+containers, tanks or energy. The client adds the marks to every snapshot as
+`markedTargets` and sends `mark-event` messages when the control program
+announced the `marks` feature. See `docs/COMPANION-KEY.zh-CN.md`.

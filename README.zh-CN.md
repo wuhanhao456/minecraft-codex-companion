@@ -52,7 +52,7 @@ GitHub Releases 提供两种下载：
 ## 两分钟安装流程
 
 1. 从 [GitHub Releases](https://github.com/wuhanhao456/minecraft-codex-companion/releases) 下载 Windows 便携 ZIP，核对 SHA-256，完整解压并打开 `MinecraftCodexCompanion.exe`。
-2. 选择自动发现的 HMCL 与 Forge 1.20.1 或 NeoForge 1.21.1 源实例，再设置玩家名、同伴名字、人格和可选的 Forge NPC 128×64 皮肤。NeoForge 1.21.1 还可以给伙伴换成基岩版或 YSM 人物模型，联机时其他玩家也能看到，见 [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md)。
+2. 选择自动发现的 HMCL 与 Forge 1.20.1 或 NeoForge 1.21.1 源实例，再设置玩家名、同伴名字、人格和可选的 Forge NPC 128×64 皮肤。NeoForge 1.21.1 还可以给伙伴换成基岩版或 YSM 人物模型，联机时其他玩家也能看到，见 [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md)。NeoForge 1.21.1 里按 **Alt + G** 打开伙伴设置界面，按住 **G** 可以把方块或实体标记给 AI 参考，见 [docs/COMPANION-KEY.zh-CN.md](docs/COMPANION-KEY.zh-CN.md)。
 3. 用便携启动器更新并启动所选的精确 HMCL 源实例，先进入临时世界检查。Forge 1.20.1 与 NeoForge 1.21.1（桥版本 0.3.0 起）都会生成独立游戏内 NPC。
 4. 打开本地 Dashboard，选择 Codex、Claude 兼容服务或反重力 MCP，按需开启自由聊天与智能 AI；回到游戏按 `T` 即可聊天或下达任务。
 

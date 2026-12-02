@@ -1,4 +1,6 @@
 {
   "minecraft_codex_bridge.connected": "Minecraft Codex Companion connected",
-  "minecraft_codex_bridge.disconnected": "Minecraft Codex Companion disconnected"
+  "minecraft_codex_bridge.disconnected": "Minecraft Codex Companion disconnected",
+  "key.categories.minecraft_codex_bridge": "Codex Companion",
+  "key.minecraft_codex_bridge.companion": "Companion key (hold to mark / Alt+key for settings)"
 }

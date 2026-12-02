@@ -66,6 +66,13 @@ public interface CompanionActor {
     }
 
     /**
+     * Control-program commands this bridge core does not handle itself (for
+     * example answers for the in-game settings screen). Runs on the client thread.
+     */
+    default void handleCommand(String type, JsonObject command) {
+    }
+
+    /**
      * Answers a read-only recipe / item-source query from the control plane.
      * The reply is either {@code {"ok":true,"result":{...}}} or
      * {@code {"ok":false,"code":"...","message":"..."}} and must be delivered

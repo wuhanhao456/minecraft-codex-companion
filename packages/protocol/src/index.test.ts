@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_PROTOCOL_VERSION, actionSpecSchema, aiProviderDraftSchema, bridgeMessageSchema, buildPlanDraftSchema, buildPlanSchema, chatSettingsDraftSchema, declarativeSkillDraftSchema, declarativeSkillSchema, dragonStateSchema, facilityRecordSchema, goalRecordSchema, goalSpecSchema, liveFixtureRequestSchema, resourceReservationSchema, taskRecordSchema, taskSpecSchema, workGraphSchema, worldSnapshotSchema } from "./index.js";
+import { AGENT_PROTOCOL_VERSION, PROTOCOL_VERSION, actionSpecSchema, aiProviderDraftSchema, bridgeMessageSchema, buildPlanDraftSchema, buildPlanSchema, chatSettingsDraftSchema, declarativeSkillDraftSchema, declarativeSkillSchema, dragonStateSchema, facilityRecordSchema, goalRecordSchema, goalSpecSchema, liveFixtureRequestSchema, resourceReservationSchema, taskRecordSchema, taskSpecSchema, workGraphSchema, worldSnapshotSchema } from "./index.js";
 
 describe("protocol schemas", () => {
   it("accepts the explicit multi-agent free-chat target", () => {
@@ -1231,5 +1231,98 @@ describe("protocol schemas", () => {
       createdAt: "2026-08-02T00:00:00.000Z",
       updatedAt: "2026-08-02T00:00:00.000Z",
     }).manifest.permissions).toMatchObject({ network: "none", fileAccess: "none", systemCommands: false });
+  });
+
+  describe("companion key marks and in-game settings", () => {
+    const base = {
+      sequence: 1,
+      capturedAt: "2026-12-01T00:00:00.000Z",
+      worldId: "w",
+      dimension: "minecraft:overworld",
+      position: { x: 0, y: 64, z: 0 },
+      ownerPosition: { x: 0, y: 64, z: 0 },
+      ownerDistance: 0,
+      yaw: 0,
+      pitch: 0,
+      health: 20,
+      maxHealth: 20,
+      food: 20,
+      air: 300,
+      gameMode: "survival",
+      timeOfDay: 0,
+      weather: "clear",
+      inventory: [],
+      nearbyEntities: [],
+      status: "ready",
+    };
+    const chest = {
+      id: "m1",
+      index: 1,
+      kind: "block",
+      label: "箱子",
+      typeId: "minecraft:chest",
+      dimension: "minecraft:overworld",
+      position: { x: 10.5, y: 64, z: 3.5 },
+      blockPosition: { x: 10, y: 64, z: 3 },
+      face: "up",
+      markedAt: "2026-12-01T00:00:00.000Z",
+      facts: ["容器：64 个物品"],
+      details: { block: "minecraft:chest" },
+    };
+
+    it("keeps valid marks in snapshots and drops a malformed list instead of rejecting the snapshot", () => {
+      const parsed = worldSnapshotSchema.parse({ ...base, markedTargets: [chest] });
+      expect(parsed.markedTargets?.[0]).toMatchObject({ index: 1, present: true, blockPosition: { x: 10, y: 64, z: 3 } });
+      const broken = worldSnapshotSchema.parse({ ...base, markedTargets: [{ ...chest, kind: "fluid" }] });
+      expect(broken.markedTargets).toBeUndefined();
+      expect(worldSnapshotSchema.parse(base).markedTargets).toBeUndefined();
+    });
+
+    it("parses mark events and settings requests as bridge messages", () => {
+      const mark = bridgeMessageSchema.parse({
+        type: "mark-event",
+        companionId: "c",
+        messageId: "10000000-0000-4000-8000-000000000001",
+        action: "add",
+        playerName: "Crow",
+        target: chest,
+        at: "2026-12-01T00:00:00.000Z",
+      });
+      expect(mark).toMatchObject({ type: "mark-event", notify: false, remaining: 0 });
+      expect(bridgeMessageSchema.parse({
+        type: "settings-request",
+        companionId: "c",
+        requestId: "r1",
+        action: "set",
+        patch: { "chat.freeChatEnabled": true, "autonomy.idleSeconds": 120, "x.list": ["a"] },
+      })).toMatchObject({ action: "set" });
+      expect(() => bridgeMessageSchema.parse({
+        type: "settings-request",
+        companionId: "c",
+        requestId: "r1",
+        action: "set",
+        patch: { nested: { no: true } },
+      })).toThrow();
+    });
+
+    it("accepts hello messages with and without announced features", () => {
+      const hello = {
+        type: "hello",
+        protocolVersion: PROTOCOL_VERSION,
+        token: "0123456789abcdef0123",
+        companion: {
+          id: "c",
+          name: "Codex",
+          backend: "neoforge-1.21.1",
+          gameVersion: "1.21.1",
+          loader: "NeoForge",
+          bridgeVersion: "0.1.0",
+          capabilities: ["chat"],
+          snapshot: base,
+        },
+      };
+      expect(bridgeMessageSchema.parse(hello)).not.toHaveProperty("features");
+      expect(bridgeMessageSchema.parse({ ...hello, features: ["settings", "marks"] })).toMatchObject({ features: ["settings", "marks"] });
+    });
   });
 });

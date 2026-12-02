@@ -42,6 +42,8 @@ public final class BridgeClient {
     private volatile long configurationGeneration;
     private volatile long connectionAttempts;
     private volatile String lastConnectionFailureCategory = "none";
+    /** Optional features the control program announced for this connection (settings, marks). */
+    private volatile java.util.Set<String> controlFeatures = java.util.Set.of();
     private long ticks;
     private volatile long reconnectAfterTick;
     private long lastHeartbeatTick;
@@ -203,6 +205,13 @@ public final class BridgeClient {
         hello.addProperty("type", "hello");
         hello.addProperty("protocolVersion", 1);
         hello.addProperty("token", config.token);
+        // The in-game settings screen and marks exist in the NeoForge bridge only.
+        if ("neoforge-1.21.1".equals(config.backend())) {
+            JsonArray features = new JsonArray();
+            features.add("settings");
+            features.add("marks");
+            hello.add("features", features);
+        }
         JsonObject companion = new JsonObject();
         companion.addProperty("id", config.companionId);
         companion.addProperty("name", config.name);
@@ -291,8 +300,14 @@ public final class BridgeClient {
                     actor.emergencyStop();
                     if (command.has("disconnect") && command.get("disconnect").getAsBoolean()) disconnectGame();
                 }
-                default -> {
+                case "bridge-features" -> {
+                    java.util.Set<String> features = new java.util.HashSet<>();
+                    if (command.has("features") && command.get("features").isJsonArray()) {
+                        command.getAsJsonArray("features").forEach(feature -> features.add(feature.getAsString()));
+                    }
+                    controlFeatures = java.util.Set.copyOf(features);
                 }
+                default -> actor.handleCommand(type, command);
             }
         });
     }
@@ -377,6 +392,32 @@ public final class BridgeClient {
         if (code != null && !code.isBlank()) result.addProperty("code", code);
         if (details != null) details.appendTo(result);
         sendTerminal(result, taskId);
+    }
+
+    /** True once the control program accepted this bridge (hello sent and connection open). */
+    public boolean isAnnounced() {
+        BridgeChannel current = socket;
+        return current != null && announcedSocket == current && current.isOpen();
+    }
+
+    /** Whether the connected control program announced an optional feature such as "settings" or "marks". */
+    public boolean supportsFeature(String feature) {
+        return isAnnounced() && controlFeatures.contains(feature);
+    }
+
+    /**
+     * Sends an extension message (settings request, mark event) when the
+     * control program announced the matching feature. Returns false when it
+     * could not be sent, so callers can tell the player instead of waiting.
+     */
+    public boolean sendExtension(String feature, String type, JsonObject body) {
+        if (!supportsFeature(feature)) return false;
+        JsonObject message = envelope(type);
+        for (var entry : body.entrySet()) {
+            if (!entry.getKey().equals("type") && !entry.getKey().equals("companionId")) message.add(entry.getKey(), entry.getValue());
+        }
+        send(message);
+        return true;
     }
 
     private boolean isConnected() {
@@ -485,6 +526,7 @@ public final class BridgeClient {
         }
         socket = connection;
         announcedSocket = null;
+        controlFeatures = java.util.Set.of();
         lastConnectionFailureCategory = "none";
         Minecraft.getInstance().execute(() -> sendHello(connection));
     }
