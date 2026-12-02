@@ -114,6 +114,15 @@ describe("LAN connection guide", () => {
     expect(guide).toContain(`Authorization: Bearer ${TOKEN}`);
   });
 
+  it("URL-encodes a custom token in the login link", async () => {
+    const custom = "abc+def/ghi&jkl#mno=pqrstuvwxyz";
+    const guide = remoteConnectionGuide({
+      hosts: ["192.168.1.20"], port: 8766, tls: false, bridgeToken: "bridge-token-123456", remoteToken: custom,
+    });
+    const link = /http:\/\/\S+access_token=\S+/u.exec(guide)![0];
+    expect(new URL(link).searchParams.get("access_token")).toBe(custom);
+  });
+
   it("brackets IPv6 hosts in the printed URLs", () => {
     const guide = remoteConnectionGuide({
       hosts: ["fd00::1234"], port: 8766, tls: false, bridgeToken: "bridge-token-123456", remoteToken: TOKEN,

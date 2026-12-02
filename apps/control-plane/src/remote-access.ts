@@ -364,7 +364,7 @@ export function remoteConnectionGuide(options: {
     `   "token": "${options.bridgeToken}",`,
     "",
     "2. 在游戏电脑的浏览器打开 Dashboard（链接里带令牌，打开一次后会记住 30 天）：",
-    `   ${base}/?access_token=${options.remoteToken}`,
+    `   ${base}/?access_token=${encodeURIComponent(options.remoteToken)}`,
     "",
     "3. 游戏电脑上的 MCP 客户端（可选）：",
     `   地址 ${base}/mcp`,
