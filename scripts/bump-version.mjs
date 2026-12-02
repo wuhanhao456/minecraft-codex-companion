@@ -25,10 +25,10 @@ const workspacePackages = [
 // Files that carry the version as plain text; every listed pattern must match.
 const textFiles = [
   { path: "agent-kit/manifest.json", patterns: [(v) => `"version": "${v}"`] },
-  { path: "agent-kit/README.md", patterns: [(v) => `MinecraftCodexCompanion-AgentKit-v${v}.zip`] },
-  { path: "agent-kit/README.zh-CN.md", patterns: [(v) => `MinecraftCodexCompanion-AgentKit-v${v}.zip`] },
-  { path: "portable-docs/README.md", patterns: [(v) => `MinecraftCodexCompanion-AgentKit-v${v}.zip`] },
-  { path: "portable-docs/README.zh-CN.md", patterns: [(v) => `MinecraftCodexCompanion-AgentKit-v${v}.zip`] },
+  { path: "agent-kit/README.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
+  { path: "agent-kit/README.zh-CN.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
+  { path: "portable-docs/README.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
+  { path: "portable-docs/README.zh-CN.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
   { path: "scripts/build-portable.ps1", patterns: [(v) => `version = '${v}'`] },
   {
     path: "apps/portable-launcher/native/AssemblyInfo.cs",

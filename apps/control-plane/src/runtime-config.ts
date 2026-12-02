@@ -6,7 +6,7 @@ import path from "node:path";
 export function resolveStateDirectory(): string {
   if (process.env.MC_COMPANION_STATE_DIR) return path.resolve(process.env.MC_COMPANION_STATE_DIR);
   const base = process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "share");
-  return path.join(base, "MinecraftCodexCompanion");
+  return path.join(base, "WusWayfellow");
 }
 
 export async function loadOrCreateBridgeToken(stateDirectory = resolveStateDirectory()): Promise<string> {

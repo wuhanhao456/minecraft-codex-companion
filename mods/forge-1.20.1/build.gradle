@@ -68,7 +68,7 @@ tasks.register('windowFocusAgentSelfTest', JavaExec) {
     dependsOn tasks.named(sourceSets.windowFocusAgent.classesTaskName)
     dependsOn tasks.named(sourceSets.windowFocusAgentTest.classesTaskName)
     classpath = sourceSets.windowFocusAgentTest.runtimeClasspath
-    mainClass = 'cn.codex.minecraftbridge.agent.MinecraftWindowFocusAgentSelfTest'
+    mainClass = 'io.github.wuhanhao456.wayfellow.agent.MinecraftWindowFocusAgentSelfTest'
     doFirst {
         args configurations.windowFocusAgentLwjgl331.singleFile.absolutePath,
             configurations.windowFocusAgentLwjgl333.singleFile.absolutePath
@@ -77,7 +77,7 @@ tasks.register('windowFocusAgentSelfTest', JavaExec) {
 
 tasks.register('windowFocusAgentJar', Jar) {
     dependsOn tasks.named(sourceSets.windowFocusAgent.classesTaskName)
-    archiveFileName = 'MinecraftCodexWindowFocusAgent.jar'
+    archiveFileName = 'WusWayfellowWindowFocusAgent.jar'
     destinationDirectory = layout.buildDirectory.dir('focus-agent')
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from sourceSets.windowFocusAgent.output
@@ -89,10 +89,10 @@ tasks.register('windowFocusAgentJar', Jar) {
     exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'module-info.class'
     manifest {
         attributes([
-            'Premain-Class': 'cn.codex.minecraftbridge.agent.MinecraftWindowFocusAgent',
+            'Premain-Class': 'io.github.wuhanhao456.wayfellow.agent.MinecraftWindowFocusAgent',
             'Can-Redefine-Classes': 'false',
             'Can-Retransform-Classes': 'false',
-            'Implementation-Title': 'Minecraft Codex Window Focus Agent',
+            'Implementation-Title': 'Wayfellow Window Focus Agent',
             'Implementation-Version': '3',
         ])
     }

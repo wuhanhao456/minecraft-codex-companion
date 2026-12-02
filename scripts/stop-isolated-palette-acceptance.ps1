@@ -7,9 +7,9 @@ $runtimeRoot = Join-Path $projectRoot ".runtime\palette-matrix-live"
 $profileRoot = Join-Path $projectRoot "runtime\live-hmcl-profile"
 $configPath = Join-Path $profileRoot (
     "AppData\Roaming\.minecraft\versions\Dragons_ZH_1.20.1-Codex" +
-    "\config\minecraft-codex-companion.json"
+    "\config\wayfellow.json"
 )
-$backupPath = Join-Path $runtimeRoot "minecraft-codex-companion.before-matrix.json"
+$backupPath = Join-Path $runtimeRoot "wayfellow.before-matrix.json"
 $pidPath = Join-Path $runtimeRoot "control.pid"
 
 $stopped = $false

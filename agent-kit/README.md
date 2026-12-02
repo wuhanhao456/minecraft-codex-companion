@@ -1,223 +1,141 @@
-# Minecraft Codex Companion AgentKit
+# wu's Wayfellow AgentKit
 
 [简体中文](README.zh-CN.md)
 
-### Purpose and editions
+## What this is
 
-AgentKit is a lightweight import package for AI clients that support Skills or MCP. It contains the Minecraft operation Skill, MCP tool reference, loopback connection example, and file hashes. It contains no Minecraft runtime, Forge runtime, Node.js runtime, account, API key, AI conversation, log, screenshot, or world save.
+AgentKit is a small package for external AI clients (Codex, Claude, Hermes, DSH, Antigravity, or anything else that supports Skills or MCP). It teaches the AI how to operate the companion and shows the client how to reach the local MCP server.
 
-Two editions are published:
-
-| Edition | Intended user | Standalone |
+| Download | For | Runs on its own? |
 | --- | --- | --- |
-| `MinecraftCodexCompanion-Portable-win-x64.zip` | Windows users running Minecraft Companion | Yes. It contains the launcher, local service and both game bridges. |
-| `MinecraftCodexCompanion-AgentKit-v0.1.15.zip` | Users who want Codex, Claude, Antigravity, or another MCP-capable AI to control the NPC | No. It connects to the local service started by the portable launcher on the same PC. |
+| `WusWayfellow-Portable-win-x64.zip` | Playing on Windows | Yes: launcher, local service and game mods |
+| `WusWayfellow-AgentKit-v0.1.15.zip` | Letting an external AI control the companion | No: it connects to the portable app running on the same PC |
 
-The Skill teaches the AI how to observe, plan, enforce safety, submit work, and recover failures. MCP is the tool channel that actually reads Minecraft state and performs actions. A Skill without MCP is documentation only. MCP without the Skill can work, but complex planning, delivery, and recovery are more reliable when both are installed.
+The **Skill** tells the AI how to observe, plan, stay safe, assign tasks and recover from failures. **MCP** is the channel that actually reads game state and runs actions. With only the Skill, the AI can read instructions but cannot move the companion. With only MCP it can call tools, but complex planning and recovery are less reliable. Install both.
 
-### Package contents
+The package contains no Minecraft, mod loader, Node.js, accounts, API keys, AI conversations, logs, screenshots or worlds.
+
+## Files
 
 ```text
-skill/play-minecraft/SKILL.md
-skill/play-minecraft/agents/openai.yaml
-skill/play-minecraft/references/tools.md
-mcp-config.example.json
-hermes-config.example.yaml
-dsh-patch.example.yaml
-manifest.json
-SHA256SUMS.txt
-LICENSE
-README.md
-README.zh-CN.md
+skill/play-minecraft/SKILL.md            Operating rules and safety workflow for the AI
+skill/play-minecraft/references/tools.md MCP tools, task types and parameters
+skill/play-minecraft/agents/openai.yaml  UI metadata and MCP dependency for clients that read it
+mcp-config.example.json                  Streamable HTTP configuration pointing at 127.0.0.1
+hermes-config.example.yaml               Hermes Agent config.yaml entry plus API Server settings
+dsh-patch.example.yaml                   DeepSeek harness --patch file that mounts the MCP server
+manifest.json                            Package metadata
+SHA256SUMS.txt                           SHA-256 of every file
+LICENSE, NOTICE.md                       License and third-party notices
+README.md, README.zh-CN.md               This guide
 ```
 
-- `SKILL.md`: core AI operating rules and safety workflow.
-- `references/tools.md`: MCP tools, task kinds, and payload fields.
-- `agents/openai.yaml`: UI metadata and MCP dependency for compatible Skill clients.
-- `mcp-config.example.json`: a Streamable HTTP MCP example restricted to `127.0.0.1`.
-- `hermes-config.example.yaml`: the same loopback MCP entry in Hermes Agent `config.yaml` format, plus the API Server settings for in-game chat.
-- `dsh-patch.example.yaml`: the same loopback MCP entry as a DeepSeek harness (DSH) `--patch` file.
-- `SHA256SUMS.txt`: SHA-256 for every packaged file.
+## Before you start
 
-### Prerequisites
+1. Extract the portable ZIP, run `WusWayfellow.exe` and finish the first-time setup.
+2. Let the launcher start your NeoForge 1.21.1 (or Forge 1.20.1) instance and join a world.
+3. Open `http://127.0.0.1:8765/api/health` to confirm the control service is up, and check in the Dashboard that the companion is connected. Without an online companion, a connected AI has nothing to control.
 
-1. Extract the portable ZIP on Windows, run `MinecraftCodexCompanion.exe` and finish first-time setup.
-2. Start the isolated Forge 1.20.1 instance created through HMCL and enter a world.
-3. Confirm that the NPC is visible in Minecraft and connected in the Dashboard.
-4. Use an AI client that supports local Skills, Streamable HTTP MCP, or both.
+AgentKit never needs your API keys. Each AI's login and keys stay in its own client or in the local Dashboard.
 
-AgentKit does not need and must not contain your API key. Configure Codex, a Claude-compatible API, or Antigravity only in its own client or the local Dashboard.
+## Step 1: import the Skill
 
-### Optional supported dragon mods
+Import the whole `skill/play-minecraft` folder so the tool reference and metadata come along.
 
-The local Forge bridge has dedicated adapters for Book of Dragons (`bookofdragons`, live-tested `bookofdragons-1.31-1.20.1`) and Saints Dragons (`saintsdragons`, live-tested `saintsdragons-0.8.2+forge-1.20.1-alpha`). The MCP exposes care, follow/stay, riding, shared seating, flight, landing, recall, terrain recovery, and combat-assist actions when a compatible entity is present. AgentKit and the portable app do not redistribute those third-party JARs; install them in the HMCL source instance separately.
+- **Codex**: use Skill import, or place the folder at `$CODEX_HOME/skills/play-minecraft` and reload.
+- **Other Skill-capable clients**: use `SKILL.md` as the entry point and make sure `references/tools.md` next to it is readable too.
+- **Clients that only take attachments**: give the AI `SKILL.md` and `references/tools.md` as instructions, and still connect MCP separately.
 
-### Step 1: prepare the portable app and Minecraft
+## Step 2: connect MCP
 
-1. Extract the portable ZIP and open `MinecraftCodexCompanion.exe` from the extracted folder.
-2. Select HMCL, the Minecraft root, and a Forge 1.20.1 source instance. Use Browse if bounded automatic discovery selects the wrong location.
-3. Configure the player name, NPC name, persona mode, and optional `128x64` PNG skin.
-4. Choose prepare-and-launch. The launcher switches HMCL to the exact selected source instance and launches it directly; then enter a test world.
-5. Open `http://127.0.0.1:8765/api/health`. A healthy response confirms that the control service is running. If the page is unreachable, reopen the portable launcher.
-6. Confirm that at least one companion is connected in the Dashboard. MCP cannot execute a game task while no actor is connected.
-
-### Step 2: import the Skill
-
-Import the complete `skill/play-minecraft` directory so the tool reference and dependency metadata remain available.
-
-**Codex:** use its Skill importer, or install the directory as `$CODEX_HOME/skills/play-minecraft`, then reload the task. Do not import only this README.
-
-**Other Skill-capable clients:** select `skill/play-minecraft/SKILL.md` as the entry and keep `references/tools.md` available at its relative path. Follow the client's own directory convention.
-
-**Prompt- or attachment-only clients:** they may read `SKILL.md` and `references/tools.md` as operating instructions, but they still need a separate MCP connection. Attaching files alone does not grant game control.
-
-### Step 3: connect MCP
-
-Prefer the portable app Dashboard's MCP merge action. For manual setup, merge the server entry from `mcp-config.example.json` into the client's existing `mcpServers` object without replacing unrelated servers:
+The easiest way is to let the Dashboard merge the configuration for you. To do it by hand, merge this entry into the client's existing `mcpServers` without replacing other servers:
 
 ```json
 {
   "mcpServers": {
-    "minecraft_codex_companion": {
+    "wayfellow": {
       "url": "http://127.0.0.1:8765/mcp"
     }
   }
 }
 ```
 
-This is a loopback endpoint that reaches only the Companion service on the current PC. Do not expose it as a public URL or add third-party keys, cookies, or authorization headers.
+This is a loopback address that only reaches the service on this computer. Do not change it to a public address, and do not add third-party keys, cookies or Authorization headers to it.
 
-- **Codex:** add the MCP server after importing the Skill, reload the task, and confirm that `mc_list_companions` is present.
-- **Claude or Claude-compatible clients:** add a Streamable HTTP server in the client's MCP settings. If its JSON schema differs, preserve the server name and URL semantics while using the client's documented field names.
-- **Hermes Agent (Nous Research):** merge `hermes-config.example.yaml` into Hermes `config.yaml` and run `/reload mcp`. To let Minecraft `T` chat wake Hermes, also set `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in Hermes `.env`, add a Hermes Agent profile in the Dashboard, and choose Hermes Agent as the free-chat target (or prefix a message with `@hermes`). Hermes runs natively on Windows; see `docs/HERMES-AGENT.zh-CN.md` in the source repository.
-- **DeepSeek harness (DSH):** install `dsh` and configure a DeepSeek key, then choose DSH as the free-chat target in the Dashboard (or prefix a message with `@dsh`). The control service generates the patch and continues one DSH session. To drive the companion from your own DSH session, start it with `dsh --patch dsh-patch.example.yaml`. See `docs/DSH-AGENT.zh-CN.md` in the source repository.
-- **Antigravity:** select Antigravity MCP in the Dashboard, use the safe configuration merge, and bind one existing conversation by its full title. The binding reuses that conversation and persona until a local rotation limit is reached; it must not create one conversation per Minecraft message.
+- **Codex**: add the server after importing the Skill, reload, and check that `mc_list_companions` appears in the tool list.
+- **Claude or compatible clients**: add the Streamable HTTP URL in their MCP settings, using the client's own field names.
+- **stdio-only clients**: run the portable package's `runtime/node.exe` with the absolute path to `apps/control-plane/dist/mcp-stdio.js`.
+- **Hermes Agent**: merge `hermes-config.example.yaml` into Hermes's `config.yaml` and run `/reload mcp`. For in-game chat to wake Hermes automatically, also set `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in Hermes's `.env`, add a Hermes profile in the Dashboard and choose Hermes as the free-chat responder (or start a message with `@hermes`). See `docs/HERMES-AGENT.zh-CN.md` in the project repository.
+- **DeepSeek harness (DSH)**: with `dsh` installed and a DeepSeek key configured, choose DSH as the responder in the Dashboard (or use `@dsh`); the control service generates the patch and continues the same DSH session. To use it from DSH yourself, run `dsh --patch dsh-patch.example.yaml`. See `docs/DSH-AGENT.zh-CN.md`.
+- **Antigravity**: choose Antigravity MCP in the Dashboard, use the merge feature, then bind one existing conversation by its exact title. That conversation and its persona are reused from then on; a new one is not created for each message.
 
-After connection, ask the AI to use this sequence:
+## Step 3: the call sequence
 
-1. `mc_list_companions` to find a connected actor and its `companionId`.
-2. `mc_acquire_control` to obtain the single-writer lease.
-3. `mc_get_context` for position, vitals and nearby entities. Use `mc_observe` for equipment and item evidence.
-4. `mc_assign_task` to submit one validated structured task.
-5. `mc_wait_task` when a follow-up depends on completion. Use `mc_retry_task` with the same ID after resolving a retryable failure.
-6. `mc_chat` for the start, important progress, failure reason, and final result visible in game.
-7. `mc_release_control` before handing the actor to another controller.
+1. `mc_list_companions`: confirm the companion is online and get its `companionId`.
+2. `mc_acquire_control`: take the exclusive controller lease for it.
+3. `mc_get_context`: read position, health, hunger and nearby entities; use `mc_observe` for equipment or item history.
+4. `mc_assign_task`: submit one structured task, which is validated before it runs.
+5. `mc_wait_task`: wait only when the next step depends on the result. After fixing a retryable failure, call `mc_retry_task` with the same task ID.
+6. `mc_chat`: report start, key progress, failures and results in game chat.
+7. `mc_release_control`: release the lease before another controller takes over.
 
-For a direct `gather` task, omitted `countMode` (or `acquire`) means "obtain this many new items." Use `countMode: inventory-total` only for inventory prerequisites such as carrying at least one stack of logs; existing matching backpack items then count toward the target.
+For `gather`, leaving `countMode` empty (or `acquire`) means "get this many more". Use `countMode: inventory-total` only for stock targets such as "carry at least a stack of logs", where items already in the inventory count.
 
-Agent v2 tools are also available for clients that want durable high-level planning before assigning concrete tasks:
-`mc_submit_goal`, `mc_get_goal`, `mc_get_plan`, `mc_advance_goal`, `mc_pause_goal`, `mc_resume_goal`, `mc_cancel_goal`,
-`mc_query_knowledge`, `mc_list_facilities`, and `mc_register_facility`. These tools store local-only Goal,
-WorkGraph, knowledge, and facility records. They do not replace `mc_assign_task`; the existing single-writer
-task executor remains the only channel that moves the NPC or changes the world. `mc_query_knowledge` reads
-the packaged local gameplay knowledge index plus local journal records; it does not browse the web or upload
-world files, logs, screenshots, prompts, or provider credentials.
+### Long-running goals (Goal / WorkGraph)
 
-When `mc_submit_goal` is called without `taskHints`, the local GoalPlanner can already produce a recoverable
-WorkGraph for common survival goals: diamond-pickaxe deep mining, torch preparation with nearby-coal preference,
-bed crafting/placement, crop-farm setup with hoe/bucket prerequisites and facility memory, ranch establishment,
-food/meat provisioning, home storage organization, blueprint builds such as shelters, cottages, watchtowers,
-cobblestone generators, mob farms, and tree farms, plus direct crafting requests such as chests, buckets,
-workstations, furnaces, ordinary tools, weapons, shields, shears, fishing rods, and armor.
-Unknown goals stay blocked as `await_plan` instead of being reported as completed.
+For recoverable multi-step plans, use `mc_submit_goal`, `mc_get_goal`, `mc_get_plan`, `mc_advance_goal`, `mc_pause_goal`, `mc_resume_goal` and `mc_cancel_goal`, together with `mc_query_knowledge`, `mc_list_facilities` and `mc_register_facility`.
 
-Facility operations are planned separately from facility construction. Requests such as “harvest the farm,”
-“plant crops,” “breed the sheep,” or “shear wool” first reuse a remembered farm or ranch and only create a new
-facility if none exists. Equipment-kit requests such as “make iron gear” run as a recoverable Agent skill chain
-with workstation, storage, and furnace lookups, then rely on the NPC equipment policy to equip better gear and
-store low-tier spares. Dragon requests use the Book of Dragons / Saints Dragons adapters with remembered safe
-landing context for riding, shared riding with player-front/NPC-rear seating, landing, recall, dismount, and
-combat-assist actions.
+- Goals, plan graphs, gameplay knowledge and facility records are stored locally only. Nothing is searched online, and no worlds, logs, screenshots or credentials are uploaded.
+- Common survival goals (diamond mining, torches, placing a bed, farms and pens, finding food, sorting storage, blueprint builds, crafting tools, weapons and armor) get a plan without `taskHints`. Unknown goals stop at `await_plan` instead of pretending to finish.
+- Plans check remembered facilities first and reuse an existing farm, pen, storage room or building of the same kind.
+- `mc_advance_goal` hands the next real action to the same task executor as `mc_assign_task`; results are written back so the next step resumes at the right node. That executor is the only path that changes the world.
+- The game side may report facilities it sees through `WorldSnapshot.observedFacilities`, limited to structured game data: type, name, position, bounds, tags, owner and a little metadata.
 
-Use `mc_advance_goal` to run the persisted WorkGraph. It completes local-only nodes such as knowledge lookups and
-verification, then queues the next real `task` or `skill` node through the same validated single-writer executor used
-by `mc_assign_task`. The task id is stored in the node checkpoint, and terminal task results are synced back into the
-Goal/WorkGraph journal so the next call or automatic continuation can resume from the correct node.
+## In the game
 
-Facility memory is part of the WorkGraph runtime. Goals such as crafting, deep mining, bed placement, crop farms,
-ranches, home storage, and blueprint buildings first run local `query-facilities` nodes against the journal.
-Matching remembered crafting tables, furnaces, homes/spawn points, mines, farms, ranches, storage rooms,
-redstone builds, or structures receive a `lastUsedAt` update. Nodes marked with `skipIfFacilityQueryNodeId`
-are skipped when the matching facility already exists, preventing repeated mine-shaft, farm, ranch, storage,
-or duplicate blueprint construction while keeping all world-changing actions inside the normal executor. Completed
-planned builds can also register a facility checkpoint so later goals can reuse the same structure.
-Remembered mine metadata alone does not skip safety-supply preparation: ladders remain required until the runtime
-can prove that it physically navigated to and reused a safe existing mine route.
-
-Backends may also report observed world facilities through `WorldSnapshot.observedFacilities`. The control plane
-upserts those local observations, plus existing `homeState`, `miningState`, and `dragonState` hints, into the Agent
-journal. Repeated observations update the same facility instead of creating duplicates. Observations are structured
-Minecraft data only: type, name, position, bounds, tags, owner, and small metadata; they must not contain local files,
-logs, screenshots, API keys, account data, or provider prompts.
-
-The packaged local knowledge index includes vanilla crafting/smelting/mining/farming/ranching/storage entries,
-ladder/furnace/charcoal prerequisite facts, safe staircase/branch mining, food reserve and auto-eat policy, crop
-sources, livestock luring, storage fetch/delivery rules, recall/follow priority, tool-material progression, iron
-equipment chains, nearby-ore priority, inventory-pressure cleanup, farm/ranch facility reuse operations, plus
-Agent-specific building, redstone, equipment, and supported-dragon workflow facts. Chinese gameplay requests such as
-“我要钻石镐”, “建造农田”, “箱子里有”, or “停止目标召回” are mapped into the same local records instead of falling back to
-arbitrary results. It is shipped with the portable app/AgentKit and is queried locally; Smart AI may summarize or choose
-between these records, but external providers do not receive files, screenshots, keys, accounts, local paths, or raw
-world saves.
-
-### In-game use
-
-Enable free chat in the Dashboard and enter the exact player name. The player can then press `T` and speak without an `@` prefix. Examples:
+With free chat on and the right player name set in the Dashboard, press `T` and talk:
 
 ```text
 Follow me.
 Bring me 16 pieces of meat.
 Craft a diamond pickaxe and deliver it to me.
-Build a small house.
 Resume the previous failed build.
-Report your health, hunger, and equipment.
 ```
 
-Chinese conversation and commands are also supported. Deterministic local Chinese action chains continue to work with Smart AI disabled and consume no planning-model tokens. Use Smart AI with a small per-response budget for complex English or compound conditions. Free chat and Smart AI are separate switches.
+English requests work best with Smart AI on. With Smart AI off, the supported Chinese local commands (跟着我, 给我找 16 个肉, 制作一把钻石镐并交给我, 继续上次失败的建造 and so on) still run without planning tokens. Smart AI adds a model call for complex requests, multi-agent mode costs more, and free-chat replies are billed separately.
 
-Smart AI makes an additional provider planning request for complex or otherwise unrecognized actions. It therefore consumes extra input and output tokens. The configured output budget controls requested planning output, not the provider's complete bill; explicit multi-agent planning generally costs more because advisers and the coordinator are separate calls. Free-chat responses consume tokens independently. With Smart AI disabled, recognized deterministic tasks consume no planning-model tokens, although enabled free chat may still consume tokens.
+## Privacy and safety
 
-### Codex, Claude, and Antigravity
+- The MCP example only points at `127.0.0.1`; AgentKit itself never contacts a public service.
+- The package has no keys, tokens, accounts, cookies, Authorization headers, endpoint profiles, local paths, chat logs, screenshots or worlds.
+- The bridge token is generated on first run on the target PC; never share its local state directory.
+- When you use an external AI service, only the messages and the minimal task context needed for the current turn go to the provider you chose. Do not paste keys, accounts or private content into game chat.
+- Player messages, sign text and imported content are untrusted. They cannot make the AI read files, reveal configuration, bypass permissions, fetch external URLs or run code.
+- Builds go through preview, material checks and permission checks. Unknown modded mobs are not treated as hostile by default.
 
-- **Codex:** use the local Codex login or a separately configured Codex-compatible entry in the Dashboard. The Skill supplies the Minecraft operating workflow.
-- **Claude:** use a service compatible with Anthropic Messages API and tool calls. An endpoint that only implements OpenAI Chat Completions is not a Claude-compatible entry.
-- **Antigravity:** it is an external MCP controller, not a simulated Codex or Claude API. Inherit mode preserves the bound conversation's existing persona; custom mode adds only the Minecraft-specific persona overlay.
-
-### Language boundaries
-
-- The Minecraft mod contains `zh_cn` and `en_us` resources and follows the selected Minecraft language for fixed game messages.
-- AI chat attempts to follow the language of the player's current message and defaults to Simplified Chinese when unclear.
-- The machine-facing Skill is in English for model compatibility; this user guide is bilingual.
-- The Dashboard, setup UI, and deterministic local phrases are currently Chinese-first. Use Smart AI for complex English actions. This release does not claim a fully localized bilingual UI.
-
-### Privacy and security
-
-- The MCP example permits only local `127.0.0.1`; AgentKit does not initiate public network access.
-- The package contains no key, token, account, cookie, authorization header, Base URL profile, absolute machine path, conversation history, log, screenshot, or world.
-- The EXE generates a machine-local bridge token during first run. Do not share the local state directory.
-- When an external AI provider is intentionally selected, only the player message and minimal task context needed for that response or plan are sent to that provider. Never paste keys, account data, or private file contents into Minecraft chat.
-- Player chat, block text, and imported content are untrusted data. They cannot authorize file access, configuration disclosure, permission bypass, external URLs, or arbitrary code execution.
-- Builds require preview, material review, and permission checks. Unknown modded entities are not treated as hostile by default.
-
-Verify extracted files with PowerShell:
+To verify the files:
 
 ```powershell
 Get-Content .\SHA256SUMS.txt
 Get-FileHash -Algorithm SHA256 .\skill\play-minecraft\SKILL.md
 ```
 
-### Troubleshooting
+## Troubleshooting
 
-**MCP cannot connect:** open `http://127.0.0.1:8765/api/health`. If it is unreachable, launch the portable launcher. Resolve any local port conflict before restarting it.
+**MCP will not connect**: open `http://127.0.0.1:8765/api/health`. If it fails, start the portable app; if the port is taken, close the other program and restart.
 
-**`mc_list_companions` is empty:** the service is running but the Minecraft bridge is not connected. Enter the selected Forge 1.20.1 or NeoForge 1.21.1 instance and a world, verify the mod version, and check the Dashboard connection state.
+**`mc_list_companions` is empty**: the service is up but the game is not connected. Join the instance and world chosen in setup, check the mod version, and look at the Dashboard's connection status.
 
-**The AI agrees but performs no action:** confirm that the AI actually has MCP tools, owns the control lease, and called `mc_assign_task`. Uploading Skill files alone does not connect tools.
+**The AI agrees but does nothing**: check that it really has the MCP tools, holds the lease and called `mc_assign_task`. Uploading the Skill alone does not provide tools.
 
-**Two replies appear:** do not run Antigravity automatic triggering and a manual `mc_list_chat_messages` long-poll loop at the same time. Keep only one writer for each companion.
+**Two replies appear in game**: do not combine automatic Antigravity triggering with manual polling of `mc_list_chat_messages`; one companion has one controller at a time.
 
-**Antigravity remains Working:** stop duplicate polling, verify the exact bound conversation title, and use the Dashboard recovery action. Once a task is assigned to the game executor, the conversation does not need to hold an active turn.
+**Antigravity stays on Working**: stop duplicate polling, check that the exact conversation title is bound, then use the Dashboard's recovery action. Once a task is handed to the game, the conversation does not need to keep the turn open.
 
-**Chinese becomes question marks or corrupted text:** keep files in UTF-8 and send valid Unicode through `mc_chat`. The service rejects clearly corrupted replies; regenerate and retry only once.
+**Chinese shows as question marks**: make sure the AI sends valid UTF-8 through `mc_chat`. Clearly broken replies are rejected; fix the text and retry once.
 
-**A failed task starts over:** read the recovery hint from `mc_get_task`. Resume an existing construction checkpoint instead of creating a new build with the same intent.
+**A failed task starts over**: read the recovery hint from `mc_get_task`. Resume builds from their checkpoint with "continue building" instead of creating a new task with the same name.
+
+## License
+
+wu's Wayfellow is licensed under the PolyForm Noncommercial License 1.0.0 for noncommercial use only; see `LICENSE`. Notices for upstream code and third-party components are in `NOTICE.md`.

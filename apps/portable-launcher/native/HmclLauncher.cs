@@ -14,7 +14,7 @@ using System.Windows.Automation;
 
 internal static class HmclLauncher
 {
-    private const string WindowFocusAgentFileName = "MinecraftCodexWindowFocusAgent.jar";
+    private const string WindowFocusAgentFileName = "WusWayfellowWindowFocusAgent.jar";
     private const string WindowFocusAgentPolicyVersion = "glfw-create-show-held-noactivate-and-explicit-focus-v4";
     private const string WindowFocusPolicyVersion = "hmcl-startup-noactivate-through-runtime-takeover-v6";
     private const int STARTF_USESHOWWINDOW = 0x00000001;
@@ -442,7 +442,7 @@ internal static class HmclLauncher
     private static bool IsMinecraftGameTitle(string name)
     {
         return name.StartsWith("Minecraft", StringComparison.OrdinalIgnoreCase)
-            && !name.StartsWith("Minecraft Codex Companion", StringComparison.OrdinalIgnoreCase)
+            && !name.StartsWith("wu's Wayfellow", StringComparison.OrdinalIgnoreCase)
             && !name.StartsWith("Minecraft Launcher", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -1157,7 +1157,7 @@ internal static class HmclLauncher
             }
             if (args.Length < 4)
             {
-                throw new ArgumentException("用法：MinecraftCodexHmclLauncher.exe <HMCL> <Minecraft 根目录> <精确实例名> <状态目录> [启动器参数...]");
+                throw new ArgumentException("用法：WusWayfellowHmclLauncher.exe <HMCL> <Minecraft 根目录> <精确实例名> <状态目录> [启动器参数...]");
             }
             string launcherPath = Path.GetFullPath(args[0]);
             string minecraftRoot = Path.GetFullPath(args[1]);

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace MinecraftCodexCompanion
+namespace WusWayfellow
 {
     // Native local credential operations; never launch a shell or access the network.
     internal static class SecretHelper
@@ -30,7 +30,7 @@ namespace MinecraftCodexCompanion
                     return ReadAntigravityProcess(args[1], args[2]);
                 if (args.Length == 1 && args[0] == "self-test")
                 {
-                    byte[] sample = Encoding.UTF8.GetBytes("minecraft-codex-companion-dpapi-self-test");
+                    byte[] sample = Encoding.UTF8.GetBytes("wayfellow-dpapi-self-test");
                     byte[] protectedValue = ProtectedData.Protect(sample, null, DataProtectionScope.CurrentUser);
                     byte[] plain = ProtectedData.Unprotect(protectedValue, null, DataProtectionScope.CurrentUser);
                     return ConstantTimeEquals(sample, plain) ? 0 : 3;

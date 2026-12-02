@@ -19,7 +19,7 @@ import { redactSensitiveText } from "./skill-security.js";
  * Session; its id comes back in the opening `session` event and is stored, so
  * later turns continue the same conversation with `--session-id`. A generated
  * `--patch` file mounts this project's MCP server, so DSH sees the tools as
- * `mcp__minecraft_codex_companion__mc_*`. DSH answers and acts only through
+ * `mcp__wayfellow__mc_*`. DSH answers and acts only through
  * those tools with owner `dsh-autoplay`; its final stdout text is never shown
  * to the player, mirroring the Hermes and Antigravity flows.
  *
@@ -115,11 +115,11 @@ interface DshRunOutcome {
 /** YAML for the `--patch` file that mounts this project's MCP server in DSH. */
 export function dshMcpPatchYaml(mcpUrl: string): string {
   return [
-    "# Mounts the Minecraft Companion MCP server in DeepSeek harness (DSH).",
+    "# Mounts the Wayfellow MCP server in DeepSeek harness (DSH).",
     "# Use with: dsh --profile headless --patch <this file>",
-    "# Tools appear as mcp__minecraft_codex_companion__mc_*.",
+    "# Tools appear as mcp__wayfellow__mc_*.",
     "- insert:",
-    "    - id: mcp-minecraft-codex-companion",
+    "    - id: mcp-wayfellow",
     "      name: '@deepseek-ai/dsh-mcp-client'",
     "      config:",
     `        serverName: ${HERMES_MCP_SERVER_NAME}`,

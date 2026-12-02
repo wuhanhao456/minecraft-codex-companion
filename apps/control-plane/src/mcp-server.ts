@@ -134,7 +134,7 @@ async function waitForChatMessages(
 
 export function createMinecraftMcpServer(control: MinecraftControlApi): McpServer {
   const server = new McpServer({
-    name: "minecraft-codex-companion",
+    name: "wayfellow",
     version: "0.1.6",
   }, {
     instructions: "Start with mc_get_context to select a connected companion and inspect its situation. "

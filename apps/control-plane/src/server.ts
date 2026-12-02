@@ -479,7 +479,7 @@ app.get("/api/health", async () => {
   const minecraftBridge = bridgeManager.readiness();
   return {
     ok: true,
-    service: "minecraft-codex-companion",
+    service: "wayfellow",
     serviceProtocolVersion: SERVICE_PROTOCOL_VERSION,
     installationId,
     buildId: serviceBuildId,
@@ -679,7 +679,7 @@ app.get("/api/ai/mcp-config", async () => ({
   },
   antigravity: {
     mcpServers: {
-      minecraft_codex_companion: {
+      wayfellow: {
         command: process.execPath,
         args: [path.resolve(currentDir, "mcp-stdio.js")],
         env: { MC_COMPANION_URL: `http://127.0.0.1:${port}` },
@@ -892,6 +892,6 @@ try {
 }
 
 await app.listen({ host: "127.0.0.1", port });
-app.log.info(`Minecraft Codex Companion: http://127.0.0.1:${port}`);
+app.log.info(`wu's Wayfellow: http://127.0.0.1:${port}`);
 
 export { aiProviders, app, codexDriver, providerClient, service };

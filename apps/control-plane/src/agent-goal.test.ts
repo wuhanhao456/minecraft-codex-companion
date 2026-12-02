@@ -11,7 +11,7 @@ describe("Agent goal journal integration", () => {
     try {
       const first = new ControlService({ stateDirectory });
       first.registerBackend(new SimulatorBackend());
-      const goal = first.submitGoal("codex-sim", {
+      const goal = first.submitGoal("wayfellow-sim", {
         title: "Craft a diamond pickaxe",
         objective: "Prepare prerequisites, mine diamonds if needed, craft the pickaxe, and deliver it.",
         requestedBy: "PlayerOne",
@@ -39,7 +39,7 @@ describe("Agent goal journal integration", () => {
         properties: {},
       });
 
-      expect(goal).toMatchObject({ status: "planning", companionId: "codex-sim" });
+      expect(goal).toMatchObject({ status: "planning", companionId: "wayfellow-sim" });
       expect(plan.nodes).toHaveLength(2);
       expect(plan.nodes[0]).toMatchObject({
         id: "knowledge_lookup",
@@ -75,7 +75,7 @@ describe("Agent goal journal integration", () => {
     try {
       const service = new ControlService({ stateDirectory });
       service.registerBackend(new SimulatorBackend());
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "Prepare a diamond pickaxe",
         objective: "给我做一把钻石镐",
         requestedBy: "PlayerOne",

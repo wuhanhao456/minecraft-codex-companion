@@ -122,7 +122,7 @@ describe("protocol schemas", () => {
     const goal = goalRecordSchema.parse({
       id: "00000000-0000-4000-8000-000000000201",
       worldId: "world-one",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       spec: {
         title: "Craft a diamond pickaxe",
         objective: "Prepare tools, mine diamonds, craft the pickaxe, and deliver it.",
@@ -518,7 +518,7 @@ describe("protocol schemas", () => {
     };
     expect(taskRecordSchema.parse({
       id: "00000000-0000-4000-8000-000000000064",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       spec: {
         kind: "macro",
         skillId: "life.gather-and-deliver",
@@ -535,7 +535,7 @@ describe("protocol schemas", () => {
     })).toMatchObject(progress);
     expect(bridgeMessageSchema.parse({
       type: "task-progress",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       taskId: "00000000-0000-4000-8000-000000000064",
       progress: 53 / 64,
       message: "已采集 53/64",
@@ -543,7 +543,7 @@ describe("protocol schemas", () => {
     })).toMatchObject(progress);
     expect(bridgeMessageSchema.parse({
       type: "task-result",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       taskId: "00000000-0000-4000-8000-000000000064",
       ok: true,
       message: "已采集 53/64",
@@ -551,7 +551,7 @@ describe("protocol schemas", () => {
     })).toMatchObject(progress);
     expect(() => bridgeMessageSchema.parse({
       type: "task-progress",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       taskId: "00000000-0000-4000-8000-000000000064",
       progress: 53 / 64,
       message: "invalid estimated count",
@@ -559,7 +559,7 @@ describe("protocol schemas", () => {
     })).toThrow();
     expect(bridgeMessageSchema.parse({
       type: "task-progress",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       taskId: "00000000-0000-4000-8000-000000000065",
       progress: 1,
       message: "outdoor build complete",
@@ -572,7 +572,7 @@ describe("protocol schemas", () => {
   it("accepts reliable bridge chat IDs while preserving legacy clients", () => {
     const base = {
       type: "chat" as const,
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "继续任务",
       at: "2026-08-15T00:00:00.000Z",
@@ -588,12 +588,12 @@ describe("protocol schemas", () => {
   it("accepts Forge chat display acknowledgements only with a delivery UUID", () => {
     expect(bridgeMessageSchema.parse({
       type: "chat-delivered",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       deliveryId: "00000000-0000-4000-8000-000000000002",
     })).toMatchObject({ deliveryId: "00000000-0000-4000-8000-000000000002" });
     expect(() => bridgeMessageSchema.parse({
       type: "chat-delivered",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       deliveryId: "not-a-uuid",
     })).toThrow();
   });
@@ -664,7 +664,7 @@ describe("protocol schemas", () => {
     };
     expect(taskRecordSchema.parse({
       id: "00000000-0000-4000-8000-000000000066",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       spec: {
         kind: "macro",
         skillId: "build.crop-farm",
@@ -856,8 +856,8 @@ describe("protocol schemas", () => {
     })).toMatchObject({ penAnchor: { x: 18, y: 64, z: -6 } });
     expect(taskSpecSchema.parse({
       kind: "ranch",
-      fixtureTag: "CodexAcceptanceRanchAnimal",
-    })).toMatchObject({ fixtureTag: "CodexAcceptanceRanchAnimal" });
+      fixtureTag: "WayfellowAcceptanceRanchAnimal",
+    })).toMatchObject({ fixtureTag: "WayfellowAcceptanceRanchAnimal" });
     expect(() => taskSpecSchema.parse({ kind: "ranch", fixtureTag: "bad tag; kill @e" })).toThrow();
     expect(() => taskSpecSchema.parse({ kind: "ranch", animalType: "minecraft:wolf" })).toThrow();
   });

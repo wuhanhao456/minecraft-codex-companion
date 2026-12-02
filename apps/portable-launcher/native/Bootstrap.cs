@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace MinecraftCodexCompanion
+namespace WusWayfellow
 {
     // A deliberately small, conventional bootstrapper. It does not unpack files,
     // download code, invoke a command shell, or modify another executable.
@@ -56,7 +56,7 @@ namespace MinecraftCodexCompanion
             }
             catch (Exception error)
             {
-                MessageBox.Show(error.Message, "Minecraft Codex Companion", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(error.Message, "wu's Wayfellow", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }

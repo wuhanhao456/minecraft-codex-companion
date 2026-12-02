@@ -1,51 +1,51 @@
-# 参与 Minecraft Codex Companion
+# 参与 wu's Wayfellow
 
 [English](CONTRIBUTING.md)
 
-欢迎协助改进 Minecraft AI NPC、Forge 桥、本地 MCP 服务、AgentKit、文档、翻译和模组兼容适配器。
+欢迎修 Bug、加新能力、写整合包适配、改文档和翻译。
 
-## 创建 Issue 前
+## 贡献内容的许可
 
-1. 先搜索已有 Issues 与 Discussions。
-2. 尽量使用最新 Release、隔离 HMCL 实例和临时世界复现问题。
-3. 删除与问题无关的 API Key、Base URL、账号数据、本机绝对路径、会话正文、日志、截图和世界文件。
-4. 安装与使用问题放在 Discussions；可稳定复现的 Bug 或范围明确的需求使用 Issue 表单。
+本项目使用 [PolyForm Noncommercial License 1.0.0](LICENSE)。提交 Pull Request 即表示你同意贡献内容按这个许可证发布，并且同意维护者可以按其他条款（例如单独的商业授权）再授权给他人。不能这样授权的代码请不要提交。
+
+第三方内容（代码、模型、贴图、蓝图、Skill、JAR）只有在许可证允许再分发时才能加入。请在文件旁记录来源、版本、许可证和 SHA-256，并写进 [NOTICE.md](NOTICE.md)。伙伴支持的可选模组（龙、魔法等）只做兼容，不随项目打包。
+
+## 报告问题
+
+1. 先搜一下已有的 Issue。
+2. 尽量用最新版本、独立实例和临时世界复现。
+3. 去掉 API Key、服务地址、账号数据、本机路径、对话内容、完整日志、截图和存档，除非一小段脱敏摘录确实必要。
+4. 使用 Issue 表单。安全问题按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 Issue。
 
 ## 开发环境
 
-主要源码流程需要 Node.js 24+、PowerShell 5.1+ 和用于 Forge 1.20.1 的 Java 17；只有可选 NeoForge 1.21.1 构建需要 Java 21。
+需要 Node.js 24+。NeoForge 1.21.1 模组用 Java 21 构建，Forge 1.20.1 模组用 Java 17。Windows 打包和实机脚本需要 PowerShell 5.1+；Linux 见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)。
 
 ```powershell
 npm install
 npm run build
 npm run typecheck
+npm run build:neoforge
 ```
 
-请创建范围明确的分支，保持修改集中，并描述玩家能够观察到的行为，而不只是实现细节。
+每个分支只做一件事，描述改动时说清楚玩家能看到什么变化。
 
-## 测试要求
+## 需要跑的测试
 
-- 仅修改文档：检查链接、Markdown 渲染、中英文跳转和隐私说明。
-- 修改 TypeScript：运行受影响工作区测试及 `npm run typecheck`。
-- 修改安装器：运行 `npm run test:single-exe`；发布候选还必须通过包完整性和本地杀毒门禁。
-- 修改 Forge 行为：运行 Forge 测试，并记录在临时世界进行过的实机验收。
-- 修改动作链：根据功能补充解析、前置条件、中断、持久化或交付的确定性回归测试。
+| 改了什么 | 跑什么 |
+| --- | --- |
+| 只改文档 | 检查链接、Markdown 渲染和中英文互链 |
+| TypeScript | 受影响工作区的测试和 `npm run typecheck`（Linux 上用 `npm run test:linux`） |
+| NeoForge 或 Forge 模组 | 对应模块的 `gradlew build`，并说明在临时世界做过的实机测试 |
+| 安装器或打包 | `npm run test:single-exe`；发布候选还要通过包完整性和杀毒检查 |
+| 任务链 | 按情况补充解析、前置条件、中断、持久化或交付的确定性回归测试 |
 
-## 隐私与依赖规则
+## 隐私与安全规则
 
-- 禁止提交 API Key、Token、Cookie、账号文件、私人 Base URL 配置、本机绝对路径、会话、本地状态、日志、截图或 Minecraft 世界。
-- 未获得明确再分发许可并记录来源、许可证和 SHA-256 时，不得加入第三方模组 JAR。Book of Dragons 与 Saints Dragons 只是兼容集成，不随项目打包。
-- 外部 Skill、MCP 元数据、建筑蓝图、皮肤和库必须具有明确来源及兼容许可证。
-- 不得为了让测试通过而削弱仅监听本机的默认值、脱敏、路径边界、权限检查或任务校验。
+- 不要提交 API Key、Token、Cookie、账号文件、私有服务地址配置、本机路径、对话、运行状态、日志、截图或存档。
+- 不要为了让测试通过而放宽"只监听本机"、脱敏、路径检查、权限检查或任务校验。
+- 外部 Skill、MCP 元数据、蓝图、皮肤和库必须来源清楚、许可证兼容。
 
-## Pull Request 内容
+## Pull Request
 
-Pull Request 应说明：
-
-- 问题与预期行为；
-- 受影响的 Minecraft 版本、加载器、AI 入口或动作链；
-- 已运行的测试及结果；
-- 面向用户的变化所对应的文档更新；
-- 没有加入敏感数据或不属于项目的本地文件。
-
-安全漏洞请按照 [SECURITY.md](SECURITY.md) 报告，不要创建公开 Issue 或 Pull Request。
+说明问题和预期行为、影响的 Minecraft 版本、加载器、AI 入口或任务链、跑了哪些测试和结果，以及更新了哪些文档。

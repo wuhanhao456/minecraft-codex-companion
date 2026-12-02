@@ -11,7 +11,7 @@ if (-not $SourceTexture) {
     $SourceTexture = Join-Path $projectRoot "assets\third_party\queen-cats-dogs\humanoid_cat_white.png"
 }
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $projectRoot "mods\forge-1.20.1\src\main\resources\assets\minecraft_codex_bridge\textures\entity"
+    $OutputDirectory = Join-Path $projectRoot "mods\forge-1.20.1\src\main\resources\assets\wayfellow\textures\entity"
 }
 
 $source = (Resolve-Path -LiteralPath $SourceTexture).Path
@@ -26,7 +26,7 @@ try {
 }
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-$destination = Join-Path $OutputDirectory "codex_catgirl.png"
+$destination = Join-Path $OutputDirectory "wayfellow_catgirl.png"
 Copy-Item -LiteralPath $source -Destination $destination -Force
 
 $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash

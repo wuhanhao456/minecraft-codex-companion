@@ -36,13 +36,13 @@ function Get-Sha256Hex {
 
 $projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $singleBuildRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot "build\single-exe"))
-$expectedExecutable = Join-Path $singleBuildRoot "MinecraftCodexCompanion-Setup.exe"
+$expectedExecutable = Join-Path $singleBuildRoot "WusWayfellow-Setup.exe"
 if ([string]::IsNullOrWhiteSpace($ExecutablePath)) { $ExecutablePath = $expectedExecutable }
 $ExecutablePath = [System.IO.Path]::GetFullPath($ExecutablePath)
 $outputRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $ExecutablePath))
 $allowedOutputPrefix = $singleBuildRoot.TrimEnd('\') + '\'
 
-if ((Split-Path -Leaf $ExecutablePath) -ne "MinecraftCodexCompanion-Setup.exe" -or
+if ((Split-Path -Leaf $ExecutablePath) -ne "WusWayfellow-Setup.exe" -or
     (-not $outputRoot.Equals($singleBuildRoot, [System.StringComparison]::OrdinalIgnoreCase) -and
      -not $outputRoot.StartsWith($allowedOutputPrefix, [System.StringComparison]::OrdinalIgnoreCase))) {
     throw "Single-EXE security gate only accepts a versioned production artifact under the build root."

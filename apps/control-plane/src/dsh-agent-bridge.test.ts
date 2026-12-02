@@ -80,7 +80,7 @@ const persona = { mode: "inherit", displayName: "", personality: "", speakingSty
 function events(sessionId: string, text = "ok"): string {
   return [
     JSON.stringify({ type: "session", sessionId, cwd: "/x" }),
-    JSON.stringify({ type: "tool_call", name: "mcp__minecraft_codex_companion__mc_chat" }),
+    JSON.stringify({ type: "tool_call", name: "mcp__wayfellow__mc_chat" }),
     JSON.stringify({ type: "final", sessionId, reason: "completed", text }),
     "",
   ].join("\n");
@@ -90,7 +90,7 @@ describe("dsh helpers", () => {
   it("builds a patch that mounts the Minecraft MCP server", () => {
     const yaml = dshMcpPatchYaml("http://127.0.0.1:8765/mcp");
     expect(yaml).toContain("'@deepseek-ai/dsh-mcp-client'");
-    expect(yaml).toContain("serverName: minecraft_codex_companion");
+    expect(yaml).toContain("serverName: wayfellow");
     expect(yaml).toContain("transport: streamable-http");
     expect(yaml).toContain('url: "http://127.0.0.1:8765/mcp"');
   });
@@ -133,11 +133,11 @@ describe("DshAgentBridge", () => {
     expect(first!.args).not.toContain("--session-id");
     expect(second!.args).toEqual(expect.arrayContaining(["--session-id", "session-1"]));
     expect(first!.cwd).toBe(path.join(state, "dsh", "workspace"));
-    expect(first!.stdin).toContain("mcp__minecraft_codex_companion__");
+    expect(first!.stdin).toContain("mcp__wayfellow__");
     expect(first!.stdin).toContain("owner=dsh-autoplay");
 
     const patch = first!.args[first!.args.indexOf("--patch") + 1]!;
-    expect(await readFile(patch, "utf8")).toContain("minecraft_codex_companion");
+    expect(await readFile(patch, "utf8")).toContain("wayfellow");
     expect(await bridge.status()).toMatchObject({ sessionId: "session-1", turnCount: 2 });
   });
 

@@ -139,7 +139,7 @@ const TERMINAL_CHAT_OWNERS = new Set(["antigravity-autoplay", "hermes-autoplay",
 const START_REPLY_DEDUP_TTL_MS = 10 * 60_000;
 const MAX_START_REPLY_DEDUP_ENTRIES = 512;
 const RANCH_CHAT_FIXTURE_TTL_MS = 30_000;
-const RANCH_CHAT_FIXTURE_TAG = "CodexAcceptanceRanchAnimal";
+const RANCH_CHAT_FIXTURE_TAG = "WayfellowAcceptanceRanchAnimal";
 const BUILD_FAILURE_AUTO_RESUME_WINDOW_MS = 3 * 60_000;
 // A house-local 12/32-block scan misses fields placed outside a larger home
 // compound.  Remembered facilities may be much farther away; this value only

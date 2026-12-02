@@ -17,13 +17,13 @@ test("startup preserves a slow current service and recovers its recorded port", 
   const payload = path.join(root, "payload");
   const minecraftRoot = path.join(root, "minecraft");
   const paths = [
-    "runtime/node.exe", "runtime/MinecraftCodexClient.exe", "runtime/MinecraftCodexPicker.exe",
-    "runtime/MinecraftCodexSecret.exe", "runtime/MinecraftCodexHmclLauncher.exe",
-    "runtime/MinecraftCodexWindowFocusAgent.jar", "apps/portable-launcher/src/launcher.cjs",
+    "runtime/node.exe", "runtime/WusWayfellowClient.exe", "runtime/WusWayfellowPicker.exe",
+    "runtime/WusWayfellowSecret.exe", "runtime/WusWayfellowHmclLauncher.exe",
+    "runtime/WusWayfellowWindowFocusAgent.jar", "apps/portable-launcher/src/launcher.cjs",
     "apps/portable-launcher/src/instance-manager.cjs", "apps/control-plane/dist/server.js",
     "apps/control-plane/dist/mcp-stdio.js", "apps/dashboard/dist/index.html", "scripts/mcp-portable-smoke.mjs",
-    "mods/forge-1.20.1/build/libs/minecraft_codex_bridge-forge-1.20.1-0.2.3.jar",
-    "mods/neoforge-1.21.1/build/libs/minecraft_codex_bridge-neoforge-1.21.1-0.3.0.jar",
+    "mods/forge-1.20.1/build/libs/wayfellow-forge-1.20.1-0.2.3.jar",
+    "mods/neoforge-1.21.1/build/libs/wayfellow-neoforge-1.21.1-0.3.0.jar",
     "vendor/baritone/baritone-api-forge-1.20.1-1.0.jar",
   ];
   for (const relative of paths) {
@@ -47,7 +47,7 @@ test("startup preserves a slow current service and recovers its recorded port", 
       setTimeout(() => {
         res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify(req.url === '/api/health'
-          ? { ok: true, service: 'minecraft-codex-companion', ...identity, processId: process.pid }
+          ? { ok: true, service: 'wayfellow', ...identity, processId: process.pid }
           : {}));
       }, req.url === '/api/health' ? 1800 : 0);
     }).listen(0, '127.0.0.1', () => process.send({ port: server.address().port }));

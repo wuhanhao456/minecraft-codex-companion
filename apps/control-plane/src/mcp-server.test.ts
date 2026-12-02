@@ -104,8 +104,8 @@ describe("Minecraft MCP server", () => {
     service.registerBackend(new SimulatorBackend());
     const context = await getContext({ entityLimit: 1, includeInventory: true });
     expect(context.structuredContent).toMatchObject({
-      selectedCompanionId: "codex-sim",
-      companions: [{ id: "codex-sim", connected: true }],
+      selectedCompanionId: "wayfellow-sim",
+      companions: [{ id: "wayfellow-sim", connected: true }],
       snapshot: {
         nearbyEntityCount: 2,
         nearbyEntities: [{ id: "player-owner" }],
@@ -115,7 +115,7 @@ describe("Minecraft MCP server", () => {
     const text = (context.content as Array<{ text: string }>)[0]!.text;
     expect(JSON.parse(text)).toEqual(context.structuredContent);
     expect((context.structuredContent as { companions: object[] }).companions[0]).not.toHaveProperty("snapshot");
-    const full = await client.callTool({ name: "mc_observe", arguments: { companionId: "codex-sim" } });
+    const full = await client.callTool({ name: "mc_observe", arguments: { companionId: "wayfellow-sim" } });
     expect(text.length).toBeLessThan(JSON.stringify(full.structuredContent).length);
 
     service.registerBackend(new SimulatorBackend("second-bot"));
@@ -138,12 +138,12 @@ describe("Minecraft MCP server", () => {
       })).structuredContent as { goal: { id: string } };
     }
     await submit("second-bot", "Other companion");
-    const first = await submit("codex-sim", "Existing goal");
-    await submit("codex-sim", "Another goal");
+    const first = await submit("wayfellow-sim", "Existing goal");
+    await submit("wayfellow-sim", "Another goal");
     await client.callTool({ name: "mc_pause_goal", arguments: { goalId: first.goal.id } });
     const result = await client.callTool({
       name: "mc_list_goals",
-      arguments: { companionId: "codex-sim", worldId: "simulated-dragon-world", status: "paused", limit: 1 },
+      arguments: { companionId: "wayfellow-sim", worldId: "simulated-dragon-world", status: "paused", limit: 1 },
     });
     expect(result.structuredContent).toMatchObject({
       goals: [{ id: first.goal.id, title: "Existing goal", status: "paused" }], total: 1,
@@ -293,7 +293,7 @@ describe("Minecraft MCP server", () => {
     const client = await createClient(service);
     const result = await client.callTool({
       name: "mc_recipe_lookup",
-      arguments: { companionId: "codex-sim", itemId: "minecraft:stick" },
+      arguments: { companionId: "wayfellow-sim", itemId: "minecraft:stick" },
     });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain("RECIPE_QUERY_UNSUPPORTED");
@@ -305,7 +305,7 @@ describe("Minecraft MCP server", () => {
     const interactionId = service.beginAiDecision({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "跟随我",
     });
@@ -342,7 +342,7 @@ describe("Minecraft MCP server", () => {
     const interactionId = service.beginAiDecision({
       sequence: 2,
       at: new Date().toISOString(),
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "在我附近建造一个基础住宅",
     });
@@ -380,7 +380,7 @@ describe("Minecraft MCP server", () => {
     const interactionId = service.beginAiDecision({
       sequence: 2,
       at: new Date().toISOString(),
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "给我 16 个肉",
     });
@@ -393,7 +393,7 @@ describe("Minecraft MCP server", () => {
     const directChat = await client.callTool({
       name: "mc_chat",
       arguments: {
-        companionId: "codex-sim",
+        companionId: "wayfellow-sim",
         message: "我先直接回复。",
         owner: "antigravity-autoplay",
         interactionId,
@@ -403,14 +403,14 @@ describe("Minecraft MCP server", () => {
     const directTask = await client.callTool({
       name: "mc_assign_task",
       arguments: {
-        companionId: "codex-sim",
+        companionId: "wayfellow-sim",
         owner: "antigravity-autoplay",
         spec: { kind: "gather", itemId: "#minecraft:logs", count: 4, requestedBy: "PlayerOne" },
       },
     });
     const directControl = await client.callTool({
       name: "mc_control_companion",
-      arguments: { companionId: "codex-sim", action: "recall" },
+      arguments: { companionId: "wayfellow-sim", action: "recall" },
     });
 
     for (const blocked of [directChat, directTask, directControl]) {
@@ -458,7 +458,7 @@ describe("Minecraft MCP server", () => {
     const interactionId = service.beginAiDecision({
       sequence: 3,
       at: new Date().toISOString(),
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "执行一个不存在的技能",
     });
@@ -529,7 +529,7 @@ describe("Minecraft MCP server", () => {
     });
     const at = "2026-07-31T08:00:00.000Z";
     await service.recordIncomingChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "今天一起盖房子吧",
       at,
@@ -574,7 +574,7 @@ describe("Minecraft MCP server", () => {
     expect(content.messages).toEqual([{
       sequence: 1,
       at,
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "今天一起盖房子吧",
     }]);
@@ -596,7 +596,7 @@ describe("Minecraft MCP server", () => {
     });
     const client = await createClient(service);
     const base = {
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       owner: "antigravity-autoplay",
       interactionId: "mc-chat-9",
     };
@@ -683,7 +683,7 @@ describe("Minecraft MCP server", () => {
     expect(settled).toBe(false);
     const at = "2026-07-31T08:15:00.000Z";
     await service.recordIncomingChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "长轮询收到我了吗？",
       at,
@@ -706,7 +706,7 @@ describe("Minecraft MCP server", () => {
     expect(content.messages).toEqual([{
       sequence: 1,
       at,
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "长轮询收到我了吗？",
     }]);
@@ -721,7 +721,7 @@ describe("Minecraft MCP server", () => {
 
     const observed = await client.callTool({
       name: "mc_observe",
-      arguments: { companionId: "codex-sim" },
+      arguments: { companionId: "wayfellow-sim" },
     });
     expect(observed.isError).not.toBe(true);
     expect((observed.structuredContent as { snapshot: { worldId: string } }).snapshot.worldId).toBe("simulated-dragon-world");
@@ -763,7 +763,7 @@ describe("Minecraft MCP server", () => {
     const blocked = await client.callTool({
       name: "mc_assign_task",
       arguments: {
-        companionId: "codex-sim",
+        companionId: "wayfellow-sim",
         owner: "test",
         spec: { kind: "build", planId: plan.id, requestedBy: "test" },
       },

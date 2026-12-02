@@ -134,13 +134,13 @@ test("deep-mining smoke requires audited background Save and Quit", () => {
     ScreenshotUsed: false,
   }));
   assert.equal(evidence.savedAndClosed, true);
-  assert.deepEqual(gracefulCloseArguments("http://127.0.0.1:8765/path", "codex-forge"), [
+  assert.deepEqual(gracefulCloseArguments("http://127.0.0.1:8765/path", "wayfellow-forge"), [
     "-WaitSeconds", "90",
     "-ControlBaseUri", "http://127.0.0.1:8765",
-    "-CompanionId", "codex-forge",
+    "-CompanionId", "wayfellow-forge",
     "-AsJson",
   ]);
-  assert.throws(() => gracefulCloseArguments("https://provider.example.test/v1", "codex-forge"));
+  assert.throws(() => gracefulCloseArguments("https://provider.example.test/v1", "wayfellow-forge"));
 });
 
 test("deep-mining smoke refuses non-idle or non-survival starts", () => {

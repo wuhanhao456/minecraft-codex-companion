@@ -15,13 +15,13 @@ NeoForge 1.21.1 版的伙伴 NPC 可以换成自己的人物模型。支持基�
 
 ## 怎么用
 
-1. 把模型文件夹或 `.zip` 放进游戏目录的 `config/minecraft-codex-companion/models/`。
+1. 把模型文件夹或 `.zip` 放进游戏目录的 `config/wayfellow/models/`。
 2. 进入世界后输入客户端命令：
    - `/companionmodel list`：查看当前模型和可用模型；
    - `/companionmodel use <名称>`：换成该模型（名称就是文件夹名或 zip 文件名，可 Tab 补全）；
    - `/companionmodel default`：恢复默认猫娘外观；
    - `/companionmodel reload`：改了模型文件后重新打包。
-3. 也可以直接在 `config/minecraft-codex-companion.json` 里写 `"npcModel": "<名称>"`，留空就是默认外观。命令只改这一项，不会覆盖启动器写入的其他设置。
+3. 也可以直接在 `config/wayfellow.json` 里写 `"npcModel": "<名称>"`，留空就是默认外观。命令只改这一项，不会覆盖启动器写入的其他设置。
 
 模型改动（文件夹里任一文件的修改时间变化）会在几秒内自动重新打包并同步。
 
@@ -30,7 +30,7 @@ NeoForge 1.21.1 版的伙伴 NPC 可以换成自己的人物模型。支持基�
 联机沿用“服务器和客户端都装本模组”的方案，不需要服务器管理员手动放模型：
 
 1. 主人的客户端把选中的模型整理成一个精简模型包（只含模型、贴图和用到的动画），计算 SHA-256；
-2. 服务器没有这个包时会请求上传，客户端分块上传（每块 24 KiB），服务器校验哈希并重新解析一遍，确认是可用的模型后保存到服务器目录的 `codex-companion-models/cache/<哈希>.zip`；
+2. 服务器没有这个包时会请求上传，客户端分块上传（每块 24 KiB），服务器校验哈希并重新解析一遍，确认是可用的模型后保存到服务器目录的 `wayfellow-models/cache/<哈希>.zip`；
 3. 伙伴实体同步这个哈希，附近每个玩家的客户端看到后按哈希向服务器下载一次，并缓存到自己游戏目录的同名文件夹，下次进服直接读缓存；
 4. 模型还没准备好时先显示默认外观，准备好后自动切换。
 
@@ -38,7 +38,7 @@ NeoForge 1.21.1 版的伙伴 NPC 可以换成自己的人物模型。支持基�
 
 ### 服务器设置
 
-`config/minecraft-codex-companion-server.json`（仅专用服务器生效）新增两项：
+`config/wayfellow-server.json`（仅专用服务器生效）新增两项：
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ YSM 模型的 `RightHandLocator` / `LeftHandLocator` 骨骼，或基岩版玩家
 - 模型、动画解析和渲染都是本仓库自写的代码。坐标约定（X 轴镜像、骨骼旋转 X/Y 取反、ZYX 旋转顺序、盒 UV 展开）与 Blockbench、GeckoLib 一致，参照了 GeckoLib（MIT）和 YSM 官方开源的旧版 LegacyYSM（BSD-3-Clause）的算法，没有复制其代码。
 - YSM 文件结构参照官方 Wiki 与官方开源仓库 YesSteveModel/YesSteveModel（Apache-2.0）。OpenYSM 系列仓库基于反编译的 YSM，来源不清楚，只用于了解格式，未使用其代码。
 - 模型本身的许可由模型作者决定（例如 YSM 自带的酒狐模型是 CC BY-NC-SA 4.0），上传到服务器分发前请确认许可允许。
-- 代码位置：`mods/neoforge-1.21.1/src/main/java/cn/codex/minecraftbridge/forge/model`（格式解析、Molang、同步，客户端与服务端共用）和 `.../forge/client/model`（烘焙、动画、渲染、命令）。
+- 代码位置：`mods/neoforge-1.21.1/src/main/java/io/github/wuhanhao456/wayfellow/forge/model`（格式解析、Molang、同步，客户端与服务端共用）和 `.../forge/client/model`（烘焙、动画、渲染、命令）。
 
 ## 已验证与未验证
 

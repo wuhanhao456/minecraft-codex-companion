@@ -8,7 +8,7 @@ network protocol, renderer and live fixtures as `mods/forge-1.20.1`.
 | Code | Where it lives |
 | --- | --- |
 | Loader-neutral client bridge (`client/**` except `ClientBridgeEvents`) | Shared: compiled from `../forge-1.20.1/src/main/java` |
-| NPC runtime (`forge/**`), `MinecraftCodexBridge`, `client/ClientBridgeEvents` | Ported copy in this module's `src/main/java` (same package and class names) |
+| NPC runtime (`forge/**`), `WayfellowMod`, `client/ClientBridgeEvents` | Ported copy in this module's `src/main/java` (same package and class names) |
 | Unit tests | Shared from `../forge-1.20.1/src/test/java`; a test with a copy in `src/test/java` here overrides the Forge one |
 | Mod machine adapters | `forge/machine` (NeoForge only for now) |
 
@@ -19,7 +19,7 @@ one copy can be carried to the other with a plain diff.
 
 | Forge 1.20.1 | NeoForge 1.21.1 |
 | --- | --- |
-| `SimpleChannel` (`minecraft_codex_bridge:npc`) | `CustomPacketPayload` `npc_client` / `npc_server`, registrar version `3` (plus `model_up` / `model_down` for model bundles) |
+| `SimpleChannel` (`wayfellow:npc`) | `CustomPacketPayload` `npc_client` / `npc_server`, registrar version `3` (plus `model_up` / `model_down` for model bundles) |
 | `ForgeRegistries`, `RegistryObject` | `Registries`/`BuiltInRegistries`, `DeferredHolder` |
 | `getCapability(ITEM_HANDLER)` on the NPC | `RegisterCapabilitiesEvent` → `Capabilities.ItemHandler.ENTITY` |
 | `NetworkHooks.openScreen` | `ServerPlayer#openMenu(provider, buf -> …)` |
@@ -61,7 +61,7 @@ bridge reports the `machines` capability on NeoForge only.
 `forge/CompanionIdentity` decides the profile every companion FakePlayer uses
 (interaction proxy and spell caster): the owner's, also while the owner is
 offline, so FTB Chunks and Open Parties and Claims apply the owner's team and
-party permissions. `CodexNpcEntity` implements `OwnableEntity` for the same
+party permissions. `WayfellowNpcEntity` implements `OwnableEntity` for the same
 reason.
 
 ## Magic mods (Iron's Spells 'n Spellbooks, Ars Nouveau)
@@ -94,7 +94,7 @@ them; deposits and withdrawals go through the handler's own insert/extract.
 (inventory, armor and Curios) are read only. Capability: `backpacks`.
 `EquipmentTaskRunner` adds `inspect-equipment`, `equip-curio` and
 `unequip-curio` (capability `equipment`). The NPC gets Curios slots from
-`data/minecraft_codex_bridge/curios/entities`, read and written through
+`data/wayfellow/curios/entities`, read and written through
 `forge/equipment/CuriosBridge` (reflection, no build dependency).
 `CompanionMagic.mirrorEquipment` copies armor, hands, Curios, the virtual
 Iron's spellbook slot and potion-effect modifiers onto the caster FakePlayer,
@@ -103,11 +103,11 @@ modded attributes players have.
 
 ## Dedicated servers
 
-`CompanionServerPolicy` (NeoForge only) reads `config/minecraft-codex-companion-server.json`
+`CompanionServerPolicy` (NeoForge only) reads `config/wayfellow-server.json`
 on dedicated servers: player allowlist, companion limit, creative-material rule,
 task cooldown, speech broadcast radius, chunk force-loading, live-fixture
 permission and spellcasting (`allowSpellcasting`, `allowBlockAlteringSpells`,
-`spellBlacklist`, `maxSpellLevel`). Each `CodexNpcEntity` keeps its own `BridgeConfig` copy (name,
+`spellBlacklist`, `maxSpellLevel`). Each `WayfellowNpcEntity` keeps its own `BridgeConfig` copy (name,
 material mode, food reserve, saved in NBT); the client sends them in the
 `ensure` payload under `settings`. Single-player and LAN worlds skip the policy.
 
@@ -127,17 +127,17 @@ run in a live game yet.
 
 `forge/model` reads Bedrock geometry and animation files and Yes Steve Model
 folders or zips (`ysm.json` spec 2, or YSM 1.x `main.json`), packs the parts it
-uses into a normalized bundle (`codex-model.json`), and hosts the Molang
+uses into a normalized bundle (`wayfellow-model.json`), and hosts the Molang
 interpreter. It has no client imports, so the server validates uploads with the
 same parser. `CompanionModelSync` stores bundles under
-`codex-companion-models/cache/<sha256>.zip`, puts the hash on the entity
-(`CodexNpcEntity#modelHash`) and serves downloads in chunks.
+`wayfellow-models/cache/<sha256>.zip`, puts the hash on the entity
+(`WayfellowNpcEntity#modelHash`) and serves downloads in chunks.
 
 `forge/client/model` bakes the geometry (Blockbench/GeckoLib axis conventions),
 plays YSM-named animations (`CompanionAnimator`) and draws through
-`CompanionSwitchModel`, which `CodexNpcRenderer` uses for both the catgirl and
+`CompanionSwitchModel`, which `WayfellowNpcRenderer` uses for both the catgirl and
 custom models. The `/companionmodel` client command picks a model from
-`config/minecraft-codex-companion/models`. Encrypted `.ysm` files are refused.
+`config/wayfellow/models`. Encrypted `.ysm` files are refused.
 See `docs/COMPANION-MODELS.zh-CN.md`.
 
 ## Companion key, settings screen and marks
@@ -147,7 +147,7 @@ See `docs/COMPANION-MODELS.zh-CN.md`.
 lookup misses the key while Alt is held: Alt + key opens
 `forge/client/settings/CompanionSettingsScreen`, and holding the key toggles a
 mark through `forge/client/mark/ClientMarks`. Client-only preferences live in
-`config/minecraft-codex-companion-client.json` (`ClientUiConfig`), because the
+`config/wayfellow-client.json` (`ClientUiConfig`), because the
 launcher rewrites the bridge config on every start.
 
 The settings screen renders descriptors (`forge/settings/SettingsSchema`, the
@@ -155,7 +155,7 @@ same shape as `settingsDescriptorSchema` in the protocol) from four sources:
 the local bridge config, the client UI config, the control program
 (`settings-request` over the bridge WebSocket, only after the control program
 announced the `settings` feature) and the server policy
-(`server-settings-get/set` over `CodexNetwork`; `ServerSettingsService` lets
+(`server-settings-get/set` over `WayfellowNetwork`; `ServerSettingsService` lets
 operators, or the host of a single-player or LAN world, edit it).
 
 Marks ask the server for details with `mark-inspect`; `forge/mark/MarkInspector`

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "minecraft-codex-companion-agent-kit",
+  "id": "wayfellow-agent-kit",
   "version": "0.1.15",
   "skillEntry": "skill/play-minecraft/SKILL.md",
   "documentation": {
@@ -12,7 +12,7 @@
     "url": "http://127.0.0.1:8765/mcp"
   },
   "requires": {
-    "desktopRuntime": "MinecraftCodexCompanion-Portable-win-x64.zip",
+    "desktopRuntime": "WusWayfellow-Portable-win-x64.zip",
     "healthUrl": "http://127.0.0.1:8765/api/health"
   }
 }
