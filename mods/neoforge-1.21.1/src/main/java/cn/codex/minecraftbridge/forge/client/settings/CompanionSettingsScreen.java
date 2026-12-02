@@ -205,8 +205,10 @@ public final class CompanionSettingsScreen extends Screen {
         boolean finished = source.state == SettingsSources.State.READY || source.state == SettingsSources.State.UNAVAILABLE;
         boolean wasSave = finished && savingSources.remove(source.id);
         Set<String> keep = new java.util.HashSet<>();
-        if (!wasSave) {
-            // A plain (re)load keeps every edit the player has not applied yet.
+        if (!wasSave || source.lastErrors.containsKey("*")) {
+            // A plain (re)load keeps every edit the player has not applied yet, and so does a
+            // save that failed as a whole (file not writable, disconnected, timed out), so the
+            // player can retry without typing everything again.
             for (SettingsField field : fieldsBySource.getOrDefault(source.id, List.of())) {
                 if (field.isDirty()) keep.add(field.key);
             }
