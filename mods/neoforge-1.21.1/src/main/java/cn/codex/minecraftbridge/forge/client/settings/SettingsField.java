@@ -37,6 +37,8 @@ public final class SettingsField {
     public final JsonElement defaultValue;
     public JsonElement pending;
     public String error;
+    /** The error came back from the last save, not from checking what the player typed; it does not block a retry. */
+    public boolean errorFromSave;
 
     private SettingsField(String sourceId, String sectionId, String sectionTitle, JsonObject json, boolean editable, String sourceReason) {
         this.sourceId = sourceId;
@@ -104,11 +106,13 @@ public final class SettingsField {
     public void set(JsonElement newValue) {
         pending = newValue;
         error = null;
+        errorFromSave = false;
     }
 
     public void revert() {
         pending = null;
         error = null;
+        errorFromSave = false;
     }
 
     public String currentText() {
@@ -162,6 +166,7 @@ public final class SettingsField {
 
     /** Turns typed text into the JSON value for this field; sets {@link #error} when it does not fit. */
     public void setFromText(String text) {
+        errorFromSave = false;
         switch (type) {
             case "int" -> {
                 try {

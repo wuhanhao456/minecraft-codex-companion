@@ -195,7 +195,13 @@ public final class CompanionSettingsScreen extends Screen {
             if (old == null) continue;
             if (source.lastErrors.containsKey(field.key) || (keepPending.contains(field.key) && old.pending != null)) {
                 field.pending = old.pending;
-                field.error = source.lastErrors.getOrDefault(field.key, old.error);
+                if (source.lastErrors.containsKey(field.key)) {
+                    field.error = source.lastErrors.get(field.key);
+                    field.errorFromSave = true;
+                } else {
+                    field.error = old.error;
+                    field.errorFromSave = old.errorFromSave;
+                }
             }
         }
         fieldsBySource.put(source.id, fresh);
@@ -257,7 +263,10 @@ public final class CompanionSettingsScreen extends Screen {
     }
 
     private void applyAll(boolean close) {
-        List<SettingsField> invalid = allFields().stream().filter(field -> field.isDirty() && field.error != null).toList();
+        // Only what the player typed blocks a save; errors from the last save (e.g. "同组设置有误")
+        // stay visible but the group can be sent again once the real mistake is fixed.
+        List<SettingsField> invalid = allFields().stream()
+            .filter(field -> field.isDirty() && field.error != null && !field.errorFromSave).toList();
         if (!invalid.isEmpty()) {
             setStatus(invalid.size() + " 项填写有误：" + invalid.get(0).label + " " + invalid.get(0).error, 0xFF5555);
             return;
