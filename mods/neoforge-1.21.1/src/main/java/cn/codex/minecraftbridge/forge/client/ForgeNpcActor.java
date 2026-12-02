@@ -32,6 +32,12 @@ public final class ForgeNpcActor implements CompanionActor {
         active = this;
     }
 
+    /** The bridge config the running actor reads, or null before the first world. */
+    public static BridgeConfig activeConfig() {
+        ForgeNpcActor actor = active;
+        return actor == null ? null : actor.config;
+    }
+
     @Override
     public void onLogin() {
         snapshots.reset();
@@ -80,6 +86,8 @@ public final class ForgeNpcActor implements CompanionActor {
         settings.addProperty("name", config.name);
         settings.addProperty("materialMode", config.npcMaterialMode);
         settings.addProperty("foodReserveCount", config.npcFoodReserveCount);
+        JsonObject model = cn.codex.minecraftbridge.forge.client.model.ClientModelLibrary.ownerSetting(config.npcModel);
+        if (model != null) settings.add("model", model);
         return settings;
     }
 

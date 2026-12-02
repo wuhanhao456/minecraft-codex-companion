@@ -153,4 +153,23 @@ final class CompanionServerPolicyTest {
         Files.writeString(path, "{\"offlineOwnerIdentity\":\"nobody\"}", StandardCharsets.UTF_8);
         assertTrue(CompanionServerPolicy.load(path).actAsOwnerWhileOffline(), "unknown values fall back to the owner");
     }
+
+    @Test
+    void customModelsFollowServerSettingOnlyOnDedicatedServers() {
+        CompanionServerPolicy policy = defaults();
+        assertTrue(policy.mayUseCustomModel(false, true));
+        policy.customModels = "ops";
+        policy.normalize();
+        assertFalse(policy.mayUseCustomModel(false, true));
+        assertTrue(policy.mayUseCustomModel(true, true));
+        policy.customModels = "never";
+        policy.normalize();
+        assertFalse(policy.mayUseCustomModel(true, true));
+        assertTrue(policy.mayUseCustomModel(false, false));
+        policy.customModels = "bogus";
+        policy.maxModelBytes = Integer.MAX_VALUE;
+        policy.normalize();
+        assertEquals("all", policy.customModels);
+        assertEquals(CompanionServerPolicy.HARD_MAX_MODEL_BYTES, policy.effectiveMaxModelBytes(true));
+    }
 }

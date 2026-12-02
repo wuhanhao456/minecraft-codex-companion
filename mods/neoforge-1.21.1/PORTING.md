@@ -19,7 +19,7 @@ one copy can be carried to the other with a plain diff.
 
 | Forge 1.20.1 | NeoForge 1.21.1 |
 | --- | --- |
-| `SimpleChannel` (`minecraft_codex_bridge:npc`) | `CustomPacketPayload` `npc_client` / `npc_server`, registrar version `2` |
+| `SimpleChannel` (`minecraft_codex_bridge:npc`) | `CustomPacketPayload` `npc_client` / `npc_server`, registrar version `3` (plus `model_up` / `model_down` for model bundles) |
 | `ForgeRegistries`, `RegistryObject` | `Registries`/`BuiltInRegistries`, `DeferredHolder` |
 | `getCapability(ITEM_HANDLER)` on the NPC | `RegisterCapabilitiesEvent` → `Capabilities.ItemHandler.ENTITY` |
 | `NetworkHooks.openScreen` | `ServerPlayer#openMenu(provider, buf -> …)` |
@@ -122,3 +122,20 @@ exist, and the vehicle mixin, renderer and menu need an in-game check. The magic
 and Sophisticated adapters were written against the 1.21.1 source of Iron's
 Spells, Ars Nouveau and Sophisticated Core/Storage/Backpacks but have not been
 run in a live game yet.
+
+## Custom companion models (Bedrock / YSM)
+
+`forge/model` reads Bedrock geometry and animation files and Yes Steve Model
+folders or zips (`ysm.json` spec 2, or YSM 1.x `main.json`), packs the parts it
+uses into a normalized bundle (`codex-model.json`), and hosts the Molang
+interpreter. It has no client imports, so the server validates uploads with the
+same parser. `CompanionModelSync` stores bundles under
+`codex-companion-models/cache/<sha256>.zip`, puts the hash on the entity
+(`CodexNpcEntity#modelHash`) and serves downloads in chunks.
+
+`forge/client/model` bakes the geometry (Blockbench/GeckoLib axis conventions),
+plays YSM-named animations (`CompanionAnimator`) and draws through
+`CompanionSwitchModel`, which `CodexNpcRenderer` uses for both the catgirl and
+custom models. The `/companionmodel` client command picks a model from
+`config/minecraft-codex-companion/models`. Encrypted `.ysm` files are refused.
+See `docs/COMPANION-MODELS.zh-CN.md`.
