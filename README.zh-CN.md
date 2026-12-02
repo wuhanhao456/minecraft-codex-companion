@@ -85,6 +85,7 @@ Dashboard 提供四类入口：
 | Claude | 自动回复游戏聊天并调用 Minecraft 工具 | 添加 Claude 兼容 API 的 Base URL、模型 ID 和 API Key |
 | 反重力 | 从反重力侧通过 MCP 控制 Minecraft，并读取自由聊天收件箱 | 把 Dashboard 生成的 MCP 配置加入反重力 |
 | Hermes Agent | Nous Research Hermes 通过 MCP 控制 Minecraft；游戏 `T` 聊天可经 Hermes API Server 自动唤醒固定会话 | 把 Dashboard 生成的 YAML 合并进 Hermes `config.yaml`，再填写 API Server 地址和 `API_SERVER_KEY`，详见 [docs/HERMES-AGENT.zh-CN.md](docs/HERMES-AGENT.zh-CN.md) |
+| DeepSeek harness (DSH) | DSH 通过 MCP 控制 Minecraft；游戏 `T` 聊天、任务失败和空闲自主都会运行一次 `dsh --profile headless`，并续接同一个 DSH 会话 | 安装 `dsh`、配置 DeepSeek Key，把自由聊天响应端选为 DSH，详见 [docs/DSH-AGENT.zh-CN.md](docs/DSH-AGENT.zh-CN.md) |
 
 DeepSeek、Kimi 或其他第三方服务不作为独立类型。如果服务商提供 **Claude/Anthropic Messages API 兼容接口**，就在 `Claude` 中配置。当前实现会请求 `/v1/messages`，使用 `x-api-key`、`anthropic-version`、`tool_use` 和 `tool_result`；仅兼容 OpenAI Chat Completions 的地址不能直接填入这条线路。
 

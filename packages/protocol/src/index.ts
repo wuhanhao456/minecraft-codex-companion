@@ -354,6 +354,7 @@ export const freeChatTargetSchema = z.enum([
   "multi-agent",
   "antigravity-mcp",
   "hermes-agent",
+  "dsh-agent",
 ]);
 export type FreeChatTarget = z.infer<typeof freeChatTargetSchema>;
 
@@ -423,6 +424,33 @@ export const chatSettingsSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 export type ChatSettings = z.infer<typeof chatSettingsSchema>;
+
+/**
+ * Autonomous play: when free-chat AI is configured, the control service wakes
+ * that AI to re-plan after a task fails and, when enabled, to pick its own next
+ * step toward a standing objective while the companion is idle.
+ */
+export const DEFAULT_AUTONOMY_OBJECTIVE =
+  "像普通生存玩家一样稳步发展：保证食物和安全，升级工具和装备，建设并扩充家园、农田和仓库，探索并推进游戏进度。";
+
+export const autonomySettingsSchema = z.object({
+  /** Idle autonomy: choose the next step toward `objective` when nothing is running. */
+  enabled: z.boolean().default(false),
+  objective: z.string().trim().min(1).max(500).default(DEFAULT_AUTONOMY_OBJECTIVE),
+  idleSeconds: z.number().int().min(20).max(3_600).default(90),
+  /** Wake the AI once per failed task so it can fix the cause or change approach. */
+  wakeOnFailure: z.boolean().default(true),
+  updatedAt: z.string().datetime(),
+});
+export type AutonomySettings = z.infer<typeof autonomySettingsSchema>;
+
+export const autonomySettingsDraftSchema = z.object({
+  enabled: z.boolean().optional(),
+  objective: z.string().trim().min(1).max(500).optional(),
+  idleSeconds: z.number().int().min(20).max(3_600).optional(),
+  wakeOnFailure: z.boolean().optional(),
+}).strict();
+export type AutonomySettingsDraft = z.infer<typeof autonomySettingsDraftSchema>;
 
 const playerReferenceSchema = z.string().trim().min(1).max(64);
 const resourceLocationSchema = z.string().trim().min(1).max(256).regex(

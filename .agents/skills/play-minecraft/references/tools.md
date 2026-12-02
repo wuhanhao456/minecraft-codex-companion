@@ -16,6 +16,13 @@
 | `mc_resume_goal` | Resume a paused Agent goal from its persisted checkpoint. |
 | `mc_cancel_goal` | Cancel one Agent goal and keep its journal evidence. |
 | `mc_query_knowledge` | Search the packaged local gameplay knowledge index; no web browsing or file upload. |
+| `mc_find_item` | Resolve a Chinese or English item name to namespaced ids from the running game's registries. |
+| `mc_recipe_lookup` | List recipes that make or use an item in the running modpack, including KubeJS/datapack changes. |
+| `mc_item_sources` | List loot tables (blocks, mobs, chests, fishing, archaeology) that can drop an item. |
+| `mc_recipe_index_status` | Report recipe/loot index counts, KubeJS presence, and JEI/EMI availability. |
+| `mc_acquisition_plan` | Expand an item into raw materials, recipes, workstations, and non-NPC steps; advisory only. |
+| `mc_get_autonomy` | Read the standing long-term objective and autonomous-play switches. |
+| `mc_set_autonomy` | Set the long-term objective or turn idle autonomy / failure re-planning on or off. |
 | `mc_list_facilities` | List remembered homes, storage, workstations, farms, ranches, mines, builds, redstone facilities, and dragon landing areas. |
 | `mc_register_facility` | Register a reusable in-world facility after observation or construction. |
 | `mc_list_skills` | List built-in and learned declarative routines. |
@@ -89,22 +96,59 @@ When `settings.persona.mode` is `inherit`, keep the Antigravity agent's existing
 
 ## Task Kinds
 
+Core movement and survival:
+
 - `follow`: `player`, optional `distance`.
 - `guard`: `player`, optional `radius`.
-- `move`: absolute `target` with `x`, `y`, and `z`.
-- `gather`: a namespaced/tagged `itemId`, positive `count`, optional `movement`, and optional `countMode`. Omit `countMode` or use `acquire` when the NPC must obtain that many new items; use `inventory-total` only for a prerequisite such as "carry at least 64 logs", where matching items already in the backpack count toward the target.
-- `craft`, `smelt`: namespaced `itemId` and positive `count`.
-- `provision-food`: optional `count` (default `8`), `source` (`auto`, `forage`, or `hunt`), `destination` (`backpack`, `player`, or `home-storage`), and a player reference for physical delivery. It searches safely over an expanding range, cooks supported raw food, then keeps, throws, or stores the requested count.
-- `ranch`: `action` (`establish`, `breed`, or `cull`), optional `animalType` (`any`, `minecraft:pig`, `minecraft:cow`, or `minecraft:sheep`), `count`, and `radius`. Use `life.establish-ranch` when a new pen must be built before animals are led home.
-- `farm`: namespaced `cropId`, `action` (`plant`, `harvest`, or `cycle`), optional `radius`.
-- `store`: optional `itemId` and `count`.
+- `move`: absolute `target` with `x`, `y`, and `z`; optional `arrivalTolerance` and `arrivalMetric` (`horizontal` for "walk N blocks").
 - `explore`: `radius` and optional cardinal `direction`.
-- `combat`: `targetType` and optional `maxDistance`. Never use `unknown` as a hostile target policy.
+- `eat`: optional `itemId` and `count`.
+- `sleep`: optional `radius` to search for a bed.
+- `fish`: optional `count` and `radius`.
+- `combat`: `targetType` (`hostile` or an entity id) and optional `maxDistance`. Never use `unknown` as a hostile target policy. With spell books equipped, `useSpells` is `full` (default), `support` (heals and buffs only), or `off`; `useScrolls: true` allows spending scrolls.
+
+Resources, crafting, and items:
+
+- `gather`: a namespaced/tagged `itemId`, positive `count`, optional `movement`, and optional `countMode`. Omit `countMode` or use `acquire` when the NPC must obtain that many new items; use `inventory-total` only for a prerequisite such as "carry at least 64 logs", where matching items already in the backpack count toward the target.
+- `craft`: namespaced `itemId` and positive `count`; optional `deliverTo` player and `placeAtHome`. Missing materials, tools, and workstations are resolved by the executor.
+- `smelt`: namespaced `itemId` and positive `count`.
+- `provision-food`: optional `count` (default `8`), `source` (`auto`, `forage`, or `hunt`), `foodCategory` (`any`, `meat`, or `plant`), `destination` (`backpack`, `player`, or `home-storage`), and a player reference for physical delivery. It searches safely over an expanding range, cooks supported raw food, then keeps, throws, or stores the requested count.
+- `deliver`: `itemId`, `count`, and `player`; hands items over physically.
+- `drop`: `itemId`, `count`, optional `player` to throw toward.
+
+Storage and farming:
+
+- `store`: optional `itemId` and `count`.
+- `retrieve`: `itemId` and `count` from home storage.
+- `organize-storage`: optional `radius` (default `24`); sorts existing chests and crafts missing ones.
+- `farm`: namespaced `cropId`, `action` (`plant`, `harvest`, or `cycle`), optional `radius`.
+- `ranch`: `action` (`establish`, `breed`, or `cull`), optional `animalType` (`any`, `minecraft:pig`, `minecraft:cow`, or `minecraft:sheep`), `count`, and `radius`. Use `life.establish-ranch` when a new pen must be built before animals are led home.
+
+Modded machines and logistics (give `position` when the player names a machine; otherwise the NPC searches within `radius`, default 8):
+
+- `inspect-machine`: read nearby machine state.
+- `machine-collect`: optional `itemId`, `count`, `waitSeconds` (wait for processing), `includeDrops`.
+- `machine-feed`: `itemId` and `count` to insert.
+- `me-request`: AE2 ME network; concrete `itemId`, `count`, `craft` (order crafting when missing), `waitSeconds`.
+- `logistics-stock`: Create 6 Stock Ticker inventory, optional `itemId`.
+- `logistics-request`: Create 6 order through a Stock Ticker; concrete `itemId`, `count`, optional `address`, `waitSeconds`. The NPC opens the packages that arrive.
+
+Magic, backpacks, and equipment:
+
+- `inspect-magic`: known spells, mana, and cooldowns (Iron's Spells 'n Spellbooks, Ars Nouveau).
+- `cast-spell`: `spellId` (spell id such as `irons_spellbooks:fireball`, its display name, or an Ars Nouveau book slot such as `ars_nouveau:slot2`), optional `mod`, a target (`target: hostile`, `targetEntityId`, or `position`; heals and buffs may omit it), `maxDistance`, and `repeat`. Only spells from carried books, scrolls, or casting items work, with real mana and cooldowns.
+- `inspect-backpack`: Sophisticated Backpacks the NPC carries; `owner: true` also reads the owner's backpack.
+- `backpack-store`: optional `itemId`, `count`, `backpackSlot`. `backpack-take`: `itemId`, optional `count`, `backpackSlot`.
+- `inspect-equipment`: armor, hands, Curios slots, and attribute bonuses.
+- `equip-curio`: `itemId`, optional Curios `slot` such as `ring`, `necklace`, or `belt`. `unequip-curio`: `itemId` or `slot`.
+
+Other:
+
 - `dragon`: `action` (`observe`, `feed`, `heal`, `tame`, `follow`, `stay`, `mount`, `share-ride`, `dismount`, `care-for-egg`, `recall`, `assist-combat`, `land`, or `fly-to`) and optional `targetId`.
 - `build`: confirmed `planId`.
 - `macro`: declarative `skillId` and JSON `arguments`.
 
-Every task accepts `requestedBy` and an optional short `note`.
+Every task accepts `requestedBy`, an optional short `note`, and an optional `priority` (0 to 1000). Leave `priority` unset for ordinary requests (default 50; deliver/retrieve 60, eat/provision-food 70, combat 80, follow/guard 90). A higher-priority task pauses the running one, and the paused task resumes from its checkpoint afterwards. Use `priority: 75` when the player asks to do something first or right now.
 
 ## Declarative Skills
 

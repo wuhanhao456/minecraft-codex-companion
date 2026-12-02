@@ -384,6 +384,11 @@ describe("CodexDriver", () => {
     expect(smart.fake.started.plannerTokenBudgets).toEqual([1_536]);
     expect(String(smart.fake.started.plannerPrompts[0])).toContain("single-turn Minecraft intent planner");
     expect(String(smart.fake.started.plannerPrompts[0])).toContain("decisionJson");
+    const plannerPrompt = String(smart.fake.started.plannerPrompts[0]);
+    expect(plannerPrompt).toContain("cast-spell");
+    expect(plannerPrompt).toContain("machine-collect");
+    expect(plannerPrompt).toContain("priority=75");
+    expect(plannerPrompt.indexOf("Player message JSON")).toBeLessThan(plannerPrompt.indexOf("Installed skills JSON"));
     expect(smart.fake.started.plannerOptions).toHaveLength(1);
     const plannerSchema = (smart.fake.started.plannerOptions[0] as {
       outputSchema?: Record<string, unknown>;
@@ -396,6 +401,37 @@ describe("CodexDriver", () => {
     });
     expect(JSON.stringify(plannerSchema)).not.toContain("oneOf");
     expect(smart.fake.started.policies).toHaveLength(0);
+  });
+
+  it("plans an autonomous turn with the smart planner even in stable mode", async () => {
+    const { service, fake, driver } = await createHarness("mc-codex-autonomy-");
+    await configureChat(service, { actionMode: "stable", tokenBudget: 512 });
+    fake.started.plannerDecision = {
+      type: "skill",
+      reply: "我去砍点木头备用。",
+      summary: "自主采集木头",
+      skillId: "life.gather-and-deliver",
+      arguments: { itemId: "#minecraft:logs", count: 8, player: "PlayerOne" },
+    };
+    const request = await driver.enqueue({
+      companionId: "codex-sim",
+      sender: "PlayerOne",
+      // Looks like a local command; an autonomous turn must still reach the planner.
+      message: "撸点木头",
+      autonomy: {
+        reason: "idle",
+        objective: "打败末影龙",
+        situation: "已空闲约 90 秒",
+        recentTasks: [],
+      },
+    });
+    await waitForRequest(driver, request.id);
+    expect(fake.started.plannerPrompts).toHaveLength(1);
+    const prompt = String(fake.started.plannerPrompts[0]);
+    expect(prompt).toContain("Autonomous turn");
+    expect(prompt).toContain("打败末影龙");
+    expect(prompt).not.toContain("Player message JSON");
+    expect(service.listTasks()).toHaveLength(1);
   });
 
   it("decodes an envelope-wrapped smart chat decision without creating a task", async () => {

@@ -1,6 +1,8 @@
 import {
   aiTaskDecisionResultSchema,
   aiTaskDecisionSchema,
+  autonomySettingsDraftSchema,
+  autonomySettingsSchema,
   buildBlockSchema,
   buildImportRequestSchema,
   buildPlanSchema,
@@ -138,7 +140,11 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
       + "Use the same explicit owner for the lease and subsequent mutations. Use mc_submit_goal and "
       + "mc_advance_goal for multi-step work, or mc_assign_task for one typed action. "
       + "Tasks run in Minecraft after the tool returns. Use mc_wait_task only when a dependent "
-      + "action needs a verified result. Read mc_observe for inventory slots, item evidence, and mod state.",
+      + "action needs a verified result. Read mc_observe for inventory slots, item evidence, and mod state. "
+      + "When you drive a companion yourself, keep looping (check context, wait or advance, check chat) until the "
+      + "player's objective is verified done; on failure fix the cause and mc_retry_task instead of starting over. "
+      + "For a new request while work is running: queue it normally, set spec.priority=75 to interrupt and later "
+      + "resume the current task, or cancel your own superseded goal/task first when the player replaces it.",
   });
 
   server.registerTool("mc_list_companions", {
@@ -305,7 +311,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
 
   server.registerTool("mc_submit_ai_decision", {
     title: "Submit one bounded Minecraft AI decision",
-    description: "Submit exactly one structured decision for the prompt-provided interactionId. The local service binds the real player, NPC, controller owner, validates the task or installed skill, executes at most one root action, and sends the reply to Minecraft. Use this instead of mc_chat, mc_assign_task, or mc_control_companion for a smart-mode Antigravity turn.",
+    description: "Submit exactly one structured decision for the prompt-provided interactionId. The local service binds the real player, NPC, controller owner, validates the task or installed skill, executes at most one root action, and sends the reply to Minecraft. Use this instead of mc_chat, mc_assign_task, or mc_control_companion for a smart-mode external agent turn (Antigravity, Hermes or DSH).",
     inputSchema: {
       interactionId: z.string().trim().min(1).max(128),
       decision: aiTaskDecisionSchema,
@@ -586,6 +592,35 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
     return success({ facility }, `设施已记录：${facility.name}。`);
   }));
 
+  function requireAutonomy() {
+    if (!control.getAutonomySettings || !control.updateAutonomySettings) {
+      throw new ControlError({ code: "AUTONOMY_UNSUPPORTED", message: "当前控制服务不支持自主游玩设置", statusCode: 409 });
+    }
+    return { get: control.getAutonomySettings.bind(control), update: control.updateAutonomySettings.bind(control) };
+  }
+
+  server.registerTool("mc_get_autonomy", {
+    title: "Get autonomous-play settings",
+    description: "Read the standing long-term objective and whether the companion plays on its own when idle (enabled) and re-plans after a failed task (wakeOnFailure).",
+    outputSchema: { settings: autonomySettingsSchema },
+    annotations: READ_ONLY,
+  }, async () => handleTool(async () => {
+    const settings = await requireAutonomy().get();
+    return success({ settings });
+  }));
+
+  server.registerTool("mc_set_autonomy", {
+    title: "Set autonomous-play settings",
+    description: "Change the standing long-term objective or switch autonomous play on/off when the player asks (for example '以后你自己玩，目标是打败末影龙'). With enabled=true the control service wakes the AI to choose the next step whenever the companion has been idle for idleSeconds; wakeOnFailure wakes it once per failed task to fix the cause.",
+    inputSchema: autonomySettingsDraftSchema.shape,
+    outputSchema: { settings: autonomySettingsSchema },
+    annotations: MUTATING,
+  }, async (input) => handleTool(async () => {
+    assertNoSensitiveData(input, "mc_set_autonomy arguments");
+    const settings = await requireAutonomy().update(input);
+    return success({ settings }, settings.enabled ? `自主游玩已开启：${settings.objective}` : "自主游玩已关闭。");
+  }));
+
   server.registerTool("mc_control_companion", {
     title: "Control in-world companion NPC",
     description: "Summon the visible companion, recall it to its owner, or switch between following and staying in place.",
@@ -602,7 +637,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
 
   server.registerTool("mc_assign_task", {
     title: "Assign Minecraft task",
-    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. The game keeps running independently. When another action depends on the result, call mc_wait_task with the returned task ID.",
+    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. The game keeps running independently. When another action depends on the result, call mc_wait_task with the returned task ID. spec.kind covers movement (follow, guard, move, explore, sleep, eat, fish, combat), items (gather, craft, smelt, provision-food, deliver, drop), storage and farming (store, retrieve, organize-storage, farm, ranch), modded machines (inspect-machine, machine-collect, machine-feed, me-request, logistics-stock, logistics-request), magic (inspect-magic, cast-spell), backpacks and equipment (inspect-backpack, backpack-store, backpack-take, inspect-equipment, equip-curio, unequip-curio), dragon, build and macro. New tasks wait behind the running one; set spec.priority=75 only when the player wants this done first (the running task pauses and resumes afterwards).",
     inputSchema: {
       companionId: z.string().min(1),
       spec: taskSpecSchema,

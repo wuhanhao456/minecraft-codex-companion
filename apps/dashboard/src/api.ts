@@ -49,6 +49,10 @@ export interface McpConfigResponse {
     /** YAML snippet to merge into Hermes Agent's config.yaml (no secrets). */
     yaml: string;
   };
+  dsh: {
+    /** `--patch` YAML that mounts the Minecraft MCP server in `dsh --profile headless`. */
+    patchYaml: string;
+  };
   antigravity: {
     mcpServers: Record<string, {
       command: string;

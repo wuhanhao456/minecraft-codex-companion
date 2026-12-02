@@ -1,6 +1,6 @@
 ---
 name: play-minecraft
-description: Control independent Minecraft companion players through the Minecraft Codex Companion MCP server. Use for free-chat inbox replies, in-game chat, observation, following, travel, gathering, crafting, smelting, farming, storage, combat, dragon care, blueprint or image-based building, declarative learned routines, controller handoff, and multi-bot coordination in Forge, NeoForge, or vanilla worlds.
+description: Control independent Minecraft companion players through the Minecraft Codex Companion MCP server. Use for free-chat inbox replies, in-game chat, observation, following, travel, gathering, crafting, smelting, recipe lookup, farming, storage, combat, spell casting (Iron's Spells, Ars Nouveau), modded machines and backpacks, dragon care, blueprint or image-based building, declarative learned routines, long-running autonomous play, mid-task request changes, controller handoff, and multi-bot coordination. The supported game target is NeoForge 1.21.1.
 ---
 
 # Play Minecraft
@@ -34,11 +34,62 @@ Do not bypass Agent v2 by decomposing a complex player request into unrelated on
 
 Agent v2 currently covers local planning for diamond-pickaxe deep mining, torch preparation with nearby-coal priority, bed crafting and placement, crop farms with hoe/bucket/water prerequisites, farm maintenance, ranch establishment and operations, food/meat provisioning, storage organization and fetch/delivery, common crafting requests, iron equipment, blueprint builds, cobblestone generators, mob farms, tree farms, and Book of Dragons / Saints Dragons actions including shared riding.
 
+When the companion app forwards Minecraft chat to Hermes Agent automatically, each player message arrives as one new turn in a pinned Hermes session with owner `hermes-autoplay`; answer through Minecraft MCP tools only and do not start your own chat polling loop. DeepSeek harness (DSH) works the same way with owner `dsh-autoplay`: the app runs one `dsh --profile headless` turn per message and continues the same DSH session, and DSH lists these tools as `mcp__minecraft_codex_companion__mc_*`.
+
 When the companion app reports that Antigravity automatic triggering is ready, let the local Agent bridge wake the exact bound conversation. It reuses that conversation until the configured local size limit, then rotates once and persists the new binding. Do not start a second polling loop or create a conversation per Minecraft message.
 
 Use `mc_list_chat_messages` with `waitSeconds: 30` only as the manual MCP fallback when automatic triggering is unavailable. Pass the returned `nextSequence` as the next `afterSequence`, then answer relevant messages with `mc_chat`. Keep that manual run alive because the fallback MCP transport itself is pull-based.
 
 Read [references/tools.md](references/tools.md) when composing unfamiliar task payloads or coordinating multiple companions.
+
+For an unfamiliar or modded item, resolve it before assigning work: `mc_find_item` turns a display name into a namespaced id, `mc_recipe_lookup` shows how it is made in this modpack (KubeJS and datapack changes included), and `mc_acquisition_plan` expands what must be gathered, crafted, or obtained manually. Do not guess item ids.
+
+## Keep Playing Until The Objective Is Done
+
+When you drive a companion directly (for example from a Hermes CLI/Telegram session or a Codex session with these MCP tools), behave like a player who keeps working, not like a one-shot command runner.
+
+1. Hold one standing objective: the player's latest request, expressed as one or more Agent v2 goals. The goal journal (`mc_list_goals`, `mc_get_goal`) is the source of truth across turns and restarts, not your memory.
+2. Loop: `mc_get_context` -> if a task is running, `mc_wait_task` (it returns after at most 20 seconds) or read `mc_get_goal`; if nothing is running and the objective is not met, call `mc_advance_goal` or assign the next typed task; repeat. Queuing one task is not the end of the work.
+3. Between iterations, check for new player chat (see below) so a change of plan is picked up within one loop.
+4. Send `mc_chat` only at milestones: started, a major step finished, blocked, or done. Do not narrate every poll.
+5. Stop the loop only when the objective is verified done with evidence from `mc_observe`, the player says stop or pause, or you need a decision only the player can make. In that case ask once in chat and wait for the answer instead of guessing.
+
+## Autonomous Play And Long-Term Objectives
+
+The companion app can also drive the AI without player chat. Its autonomy scheduler wakes the configured AI (built-in Codex/Claude, Hermes, DSH, or Antigravity) once after each failed task so it can fix the cause, and, when autonomous play is enabled, whenever the companion has been idle (no queued or running task, not told to stay or guard) for `idleSeconds`. Each autonomous turn carries a briefing: the reason, the standing objective, vitals, and the most recent tasks.
+
+- Read and change the standing objective with `mc_get_autonomy` / `mc_set_autonomy`. When the player says something like "以后你自己玩，目标是打败末影龙", call `mc_set_autonomy` with `enabled: true` and that `objective`. Players can also type `长期目标：…`, `开启自主模式`, `关闭自主模式`, or `长期目标是什么` in game.
+- On an autonomous turn, act like a player who decided what to do next: commit one concrete task or skill toward the objective, never `clarify`, and say in one line what you are about to do. Fix the cause of a failure before retrying; after two identical failures, change approach or work on another part of the objective.
+- Autonomous turns may use any audited built-in skill or confirmed blueprint, explore, mine, clear hostile mobs, and cast spells without asking first. They still never attack players or tamed pets and never dismantle the player's own builds or containers.
+- An emergency stop keeps the companion still until the player speaks again.
+
+## Parallel Work With Subagents
+
+Use parallel helpers when one decision depends on several independent lookups. Keep simple requests single-threaded.
+
+- **Good uses:** resolving recipes and sources for several items at once (one helper per item running `mc_find_item` -> `mc_recipe_lookup` / `mc_item_sources` / `mc_acquisition_plan`); comparing two or three approaches (for example strip-mining versus caving for diamonds); researching an unfamiliar modded item or machine; planning a large build's materials while another helper checks storage and facilities; and, with several companions, one helper per companion, each with its own `owner` lease.
+- **Hard rules:** helpers use read-only tools only, unless a helper owns a separate companion's lease. Exactly one writer per companion. A helper returns a short structured result (item ids, materials, recommended approach, risks) and never sends chat. The main agent merges the results and makes the only world-changing decision for its companion.
+- **How, per client:** Codex uses its subagents when they are enabled, otherwise parallel tool calls; Hermes Agent uses `delegate_task`; DSH uses its `subagent` tool (give each child a short description and a self-contained prompt, since a fresh child does not see your conversation; results arrive after the child finishes). Without either, issue the independent read-only MCP calls together in one step, which gives the same parallelism.
+- **One-decision routes** (Hermes, DSH or Antigravity auto-triggered from game chat, `mc_submit_ai_decision`): read-only lookups and subagents are allowed before the single decision, but the whole turn must finish within about two minutes or the decision expires. Only the main agent calls `mc_submit_ai_decision`.
+- **Built-in Codex/Claude planner** has no tools. Its parallel equivalent is the `multi-agent` free-chat target: a Codex planner and a Claude critic advise in parallel and one coordinator decides. Autonomous turns use that path too when it is selected.
+
+## Failure Recovery And Stuck Checks
+
+- On a failed task, read `error.code`, `message`, and `suggestedRecovery`. Fix the cause first (eat, craft or fetch the missing tool, light the area, store items to free space, move away from danger), then call `mc_retry_task` with the original task ID and owner. Never restart a goal from scratch; its checkpoint is the recovery point.
+- If the same step fails twice the same way, change the approach instead of retrying a third time: another location (`explore`, `move`), another recipe or source (`mc_recipe_lookup`, `mc_item_sources`), a smaller count, or a clarifying question to the player.
+- Treat these as stuck signals and act on them: position unchanged across three checks while a movement task runs; progress unchanged for about two minutes; health or food at 6 or below; backpack full; hostile mobs nearby at night. Respond by eating, storing, retreating, sleeping, or cancelling and re-planning the step.
+- Never claim an item was crafted, gathered, stored, or delivered without matching evidence in `mc_observe` (`recentItemTransactions`, inventory counts).
+
+## New Or Changed Requests
+
+Players change their minds mid-task. Classify every new message before acting:
+
+- **Additional work** ("also bring me some coal"): queue it normally or submit another goal. It runs after the current task.
+- **Urgent interruption** ("先给我做把剑", "first", "right now"): assign the new task with `priority: 75`. The game pauses the current task, runs the new one, then resumes the paused task from its checkpoint. Do not use 80 or more; that would outrank combat protection and following.
+- **Replacement** ("别挖了，改成去砍树", "forget that, do X instead"): cancel only your own superseded work with `mc_cancel_goal` or `mc_cancel_task`, then submit the new goal or task.
+- **Pause / resume**: `mc_pause_goal` / `mc_resume_goal`. Exact stop phrases always go to `mc_emergency_stop`.
+
+Confirm the change in one short chat line and update your standing objective. In the one-decision smart route (`mc_submit_ai_decision`), cancelling is not available: use `priority: 75` for both interruptions and replacements, and say the old task is paused rather than cancelled.
 
 ## Immediate Safety Rules
 
