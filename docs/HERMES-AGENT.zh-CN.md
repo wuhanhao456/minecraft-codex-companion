@@ -48,7 +48,7 @@ mcp_servers:
 2. 在 Dashboard 的 Hermes 配置中填写：
    - **API Server 地址**：默认 `http://127.0.0.1:8642`；
    - **模型**：留空或 `hermes-agent`，表示使用 Hermes 网关默认模型；
-   - **API_SERVER_KEY**：与上面 `.env` 中相同的值。密钥只保存在本机，并用 Windows DPAPI 加密。
+   - **API_SERVER_KEY**：与上面 `.env` 中相同的值。密钥只保存在本机，Windows 上用 DPAPI 加密，Linux 上用状态目录中仅本人可读的密钥文件加密。
 3. 保存后点击“测试连接”。它会检查 `/health`，再用密钥调用 `/v1/models`。
 4. 在“自由聊天”中把**响应端**选为 **Hermes Agent** 并保存。
 

@@ -9,7 +9,7 @@ import { ControlError } from "./errors.js";
 
 const SENSITIVE_KEY = /(?:^|[_-])(api[_-]?key|access[_-]?token|refresh[_-]?token|bridge[_-]?token|csrf[_-]?token|authorization|password|passwd|cookie|secret|session)(?:$|[_-])/iu;
 const WINDOWS_PATH = /(?:^|[\s("'])((?:[a-z]:[\\/]|\\\\)[^\s"'<>|]*)/giu;
-const PRIVATE_POSIX_PATH = /(?:^|[\s("'])((?:\/(?:home|users|private|var|tmp|etc)\/)[^\s"'<>]*)/giu;
+const PRIVATE_POSIX_PATH = /(?:^|[\s("'])((?:\/(?:home|users|root|private|var|tmp|etc|srv|opt|mnt|media)\/)[^\s"'<>]*)/giu;
 const HTTP_URL = /\bhttps?:\/\/[^\s"'<>)}\]]+/giu;
 const SECRET_VALUES: RegExp[] = [
   /\b(?:sk|rk|pk)-[a-z0-9_-]{16,}\b/giu,

@@ -66,7 +66,7 @@ import {
   loadOrCreateInstallationId,
   resolveStateDirectory,
 } from "./runtime-config.js";
-import { WindowsDpapiSecretProtector } from "./secret-protector.js";
+import { createPlatformSecretProtector } from "./secret-protector.js";
 import { SimulatorBackend } from "./simulator-backend.js";
 import { redactSensitiveData, redactSensitiveText } from "./skill-security.js";
 
@@ -107,7 +107,7 @@ if (process.env.MC_ENABLE_SIMULATOR === "1") service.registerBackend(new Simulat
 const aiProviders = new AiProviderStore({
   stateDirectory,
   mcpUrl,
-  protector: new WindowsDpapiSecretProtector(),
+  protector: createPlatformSecretProtector({ stateDirectory }),
 });
 const providerClient = new ProviderAwareCodexClient({
   store: aiProviders,

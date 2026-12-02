@@ -47,6 +47,8 @@ GitHub Releases 提供两种下载：
 - **`MinecraftCodexCompanion-AgentKit-*.zip`**：给支持 Skill/MCP 的外部 Agent 导入。使用时，在同一台电脑启动便携版和 Minecraft。
 - **桥接 JAR**：手动部署时按 Minecraft 版本和加载器选择对应的 JAR。
 
+便携包只支持 Windows。Ubuntu / Linux 上从源码运行控制服务、MCP 和 Dashboard，见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)。
+
 ## 两分钟安装流程
 
 1. 从 [GitHub Releases](https://github.com/wuhanhao456/minecraft-codex-companion/releases) 下载 Windows 便携 ZIP，核对 SHA-256，完整解压并打开 `MinecraftCodexCompanion.exe`。
@@ -91,7 +93,7 @@ DeepSeek、Kimi 或其他第三方服务不作为独立类型。如果服务商�
 
 Codex 自定义 API 必须兼容当前 Codex SDK 所需接口；它与 Claude 兼容线路是两套协议。反重力是独立的外部 MCP 控制器，不会伪装成 Claude API。自由聊天选择反重力时，控制服务会把指定玩家的消息放进 MCP 收件箱，由正在运行的反重力 Agent 读取和回复。
 
-API Key 只保存在本机状态目录，并在 Windows 上通过当前用户的 DPAPI 加密。Dashboard 和普通 API 响应不会返回明文密钥。
+API Key 只保存在本机状态目录，并在 Windows 上通过当前用户的 DPAPI 加密（Linux / macOS 上用状态目录中仅本人可读的密钥文件加密，见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)）。Dashboard 和普通 API 响应不会返回明文密钥。
 
 ## 组成
 
@@ -107,7 +109,7 @@ API Key 只保存在本机状态目录，并在 Windows 上通过当前用户的
 ## 环境要求
 
 - Node.js 24 或更高版本。
-- PowerShell 5.1 或更高版本。
+- PowerShell 5.1 或更高版本（仅 Windows 便携包和实机脚本需要；Linux 见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)）。
 - Forge 1.20.1 构建使用 Java 17。
 - NeoForge 1.21.1 构建使用 Java 21。
 - 便携程序会自动尝试发现 HMCL、Minecraft 根目录和反重力配置；未找到或识别错误时可直接浏览选择。
