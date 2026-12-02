@@ -178,6 +178,7 @@ public final class SettingsSources {
             Map<String, String> errors = new LinkedHashMap<>();
             JsonObject changes = new JsonObject();
             boolean modelChanged = false;
+            boolean skinChanged = false;
             for (Map.Entry<String, JsonElement> entry : patch.entrySet()) {
                 String key = entry.getKey();
                 JsonElement value = entry.getValue();
@@ -196,7 +197,10 @@ public final class SettingsSources {
                             changes.addProperty(key, model);
                             modelChanged = true;
                         }
-                        case "npcSkinPath" -> changes.addProperty(key, SettingsSchema.readString(value, 260).trim());
+                        case "npcSkinPath" -> {
+                            changes.addProperty(key, SettingsSchema.readString(value, 260).trim());
+                            skinChanged = true;
+                        }
                         case "npcAutoSpawn", "allowPvp", "allowBreakingContainers", "keepSingleplayerRunningInBackground", "autoReconnect" ->
                             changes.addProperty(key, SettingsSchema.readBool(value));
                         case "npcRecallDistance" -> changes.addProperty(key, SettingsSchema.readInt(value, 16, 256));
@@ -235,6 +239,7 @@ public final class SettingsSources {
                 } else {
                     ClientBridgeEvents.reloadConfigNow();
                     if (modelChanged) ClientModelLibrary.reloadSelection();
+                    if (skinChanged) cn.codex.minecraftbridge.forge.client.CodexNpcRenderer.requestSkinReload();
                 }
             }
             finish(describe(config()), errors);
