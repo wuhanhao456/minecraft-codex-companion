@@ -384,6 +384,11 @@ describe("CodexDriver", () => {
     expect(smart.fake.started.plannerTokenBudgets).toEqual([1_536]);
     expect(String(smart.fake.started.plannerPrompts[0])).toContain("single-turn Minecraft intent planner");
     expect(String(smart.fake.started.plannerPrompts[0])).toContain("decisionJson");
+    const plannerPrompt = String(smart.fake.started.plannerPrompts[0]);
+    expect(plannerPrompt).toContain("cast-spell");
+    expect(plannerPrompt).toContain("machine-collect");
+    expect(plannerPrompt).toContain("priority=75");
+    expect(plannerPrompt.indexOf("Player message JSON")).toBeLessThan(plannerPrompt.indexOf("Installed skills JSON"));
     expect(smart.fake.started.plannerOptions).toHaveLength(1);
     const plannerSchema = (smart.fake.started.plannerOptions[0] as {
       outputSchema?: Record<string, unknown>;

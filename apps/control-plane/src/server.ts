@@ -219,6 +219,14 @@ const bridgeManager = new BridgeManager({
       const buildContext = () => {
         if (settings.actionMode !== "smart") return undefined;
         const snapshot = service.getSnapshot(recorded.companionId);
+        const activeTaskId = service.getCompanion(recorded.companionId).activeTaskId;
+        let activeTask: { kind: string; status: string; progress: number } | undefined;
+        try {
+          const task = activeTaskId ? service.getTask(activeTaskId) : undefined;
+          if (task) activeTask = { kind: task.spec.kind, status: task.status, progress: Math.round(task.progress * 100) / 100 };
+        } catch {
+          // A task that was pruned between the two reads is simply not reported.
+        }
         interactionId = service.beginAiDecision(recorded, owner);
         return {
           interactionId,
@@ -231,6 +239,7 @@ const bridgeManager = new BridgeManager({
             )),
           ],
           snapshot: { dimension: snapshot.dimension, position: snapshot.position, yaw: snapshot.yaw },
+          ...(activeTask ? { activeTask } : {}),
         };
       };
       if (externalAgent === "hermes") {

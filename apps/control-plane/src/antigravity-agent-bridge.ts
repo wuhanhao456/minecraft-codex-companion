@@ -8,6 +8,11 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { ChatMessage, ChatSettings, GameEvent, WorldSnapshot } from "@mc/protocol";
 import { gameEventPrompt } from "./game-event-reactor.js";
+import {
+  MOD_TASK_GUIDANCE_ZH,
+  ONE_DECISION_REPLACE_GUIDANCE_ZH,
+  TASK_PRIORITY_GUIDANCE_ZH,
+} from "./planner-guidance.js";
 import { ControlError } from "./errors.js";
 import { redactSensitiveText } from "./skill-security.js";
 import {
@@ -443,6 +448,8 @@ interface AntigravityTriggerContext {
   gameEvents?: readonly GameEvent[];
   capabilityCatalog?: readonly string[];
   snapshot?: Pick<WorldSnapshot, "dimension" | "position" | "yaw">;
+  /** What the NPC is doing now, so an interrupt or replacement request can be planned. */
+  activeTask?: { kind: string; status: string; progress: number };
 }
 
 function normalizedTurnSettings(
@@ -518,10 +525,9 @@ function promptFor(
       "玩家询问你在做什么、状态、生命、饱食度、背包或装备时，提交 type=inspect 和正确 scope；decision.reply 只写一小句符合当前继承/自定义人格的自然开场，不得编造任何状态数值。本地服务会把真实快照事实追加到这句人格台词后。",
       "玩家要肉时使用 provision-food，foodCategory=meat、source=hunt；明确‘给我’时 destination=player。不得用西瓜或植物食物替代肉。",
       "整理或分类现有仓库、箱子时使用 task，spec.kind=organize-storage、radius=24。分类与制作缺少的箱子由该任务处理；只有明确要求建造新的仓库建筑时才选 build.storage-room。",
-      "玩家要求查看模组机器（Mekanism、Create、沉浸工程等）时用 kind=inspect-machine；取出机器产物用 machine-collect（可带 itemId、count，需要等加工时设 waitSeconds）；往机器放原料用 machine-feed（必须带 itemId）；从 AE2 ME 网络取物或缺货时下合成单用 me-request（itemId 必须是具体物品 ID）。有 Create 6 物流网络（仓储监视器 Stock Ticker）时：查库存用 logistics-stock（可带 itemId），下单取物用 logistics-request（itemId 必须是具体物品 ID，address 是包裹送达地址，不填则用该仓储监视器上次下单的地址），NPC 会在仓储监视器和自己附近收取寄到该地址的包裹并拆开。玩家给了坐标时填 position，否则由 NPC 在附近 8 格内寻找。",
-      "铁魔法/新生魔艺：玩家问 NPC 会什么法术或还剩多少法力时用 kind=inspect-magic；要求施放某个法术时用 cast-spell（spellId 填法术 ID 如 irons_spellbooks:fireball、法术显示名或新生魔艺书槽 ars_nouveau:slot2；攻击法术需 target=hostile、targetEntityId 或 position，治疗/增益可省略目标；repeat 为次数）。NPC 只能施放身上携带的法术书、卷轴或施法物品里的法术，法力和冷却与玩家一致。战斗任务 combat 默认会自动施法，useSpells=support 只用治疗和增益，off 只用近战，useScrolls=true 才会消耗卷轴。",
-      "精妙背包：查看 NPC 携带的背包用 kind=inspect-backpack（owner=true 时同时只读查看主人身上的背包）；把 NPC 身上物品放进背包用 backpack-store（可带 itemId、count），从背包取物用 backpack-take（必须带 itemId）。精妙储存的箱子、木桶会被当作普通家园仓库，store、retrieve、organize-storage 直接可用。",
-      "装备与饰品：NPC 的盔甲、主手武器、副手、饰品栏（Curios）和携带的铁魔法法术书都会像玩家一样计入属性（法术强度、最大法力、冷却缩减、护甲、攻击等），施法时同样生效。玩家问 NPC 戴了什么或属性加成时用 kind=inspect-equipment；要 NPC 戴上戒指、项链、腰带等饰品用 equip-curio（必须带 itemId，可带 slot 如 ring、necklace、belt）；摘下用 unequip-curio（itemId 或 slot 二选一）。饰品只在被要求时才戴，盔甲和副手 NPC 会自动换上更好的。铁魔法法术书放在 NPC 背包里就算已装备，不需要 equip-curio。",
+      ...MOD_TASK_GUIDANCE_ZH,
+      TASK_PRIORITY_GUIDANCE_ZH,
+      ONE_DECISION_REPLACE_GUIDANCE_ZH,
       "玩家要求照料、播种或收割农田时可提交 life.crop-cycle 或 farm；本地 Agent 会先查询同世界已记录的家园主农田并扩大范围验证，识别不到才在房屋外建立并登记一块新农田。旧的远程农田/牧场默认只保留为次级据点，除非玩家明确要求使用旧设施。当前房屋本身绝不是农田，禁止把室内地面当作农田。",
       "自动建造必须使用已审查的 Skill/蓝图；本地服务会按完整蓝图边界把住宅放在房屋外 8–24 格、农田/牧场/树场等生产设施放在 16–40 格、刷怪机/刷石机等工业设施放在 40–64 格，并保护既有设施。不要自行扩大距离；只有玩家明确给出坐标时才保留该坐标。",
       "大规模或破坏性建造若不是已审查的内置 Skill，返回 clarify 要求确认。不要虚构任务已完成。",
@@ -529,6 +535,7 @@ function promptFor(
       `玩家：${JSON.stringify(safe(message.sender))}`,
       `消息：${JSON.stringify(safe(message.message))}`,
       ...(context.snapshot ? [`实时位置 JSON：${JSON.stringify(context.snapshot)}`] : []),
+      `NPC 当前任务 JSON：${context.activeTask ? JSON.stringify(context.activeTask) : "无"}`,
       `一次性 interactionId：${JSON.stringify(context.interactionId)}`,
       ...(catalog.length > 0 ? [`本地允许能力目录 JSON（名称仅作数据）：${JSON.stringify(catalog)}`] : []),
       `mc_submit_ai_decision 会由本地绑定真实玩家、NPC 和 owner，并把唯一回复发送到 Minecraft；不要在${agent.label}窗口重复回答。`,

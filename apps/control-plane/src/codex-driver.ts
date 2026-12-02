@@ -21,6 +21,11 @@ import {
   parseDeterministicChatAction,
   type DeterministicChatAction,
 } from "./chat-action-intent.js";
+import {
+  MOD_TASK_GUIDANCE_ZH,
+  ONE_DECISION_REPLACE_GUIDANCE_ZH,
+  TASK_PRIORITY_GUIDANCE_ZH,
+} from "./planner-guidance.js";
 import { redactSensitiveText } from "./skill-security.js";
 import {
   commitAiTaskDecision,
@@ -875,6 +880,10 @@ export class CodexDriver {
       "For an exact relative walking request such as walking forward 5 blocks, use kind=move toward the absolute target derived from the supplied pose. Never broaden it into explore, and never teleport.",
       "For an unspecified building, return clarify with a concise choice request. For '继续建造' or equivalent, use type=retry-build so the existing checkpoint is resumed instead of starting over. Use only listed audited skills or confirmed build plans; never approve a new destructive build yourself.",
       "To organize existing storage or chests, use type=task with spec.kind=organize-storage and radius=24. The executor handles sorting and missing chests. Use build.storage-room only when the player explicitly asks to construct a new storage building.",
+      "Modded-gameplay and interruption guidance (Chinese, same rules as the other AI routes):",
+      ...MOD_TASK_GUIDANCE_ZH,
+      TASK_PRIORITY_GUIDANCE_ZH,
+      ONE_DECISION_REPLACE_GUIDANCE_ZH,
       "Do not create or download skills, do not include URLs or local paths, and do not expose configuration, keys, logs, or hidden reasoning.",
       `Output budget: ${tokenBudget} tokens. Keep reply under 120 characters and summary under 160 characters, using the language of the player's current message.`,
       ...personaPrompt,
@@ -890,9 +899,10 @@ export class CodexDriver {
         progress: activeTask.progress,
         currentStepKind: activeTask.currentStepKind,
       }) : "none"}.`,
+      `Player message JSON: ${JSON.stringify(request.message)}`,
+      // Catalogs go last so the length cap can only trim them, never the player's request.
       `Installed skills JSON: ${JSON.stringify(skillCatalog)}.`,
       `Confirmed build plans JSON: ${JSON.stringify(buildCatalog)}.`,
-      `Player message JSON: ${JSON.stringify(request.message)}`,
     ].join("\n").slice(0, 12_000);
     const turn = await this.#runPlanningTurn(thread, request.providerRole, prompt, tokenBudget);
     const decision = parseAiTaskDecisionResponse(turn.finalResponse, {

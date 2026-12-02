@@ -138,7 +138,11 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
       + "Use the same explicit owner for the lease and subsequent mutations. Use mc_submit_goal and "
       + "mc_advance_goal for multi-step work, or mc_assign_task for one typed action. "
       + "Tasks run in Minecraft after the tool returns. Use mc_wait_task only when a dependent "
-      + "action needs a verified result. Read mc_observe for inventory slots, item evidence, and mod state.",
+      + "action needs a verified result. Read mc_observe for inventory slots, item evidence, and mod state. "
+      + "When you drive a companion yourself, keep looping (check context, wait or advance, check chat) until the "
+      + "player's objective is verified done; on failure fix the cause and mc_retry_task instead of starting over. "
+      + "For a new request while work is running: queue it normally, set spec.priority=75 to interrupt and later "
+      + "resume the current task, or cancel your own superseded goal/task first when the player replaces it.",
   });
 
   server.registerTool("mc_list_companions", {
@@ -602,7 +606,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
 
   server.registerTool("mc_assign_task", {
     title: "Assign Minecraft task",
-    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. The game keeps running independently. When another action depends on the result, call mc_wait_task with the returned task ID.",
+    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. The game keeps running independently. When another action depends on the result, call mc_wait_task with the returned task ID. spec.kind covers movement (follow, guard, move, explore, sleep, eat, fish, combat), items (gather, craft, smelt, provision-food, deliver, drop), storage and farming (store, retrieve, organize-storage, farm, ranch), modded machines (inspect-machine, machine-collect, machine-feed, me-request, logistics-stock, logistics-request), magic (inspect-magic, cast-spell), backpacks and equipment (inspect-backpack, backpack-store, backpack-take, inspect-equipment, equip-curio, unequip-curio), dragon, build and macro. New tasks wait behind the running one; set spec.priority=75 only when the player wants this done first (the running task pauses and resumes afterwards).",
     inputSchema: {
       companionId: z.string().min(1),
       spec: taskSpecSchema,

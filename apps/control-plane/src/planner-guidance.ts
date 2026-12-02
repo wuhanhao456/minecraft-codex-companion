@@ -1,0 +1,25 @@
+/**
+ * Planner guidance shared by every one-decision AI route (Antigravity/Hermes
+ * smart mode and the built-in Codex/Claude smart planner), so a task kind the
+ * game bridge supports is described the same way whichever AI the player uses.
+ */
+
+/** NeoForge 1.21.1 modded-gameplay task kinds: machines, magic, backpacks and equipment. */
+export const MOD_TASK_GUIDANCE_ZH: readonly string[] = [
+  "玩家要求查看模组机器（Mekanism、Create、沉浸工程等）时用 kind=inspect-machine；取出机器产物用 machine-collect（可带 itemId、count，需要等加工时设 waitSeconds）；往机器放原料用 machine-feed（必须带 itemId）；从 AE2 ME 网络取物或缺货时下合成单用 me-request（itemId 必须是具体物品 ID）。有 Create 6 物流网络（仓储监视器 Stock Ticker）时：查库存用 logistics-stock（可带 itemId），下单取物用 logistics-request（itemId 必须是具体物品 ID，address 是包裹送达地址，不填则用该仓储监视器上次下单的地址），NPC 会在仓储监视器和自己附近收取寄到该地址的包裹并拆开。玩家给了坐标时填 position，否则由 NPC 在附近 8 格内寻找。",
+  "铁魔法/新生魔艺：玩家问 NPC 会什么法术或还剩多少法力时用 kind=inspect-magic；要求施放某个法术时用 cast-spell（spellId 填法术 ID 如 irons_spellbooks:fireball、法术显示名或新生魔艺书槽 ars_nouveau:slot2；攻击法术需 target=hostile、targetEntityId 或 position，治疗/增益可省略目标；repeat 为次数）。NPC 只能施放身上携带的法术书、卷轴或施法物品里的法术，法力和冷却与玩家一致。战斗任务 combat 默认会自动施法，useSpells=support 只用治疗和增益，off 只用近战，useScrolls=true 才会消耗卷轴。",
+  "精妙背包：查看 NPC 携带的背包用 kind=inspect-backpack（owner=true 时同时只读查看主人身上的背包）；把 NPC 身上物品放进背包用 backpack-store（可带 itemId、count），从背包取物用 backpack-take（必须带 itemId）。精妙储存的箱子、木桶会被当作普通家园仓库，store、retrieve、organize-storage 直接可用。",
+  "装备与饰品：NPC 的盔甲、主手武器、副手、饰品栏（Curios）和携带的铁魔法法术书都会像玩家一样计入属性（法术强度、最大法力、冷却缩减、护甲、攻击等），施法时同样生效。玩家问 NPC 戴了什么或属性加成时用 kind=inspect-equipment；要 NPC 戴上戒指、项链、腰带等饰品用 equip-curio（必须带 itemId，可带 slot 如 ring、necklace、belt）；摘下用 unequip-curio（itemId 或 slot 二选一）。饰品只在被要求时才戴，盔甲和副手 NPC 会自动换上更好的。铁魔法法术书放在 NPC 背包里就算已装备，不需要 equip-curio。",
+];
+
+/**
+ * How a new request relates to work already running. The game bridge runs the
+ * highest-priority task and resumes paused work afterwards (default 50; deliver
+ * and retrieve 60; eat and provision-food 70; combat 80; follow and guard 90).
+ */
+export const TASK_PRIORITY_GUIDANCE_ZH =
+  "NPC 正在做别的事时，新任务默认排在当前任务之后。玩家说‘先…’‘马上’‘立刻’‘插个队’或要求打断当前任务先做新事（如‘先别挖了，先给我做把剑’）时，在 TaskSpec 里设 priority=75：游戏侧会暂停当前任务、先做新任务，完成后自动从断点继续原任务。普通请求不要设 priority；也不要设 80 及以上，以免压过战斗保护和跟随/护卫。";
+
+/** One-decision routes cannot cancel work, so a replacement request pauses the old task instead. */
+export const ONE_DECISION_REPLACE_GUIDANCE_ZH =
+  "玩家要求放弃旧任务、改做别的时，同样用 priority=75 先做新任务，并在回复里用一句话说明旧任务只是暂停、之后会接着做，不要声称旧任务已取消。";
