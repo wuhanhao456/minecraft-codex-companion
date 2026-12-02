@@ -3,6 +3,9 @@ package cn.codex.minecraftbridge.forge.client;
 import cn.codex.minecraftbridge.MinecraftCodexBridge;
 import cn.codex.minecraftbridge.client.BridgeConfig;
 import cn.codex.minecraftbridge.forge.CodexNpcEntity;
+import cn.codex.minecraftbridge.forge.client.model.ClientModelLibrary;
+import cn.codex.minecraftbridge.forge.client.model.CompanionItemInHandLayer;
+import cn.codex.minecraftbridge.forge.client.model.CompanionSwitchModel;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -10,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;
@@ -18,7 +21,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-public final class CodexNpcRenderer extends MobRenderer<CodexNpcEntity, CodexCatgirlModel> {
+public final class CodexNpcRenderer extends MobRenderer<CodexNpcEntity, CompanionSwitchModel> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
         MinecraftCodexBridge.MOD_ID,
         "textures/entity/codex_catgirl.png"
@@ -31,14 +34,22 @@ public final class CodexNpcRenderer extends MobRenderer<CodexNpcEntity, CodexCat
     private final ResourceLocation texture;
 
     public CodexNpcRenderer(EntityRendererProvider.Context context) {
-        super(context, new CodexCatgirlModel(context.bakeLayer(CodexCatgirlModel.LAYER)), 0.5F);
+        super(context, CompanionSwitchModel.create(new CodexCatgirlModel(context.bakeLayer(CodexCatgirlModel.LAYER))), 0.5F);
         texture = loadConfiguredTexture();
-        addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        addLayer(new CompanionItemInHandLayer(this, context.getItemInHandRenderer()));
+    }
+
+    @Override
+    public void render(CodexNpcEntity entity, float yaw, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int light) {
+        // Every client draws the model the server put on the companion, once it has the bundle.
+        getModel().use(entity, ClientModelLibrary.get(entity.modelHash()));
+        super.render(entity, yaw, partialTick, poseStack, buffers, light);
     }
 
     @Override
     public ResourceLocation getTextureLocation(CodexNpcEntity entity) {
-        return texture;
+        ClientModelLibrary.Ready custom = getModel().custom();
+        return custom != null ? custom.texture() : texture;
     }
 
     private static ResourceLocation loadConfiguredTexture() {
@@ -65,13 +76,17 @@ public final class CodexNpcRenderer extends MobRenderer<CodexNpcEntity, CodexCat
 
     @Override
     protected void scale(CodexNpcEntity entity, PoseStack poseStack, float partialTick) {
+        if (getModel().custom() != null) return;
         poseStack.scale(0.9375F, 0.9375F, 0.9375F);
     }
 
     @Override
     protected void setupRotations(CodexNpcEntity entity, PoseStack poseStack, float ageInTicks, float rotationYaw, float partialTick, float scale) {
         super.setupRotations(entity, poseStack, ageInTicks, rotationYaw, partialTick, scale);
-        if (entity.isDowned()) {
+        ClientModelLibrary.Ready custom = getModel().custom();
+        // A custom model with its own death animation lies down by itself.
+        boolean animatedDeath = custom != null && custom.model().animations.containsKey("death");
+        if (entity.isDowned() && !animatedDeath) {
             poseStack.translate(0.15, 0.05, 0);
             poseStack.mulPose(Axis.ZP.rotationDegrees(82.0F));
         }

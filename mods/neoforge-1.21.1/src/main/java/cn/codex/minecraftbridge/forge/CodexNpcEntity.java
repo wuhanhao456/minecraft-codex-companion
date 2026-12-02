@@ -83,6 +83,8 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider,
     private static final EntityDataAccessor<String> MATERIAL_MODE = SynchedEntityData.defineId(CodexNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> WORK_ANIMATION_SEQUENCE = SynchedEntityData.defineId(CodexNpcEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Byte> WORK_ANIMATION_HAND = SynchedEntityData.defineId(CodexNpcEntity.class, EntityDataSerializers.BYTE);
+    /** SHA-256 of the custom model bundle every client should draw, or "" for the built-in look. */
+    private static final EntityDataAccessor<String> MODEL_HASH = SynchedEntityData.defineId(CodexNpcEntity.class, EntityDataSerializers.STRING);
 
     private static final BridgeConfig CONFIG = BridgeConfig.load();
 
@@ -230,6 +232,16 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider,
         entityData.define(MATERIAL_MODE, "生存");
         entityData.define(WORK_ANIMATION_SEQUENCE, 0);
         entityData.define(WORK_ANIMATION_HAND, (byte) 0);
+        entityData.define(MODEL_HASH, "");
+    }
+
+    public String modelHash() {
+        return entityData.get(MODEL_HASH);
+    }
+
+    public void setModelHash(String hash) {
+        String value = cn.codex.minecraftbridge.forge.model.CompanionModelFiles.isHash(hash) ? hash : "";
+        if (!value.equals(modelHash())) entityData.set(MODEL_HASH, value);
     }
 
     public void setOwner(ServerPlayer player) {
@@ -417,6 +429,11 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider,
         if (clientWorkAnimationTicks <= 0) return 0.0F;
         return (WORK_ANIMATION_DURATION_TICKS - clientWorkAnimationTicks + 1.0F)
             / WORK_ANIMATION_DURATION_TICKS;
+    }
+
+    /** Grows by one every time the companion swings a hand; custom models start their swing animation on it. */
+    public int workAnimationSequence() {
+        return entityData.get(WORK_ANIMATION_SEQUENCE);
     }
 
     public InteractionHand clientWorkAnimationHand() {
@@ -1010,6 +1027,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider,
         tag.putByte("CodexStance", stance().id());
         tag.putString("CodexCompanionName", settings.name);
         tag.putString("CodexMaterialMode", settings.npcMaterialMode);
+        if (!modelHash().isEmpty()) tag.putString("CodexModelHash", modelHash());
         tag.putInt("CodexFoodReserveCount", settings.npcFoodReserveCount);
         tag.putBoolean("CodexDowned", isDowned());
         tag.putInt("CodexRecoveryTicks", recoveryTicks);
@@ -1059,6 +1077,7 @@ public final class CodexNpcEntity extends PathfinderMob implements MenuProvider,
         if (tag.contains("CodexFoodReserveCount", Tag.TAG_INT)) {
             settings.npcFoodReserveCount = NpcFoodReservePolicy.target(tag.getInt("CodexFoodReserveCount"));
         }
+        if (tag.contains("CodexModelHash", Tag.TAG_STRING)) setModelHash(tag.getString("CodexModelHash"));
         entityData.set(DOWNED, tag.getBoolean("CodexDowned"));
         recoveryTicks = tag.getInt("CodexRecoveryTicks");
         recoveryRecallPending = !isDowned() && tag.getBoolean("CodexRecoveryRecallPending");

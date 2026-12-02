@@ -30,6 +30,8 @@ public final class CompanionServerPolicy {
     public static final String FILE_NAME = "minecraft-codex-companion-server.json";
     static final int MAX_NAME_LENGTH = 32;
     static final int OP_PERMISSION_LEVEL = 2;
+    static final int DEFAULT_MAX_MODEL_BYTES = 16 * 1024 * 1024;
+    static final int HARD_MAX_MODEL_BYTES = 64 * 1024 * 1024;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static volatile CompanionServerPolicy loaded;
@@ -72,6 +74,10 @@ public final class CompanionServerPolicy {
      * permissions; "companion" uses the companion's own id, which claims treat as a stranger.
      */
     public String offlineOwnerIdentity = "owner";
+    /** Who may give their companion a custom model (Bedrock or YSM): "all", "ops" or "never". */
+    public String customModels = "all";
+    /** Largest model bundle a player may upload, in bytes (after this mod packs it). */
+    public int maxModelBytes = DEFAULT_MAX_MODEL_BYTES;
 
     private final transient Map<UUID, Long> lastTaskTick = new ConcurrentHashMap<>();
 
@@ -142,6 +148,24 @@ public final class CompanionServerPolicy {
         trustedSpells.removeIf(id -> id == null || id.isBlank());
         offlineOwnerIdentity = offlineOwnerIdentity == null ? "owner" : offlineOwnerIdentity.trim().toLowerCase(Locale.ROOT);
         if (!List.of("owner", "companion").contains(offlineOwnerIdentity)) offlineOwnerIdentity = "owner";
+        customModels = customModels == null ? "all" : customModels.trim().toLowerCase(Locale.ROOT);
+        if (!List.of("ops", "never", "all").contains(customModels)) customModels = "all";
+        if (maxModelBytes <= 0) maxModelBytes = DEFAULT_MAX_MODEL_BYTES;
+        if (maxModelBytes > HARD_MAX_MODEL_BYTES) maxModelBytes = HARD_MAX_MODEL_BYTES;
+    }
+
+    /** Single-player and LAN worlds always allow custom models; servers follow {@link #customModels}. */
+    public boolean mayUseCustomModel(boolean operator, boolean dedicated) {
+        if (!dedicated) return true;
+        return switch (customModels) {
+            case "all" -> true;
+            case "ops" -> operator;
+            default -> false;
+        };
+    }
+
+    public long effectiveMaxModelBytes(boolean dedicated) {
+        return dedicated ? maxModelBytes : HARD_MAX_MODEL_BYTES;
     }
 
     /** Whether the companion keeps acting as its owner while the owner is offline. */

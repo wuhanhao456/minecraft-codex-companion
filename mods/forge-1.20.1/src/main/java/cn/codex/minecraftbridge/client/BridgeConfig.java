@@ -38,6 +38,11 @@ public final class BridgeConfig {
     /** NPC resources are survival by default even when the owner observes in creative mode. */
     public String npcMaterialMode = "survival";
     public String npcSkinPath = "config/minecraft-codex-companion-skin.png";
+    /**
+     * Custom companion model (NeoForge only): a folder or .zip name inside
+     * config/minecraft-codex-companion/models. Empty keeps the built-in look.
+     */
+    public String npcModel = "";
     public boolean keepSingleplayerRunningInBackground = true;
 
     public static BridgeConfig load() {
@@ -87,6 +92,34 @@ public final class BridgeConfig {
         }
     }
 
+    /** Saves only {@code npcModel}, keeping every other field the launcher wrote. */
+    public boolean setNpcModel(String model) {
+        String value = model == null ? "" : model.trim();
+        Path file = path();
+        try {
+            com.google.gson.JsonObject json = Files.isRegularFile(file)
+                ? com.google.gson.JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject()
+                : GSON.toJsonTree(this).getAsJsonObject();
+            json.addProperty("npcModel", value);
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            Path temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "npc-model-", ".tmp");
+            try {
+                Files.writeString(temporary, GSON.toJson(json), StandardCharsets.UTF_8);
+                try {
+                    Files.move(temporary, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                    Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            npcModel = value;
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     /**
      * Independent copy for one NPC. On a multiplayer server every companion
      * keeps its own name, material mode and food reserve instead of mutating
@@ -121,6 +154,7 @@ public final class BridgeConfig {
             && npcFoodReserveCount == other.npcFoodReserveCount
             && Objects.equals(npcMaterialMode, other.npcMaterialMode)
             && Objects.equals(npcSkinPath, other.npcSkinPath)
+            && Objects.equals(npcModel, other.npcModel)
             && keepSingleplayerRunningInBackground == other.keepSingleplayerRunningInBackground;
     }
 
@@ -152,6 +186,7 @@ public final class BridgeConfig {
         npcFoodReserveCount = source.npcFoodReserveCount;
         npcMaterialMode = source.npcMaterialMode;
         npcSkinPath = source.npcSkinPath;
+        npcModel = source.npcModel;
         keepSingleplayerRunningInBackground = source.keepSingleplayerRunningInBackground;
     }
 
@@ -194,6 +229,7 @@ public final class BridgeConfig {
         if (npcFoodReserveCount > 64) npcFoodReserveCount = 64;
         if (!List.of("owner", "survival", "creative").contains(npcMaterialMode)) npcMaterialMode = "survival";
         if (npcSkinPath == null || npcSkinPath.isBlank()) npcSkinPath = "config/minecraft-codex-companion-skin.png";
+        npcModel = npcModel == null ? "" : npcModel.trim();
         if (hostileEntityAllowlist == null) hostileEntityAllowlist = new ArrayList<>();
         if (companionId == null || companionId.isBlank()) companionId = "codex-forge";
         name = normalizeName(name);

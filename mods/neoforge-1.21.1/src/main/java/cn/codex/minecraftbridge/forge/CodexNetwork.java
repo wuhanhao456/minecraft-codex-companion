@@ -38,7 +38,7 @@ import org.slf4j.Logger;
 
 @SuppressWarnings("deprecation")
 public final class CodexNetwork {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     private static final int MAX_PAYLOAD = 1_048_576;
     private static final BridgeConfig CONFIG = BridgeConfig.load();
     private static final NpcSnapshotFactory SNAPSHOTS = new NpcSnapshotFactory();
@@ -57,6 +57,7 @@ public final class CodexNetwork {
         PayloadRegistrar registrar = event.registrar(VERSION);
         registrar.playToServer(ClientMessage.TYPE, ClientMessage.CODEC, CodexNetwork::handleClientMessage);
         registrar.playToClient(ServerMessage.TYPE, ServerMessage.CODEC, CodexNetwork::handleServerMessage);
+        cn.codex.minecraftbridge.forge.model.CompanionModelNetwork.register(registrar);
     }
 
     public static void sendToServer(String type, JsonObject payload) {
@@ -382,6 +383,7 @@ public final class CodexNetwork {
             ? npc.settings().npcMaterialMode
             : policy.effectiveMaterialMode(requestedMode, player.hasPermissions(2), dedicated);
         npc.applyOwnerSettings(name, mode);
+        cn.codex.minecraftbridge.forge.model.CompanionModelSync.applyRequested(player, npc, settings.get("model"), dedicated, policy);
         if (settings.has("foodReserveCount") && settings.get("foodReserveCount").isJsonPrimitive()
             && settings.getAsJsonPrimitive("foodReserveCount").isNumber()) {
             double count = settings.get("foodReserveCount").getAsDouble();
