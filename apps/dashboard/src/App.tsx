@@ -227,7 +227,7 @@ export default function App(): ReactElement {
         <div className="brand-lockup">
           <span className="brand-mark"><Bot size={19} /></span>
           <div>
-            <h1>Minecraft Codex Companion</h1>
+            <h1>wu's Wayfellow</h1>
             <p>{selected?.snapshot.worldId ?? "等待游戏连接"}</p>
           </div>
         </div>

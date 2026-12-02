@@ -13,7 +13,7 @@ import {
 } from "./npc-status.js";
 
 const baseCompanion = {
-  id: "codex-forge",
+  id: "wayfellow-forge",
   name: "Aster",
   backend: "forge-1.20.1",
   gameVersion: "1.20.1",

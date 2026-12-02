@@ -28,9 +28,10 @@ const windowFocusAgentSource = await readFile(
     "src",
     "main",
     "java",
-    "cn",
-    "codex",
-    "minecraftbridge",
+    "io",
+    "github",
+    "wuhanhao456",
+    "wayfellow",
     "agent",
     "MinecraftWindowFocusAgent.java",
   ),
@@ -127,7 +128,7 @@ test("desktop EXE always uses and precisely launches the selected HMCL source in
   assert.match(portableLauncherSource, /instanceMode:\s*"direct-source"/);
   assert.match(portableLauncherSource, /result\.instanceMode = "direct-source"/);
   assert.match(portableLauncherSource, /result\.targetVersion = result\.sourceVersion/);
-  assert.match(portableLauncherSource, /MinecraftCodexHmclLauncher\.exe/);
+  assert.match(portableLauncherSource, /WusWayfellowHmclLauncher\.exe/);
   assert.match(portableLauncherSource, /instanceVersion,\s*\r?\n\s*context\.stateDirectory/);
   assert.doesNotMatch(portableClientSource, /Codex 实例名|\+ "-Codex"/);
   assert.match(portableClientSource, /直接使用所选实例（不创建副本）/);
@@ -143,7 +144,7 @@ test("desktop EXE always uses and precisely launches the selected HMCL source in
   assert.match(hmclLauncherSource, /ContainsExactInstance\(candidate, expectedInstance\)/);
   assert.match(hmclLauncherSource, /TryFindHmclWindowHandle\(out window, out processId\)/);
   assert.match(hmclLauncherSource, /TryFindMinecraftWindowHandle\(out gameHandle, out gameProcessId\)/);
-  assert.match(hmclLauncherSource, /!name\.StartsWith\("Minecraft Codex Companion"/);
+  assert.match(hmclLauncherSource, /!name\.StartsWith\("wu's Wayfellow"/);
   assert.match(hmclLauncherSource, /IsJavaGameProcess/);
   assert.match(hmclLauncherSource, /String\.Equals\(process\.ProcessName, "java"/);
   assert.match(hmclLauncherSource, /String\.Equals\(process\.ProcessName, "javaw"/);
@@ -160,7 +161,7 @@ test("desktop EXE always uses and precisely launches the selected HMCL source in
   assert.match(hmclLauncherSource, /minecraftWindowPersistentMutation\\\":false/);
   assert.doesNotMatch(hmclLauncherSource, /SendKeys|mouse_event|SetCursorPos/);
   assert.doesNotMatch(hmclLauncherSource, /SetWindowPos|ShowWindow|ClipCursor|ReleaseCapture/);
-  assert.match(hmclLauncherSource, /MinecraftCodexWindowFocusAgent\.jar/);
+  assert.match(hmclLauncherSource, /WusWayfellowWindowFocusAgent\.jar/);
   assert.match(hmclLauncherSource, /-Dmc\.codex\.preventWindowFocus=true/);
   assert.match(hmclLauncherSource, /focusPolicyVerified/);
   assert.match(hmclLauncherSource, /hmcl-startup-noactivate-through-runtime-takeover-v6/);
@@ -211,11 +212,11 @@ test("desktop EXE always uses and precisely launches the selected HMCL source in
     /BringWindowToTop|SetForegroundWindow|SetFocus\s*\(|SetWindowPos|ClipCursor|SendInput|SetCursorPos/,
   );
 
-  assert.match(buildScript, /MinecraftCodexHmclLauncher\.exe/);
+  assert.match(buildScript, /WusWayfellowHmclLauncher\.exe/);
   assert.match(buildScript, /HmclLauncher\.cs/);
   assert.match(buildScript, /Exact HMCL launcher self-test/);
   assert.match(buildScript, /\$hmclLauncherExe/);
-  assert.match(buildScript, /MinecraftCodexWindowFocusAgent\.jar/);
+  assert.match(buildScript, /WusWayfellowWindowFocusAgent\.jar/);
   assert.match(buildScript, /windowFocusAgentArtifact/);
   assert.match(buildScript, /asm-synthetic-and-lwjgl-3\.3\.1-3\.3\.3-self-test-and-payload-sha256/);
 });
@@ -247,9 +248,9 @@ test("Forge tests isolate audited JUnit jars and fail on compiler diagnostics", 
 
 test("single-EXE release gates accept only fixed names beneath versioned build roots", () => {
   assert.match(singleBuildScript, /Assert-PathUnder \$PayloadRoot \$portableBuildRoot/);
-  assert.match(singleBuildScript, /Split-Path -Leaf \$PayloadRoot\) -eq 'MinecraftCodexCompanion-Portable'/);
+  assert.match(singleBuildScript, /Split-Path -Leaf \$PayloadRoot\) -eq 'WusWayfellow-Portable'/);
   assert.match(singleScanScript, /\$outputRoot\.StartsWith\(\$allowedOutputPrefix/);
-  assert.match(singleScanScript, /Split-Path -Leaf \$ExecutablePath\) -ne "MinecraftCodexCompanion-Setup\.exe"/);
+  assert.match(singleScanScript, /Split-Path -Leaf \$ExecutablePath\) -ne "WusWayfellow-Setup\.exe"/);
 });
 
 test("Windows launchers embed the versioned multi-resolution project icon", () => {

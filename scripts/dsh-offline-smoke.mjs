@@ -24,7 +24,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const serverEntry = path.join(root, "apps/control-plane/dist/server.js");
 const TOKEN = "dsh-smoke-token-0123456789abcdef";
 const PLAYER = "SmokePlayer";
-const COMPANION_ID = "codex-neoforge";
+const COMPANION_ID = "wayfellow-neoforge";
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -228,7 +228,7 @@ async function main() {
     }
     if (one.args.includes("--session-id")) throw new Error("first run must start a new session");
     if (two.args[two.args.indexOf("--session-id") + 1] !== "session-smoke-1") throw new Error("second run did not resume the session");
-    if (!one.prompt.includes("mcp__minecraft_codex_companion__")) throw new Error("prompt did not name the DSH tool prefix");
+    if (!one.prompt.includes("mcp__wayfellow__")) throw new Error("prompt did not name the DSH tool prefix");
     if (!two.prompt.includes("再说一句") || two.prompt.includes("@dsh")) throw new Error("directed prompt was not stripped");
     if (path.resolve(one.cwd) !== path.join(stateDirectory, "dsh", "workspace")) throw new Error(`unexpected cwd ${one.cwd}`);
     let status = {};

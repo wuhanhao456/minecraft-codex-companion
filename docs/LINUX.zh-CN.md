@@ -1,12 +1,12 @@
 # 在 Ubuntu / Linux 上运行
 
-控制程序、MCP 服务、Dashboard，以及 Codex、Hermes、DSH 三条 AI 接入都能在 Linux 上运行；CI 的 `Node on Ubuntu` 任务在 `ubuntu-latest` 上构建并测试它们。Windows 便携启动器（`MinecraftCodexCompanion.exe`、HMCL 一键安装、单文件 EXE）和 `scripts/*.ps1` 只支持 Windows，Linux 上需要按下面的步骤手动完成同样的事。
+控制程序、MCP 服务、Dashboard，以及 Codex、Hermes、DSH 三条 AI 接入都能在 Linux 上运行；CI 的 `Node on Ubuntu` 任务在 `ubuntu-latest` 上构建并测试它们。Windows 便携启动器（`WusWayfellow.exe`、HMCL 一键安装、单文件 EXE）和 `scripts/*.ps1` 只支持 Windows，Linux 上需要按下面的步骤手动完成同样的事。
 
 只讨论 NeoForge 1.21.1 主线。
 
 ## 先弄清楚：桥接在游戏客户端里
 
-NeoForge 模组分两半：NPC 和任务引擎跑在**服务端**（单机时就是内置服务器），而连接控制程序的桥接跑在**玩家的游戏客户端**里，它按客户端 `config/minecraft-codex-companion.json` 里的 `serverUrl` 去连 `ws://127.0.0.1:8765/bridge`。
+NeoForge 模组分两半：NPC 和任务引擎跑在**服务端**（单机时就是内置服务器），而连接控制程序的桥接跑在**玩家的游戏客户端**里，它按客户端 `config/wayfellow.json` 里的 `serverUrl` 去连 `ws://127.0.0.1:8765/bridge`。
 
 所以常见的两种 Ubuntu 用法：
 
@@ -32,8 +32,8 @@ sudo apt-get install -y nodejs git
 ## 2. 构建并启动控制程序
 
 ```bash
-git clone https://github.com/wuhanhao456/minecraft-codex-companion.git
-cd minecraft-codex-companion
+git clone https://github.com/wuhanhao456/wus-wayfellow.git
+cd wus-wayfellow
 npm ci
 npm run build          # protocol + 控制程序 + Dashboard
 npm run start -w @mc/control-plane
@@ -46,7 +46,7 @@ npm run start -w @mc/control-plane
 常用环境变量：
 
 - `PORT`：端口，默认 8765。
-- `MC_COMPANION_STATE_DIR`：状态目录，默认 `~/.local/share/MinecraftCodexCompanion`。
+- `MC_COMPANION_STATE_DIR`：状态目录，默认 `~/.local/share/WusWayfellow`。
 - `MC_BRIDGE_TOKEN`：指定桥接令牌（至少 16 个字符），不设时自动生成到状态目录的 `bridge-token.txt`。
 
 ### 用 systemd 常驻
@@ -54,10 +54,10 @@ npm run start -w @mc/control-plane
 ```ini
 # ~/.config/systemd/user/mc-companion.service
 [Unit]
-Description=Minecraft Codex Companion control plane
+Description=wu's Wayfellow control plane
 
 [Service]
-WorkingDirectory=%h/minecraft-codex-companion
+WorkingDirectory=%h/wus-wayfellow
 ExecStart=/usr/bin/node apps/control-plane/dist/server.js
 Restart=on-failure
 
@@ -95,11 +95,11 @@ ssh -L 8765:127.0.0.1:8765 user@服务器
 Windows 启动器会自动写客户端配置；Linux 上手动做一次：
 
 1. 把 NeoForge 模组 JAR 放进游戏实例的 `mods/`。自己构建：`cd mods/neoforge-1.21.1 && ./gradlew build`，产物在 `build/libs/`。
-2. 启动一次游戏，生成 `config/minecraft-codex-companion.json`，然后退出。
+2. 启动一次游戏，生成 `config/wayfellow.json`，然后退出。
 3. 把状态目录里 `bridge-token.txt` 的内容填进该文件的 `token`，`serverUrl` 保持 `ws://127.0.0.1:8765/bridge`（改了端口就同步改）。
 4. 先启动控制程序，再进游戏。Dashboard 显示桥接已连接即可。
 
-专用服务器上的服务端配置仍是 `config/minecraft-codex-companion-server.json`，与操作系统无关。
+专用服务器上的服务端配置仍是 `config/wayfellow-server.json`，与操作系统无关。
 
 ## 5. AI 接入
 

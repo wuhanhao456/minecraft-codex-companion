@@ -176,7 +176,7 @@ public final class HmclBackgroundLaunchAgent {
             throw new IOException("Bridge source is not a direct regular file");
         }
         String sourceName = source.getFileName().toString();
-        if (!sourceName.matches("minecraft_codex_bridge-forge-1\\.20\\.1-[A-Za-z0-9._-]+\\.jar")) {
+        if (!sourceName.matches("wayfellow-forge-1\\.20\\.1-[A-Za-z0-9._-]+\\.jar")) {
             throw new IllegalArgumentException("Unexpected bridge filename");
         }
         String normalizedExpectedHash = expectedHash.toUpperCase();
@@ -200,7 +200,7 @@ public final class HmclBackgroundLaunchAgent {
         bridgeInstallStage("CLONE_MARKER");
         Path marker = instance.resolve("CODEX-CLONE.json");
         if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IllegalArgumentException("Target instance is not a Codex clone");
+            throw new IllegalArgumentException("Target instance is not a Wayfellow clone");
         }
 
         bridgeInstallStage("TARGET_MODS");
@@ -211,14 +211,14 @@ public final class HmclBackgroundLaunchAgent {
                 "agent-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8)
         );
         Files.createDirectory(backup);
-        Path temporary = mods.resolve(".codex-bridge-" + UUID.randomUUID() + ".tmp");
+        Path temporary = mods.resolve(".wayfellow-" + UUID.randomUUID() + ".tmp");
         Path destination = mods.resolve(sourceName);
         List<Path> previousJars;
         bridgeInstallStage("LIST_INSTALLED");
         try (Stream<Path> files = Files.list(mods)) {
             previousJars = files
                     .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                    .filter(path -> path.getFileName().toString().matches("minecraft_codex_bridge-.*\\.jar"))
+                    .filter(path -> path.getFileName().toString().matches("wayfellow-.*\\.jar"))
                     .sorted()
                     .toList();
         }
@@ -299,11 +299,11 @@ public final class HmclBackgroundLaunchAgent {
     private static void validateBridgeJar(Path source) throws IOException {
         List<String> requiredEntries = List.of(
                 "META-INF/mods.toml",
-                "cn/codex/minecraftbridge/client/BridgeClient.class",
-                "cn/codex/minecraftbridge/client/BridgeChannel.class",
-                "cn/codex/minecraftbridge/client/LoopbackWebSocketClient.class",
-                "cn/codex/minecraftbridge/forge/CodexNpcEntity.class",
-                "assets/minecraft_codex_bridge/textures/entity/codex_catgirl.png"
+                "io/github/wuhanhao456/wayfellow/client/BridgeClient.class",
+                "io/github/wuhanhao456/wayfellow/client/BridgeChannel.class",
+                "io/github/wuhanhao456/wayfellow/client/LoopbackWebSocketClient.class",
+                "io/github/wuhanhao456/wayfellow/forge/WayfellowNpcEntity.class",
+                "assets/wayfellow/textures/entity/wayfellow_catgirl.png"
         );
         try (JarFile archive = new JarFile(source.toFile(), true)) {
             for (String requiredEntry : requiredEntries) {
@@ -460,7 +460,7 @@ public final class HmclBackgroundLaunchAgent {
 
         Object directoryId = manager.getMethod("newGameDirectoryId").invoke(null);
         Object displayName = localizedTextClass.getMethod("plain", String.class)
-                .invoke(null, "Minecraft Codex Companion");
+                .invoke(null, "wu's Wayfellow");
         Object portablePath = portablePathClass.getMethod("fromPath", Path.class)
                 .invoke(null, expectedPath);
         Constructor<?> directoryConstructor = null;

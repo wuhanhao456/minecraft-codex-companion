@@ -24,7 +24,7 @@ const serverEntry = path.join(root, "apps/control-plane/dist/server.js");
 const TOKEN = "hermes-smoke-token-0123456789abcdef";
 const HERMES_KEY = "hermes-smoke-key";
 const PLAYER = "SmokePlayer";
-const COMPANION_ID = "codex-neoforge";
+const COMPANION_ID = "wayfellow-neoforge";
 
 function freePort() {
   return new Promise((resolve, reject) => {

@@ -8,9 +8,9 @@ param(
     [string]$BridgeJar = "",
     [string]$BaritoneJar = "",
     [switch]$SkipBaritone,
-    [string]$StateDirectory = (Join-Path $env:LOCALAPPDATA "MinecraftCodexCompanion"),
+    [string]$StateDirectory = (Join-Path $env:LOCALAPPDATA "WusWayfellow"),
     [string]$ServerUrl = "ws://127.0.0.1:8765/bridge",
-    [string]$CompanionId = "codex-forge",
+    [string]$CompanionId = "wayfellow-forge",
     [string]$CompanionName = "Codex",
     [string]$OwnerName = "",
     [string]$LauncherPath = $env:MC_LAUNCHER_PATH
@@ -85,7 +85,7 @@ function Resolve-BridgeJar([string]$RequestedPath, [string]$ResolvedLoader) {
         return (Resolve-Path -LiteralPath $RequestedPath).Path
     }
     $projectName = if ($ResolvedLoader -eq "neoforge") { "neoforge-1.21.1" } else { "forge-1.20.1" }
-    $jarPattern = if ($ResolvedLoader -eq "neoforge") { "minecraft_codex_bridge-neoforge-1.21.1-*.jar" } else { "minecraft_codex_bridge-forge-1.20.1-*.jar" }
+    $jarPattern = if ($ResolvedLoader -eq "neoforge") { "wayfellow-neoforge-1.21.1-*.jar" } else { "wayfellow-forge-1.20.1-*.jar" }
     $libs = Join-Path $projectRoot "mods\$projectName\build\libs"
     $candidate = Get-ChildItem -LiteralPath $libs -Filter $jarPattern -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notmatch "-(sources|javadoc)\.jar$" } |
@@ -168,9 +168,9 @@ $resolvedLoader = if ($Loader -ne "auto") {
 $resolvedCompanionId = if ($PSBoundParameters.ContainsKey("CompanionId")) {
     $CompanionId
 } elseif ($resolvedLoader -eq "neoforge") {
-    "codex-neoforge"
+    "wayfellow-neoforge"
 } else {
-    "codex-forge"
+    "wayfellow-forge"
 }
 
 $resolvedBridgeJar = Resolve-BridgeJar $BridgeJar $resolvedLoader
@@ -190,7 +190,7 @@ foreach ($directoryName in @("BODGeneticsPacks", "config", "defaultconfigs", "re
 Copy-DirectoryContents `
     -Source (Join-Path $sourcePath "mods") `
     -Destination (Join-Path $targetPath "mods") `
-    -ExcludePatterns @("minecraft_codex_bridge-*.jar", "*baritone*.jar")
+    -ExcludePatterns @("wayfellow-*.jar", "*baritone*.jar")
 
 $targetMods = Join-Path $targetPath "mods"
 New-Item -ItemType Directory -Path $targetMods -Force | Out-Null
@@ -239,7 +239,7 @@ $bridgeConfig = [ordered]@{
     npcMaterialMode = "survival"
 }
 Write-Utf8NoBom `
-    -Path (Join-Path $targetPath "config\minecraft-codex-companion.json") `
+    -Path (Join-Path $targetPath "config\wayfellow.json") `
     -Content ($bridgeConfig | ConvertTo-Json -Depth 10)
 
 $marker = [ordered]@{

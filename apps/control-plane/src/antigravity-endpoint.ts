@@ -85,7 +85,7 @@ export async function discoverRunningAntigravityEndpoint(
   const pid = log.match(/Starting language server process with pid\s+(\d+)/u)?.[1];
   if (!pid) return null;
   const helper = process.env.MC_COMPANION_SECRET_HELPER?.trim()
-    || path.join(path.dirname(process.execPath), "MinecraftCodexSecret.exe");
+    || path.join(path.dirname(process.execPath), "WusWayfellowSecret.exe");
   try {
     const { stdout } = await execFile(helper, ["antigravity-process", pid, executable], {
       windowsHide: true, timeout: 8_000, maxBuffer: 128 * 1024, encoding: "utf8",

@@ -12,7 +12,7 @@ export interface SecretProtector {
 function defaultHelperPath(): string {
   const configured = process.env.MC_COMPANION_SECRET_HELPER?.trim();
   if (configured) return path.resolve(configured);
-  return path.join(path.dirname(process.execPath), "MinecraftCodexSecret.exe");
+  return path.join(path.dirname(process.execPath), "WusWayfellowSecret.exe");
 }
 
 async function runHelper(helperPath: string, operation: "protect" | "unprotect", input: string): Promise<string> {

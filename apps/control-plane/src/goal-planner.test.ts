@@ -219,7 +219,7 @@ async function waitForGoalStatus(
 describe("local Agent goal planner", () => {
   it("turns a no-hint diamond pickaxe goal into a deep-mining work chain", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "Craft a diamond pickaxe",
         objective: "Craft a diamond pickaxe and deliver it to me.",
         requestedBy: "PlayerOne",
@@ -290,7 +290,7 @@ describe("local Agent goal planner", () => {
 
   it("plans torch goals by preferring nearby coal before crafting", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "我要64个火把",
         objective: "我要64个火把，附近有煤矿就先采附近的。",
         requestedBy: "PlayerOne",
@@ -348,7 +348,7 @@ describe("local Agent goal planner", () => {
 
   it("plans crop farm goals with prerequisites and facility memory verification", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "建造田地",
         objective: "建造田地，然后以后可以在同一个农田自动播种收获。",
         requestedBy: "PlayerOne",
@@ -419,7 +419,7 @@ describe("local Agent goal planner", () => {
   it("recalls the companion before a requested farm work chain", async () => {
     const backend = new PendingGoalBackend();
     await withService(async (service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "先回来再建造农田",
         objective: "先停止其他目标并回到我身边，然后准备锄头、水桶和水，建造农田并种上小麦。",
         requestedBy: "PlayerOne",
@@ -473,7 +473,7 @@ describe("local Agent goal planner", () => {
 
   it("reuses remembered crop farms instead of repeating farm prerequisites and construction", async () => {
     await withService(async (service) => {
-      const backend = service.getCompanion("codex-sim");
+      const backend = service.getCompanion("wayfellow-sim");
       const facility = service.registerFacility({
         worldId: backend.snapshot.worldId,
         dimension: "minecraft:overworld",
@@ -484,7 +484,7 @@ describe("local Agent goal planner", () => {
         owner: "PlayerOne",
         properties: {},
       });
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "照料田地",
         objective: "照料田地，继续用之前那个农田。",
         requestedBy: "PlayerOne",
@@ -533,7 +533,7 @@ describe("local Agent goal planner", () => {
 
   it("creates and records a distinct crop farm when the player explicitly asks for a new one", async () => {
     await withService(async (service) => {
-      const backend = service.getCompanion("codex-sim");
+      const backend = service.getCompanion("wayfellow-sim");
       const existing = service.registerFacility({
         worldId: backend.snapshot.worldId,
         dimension: backend.snapshot.dimension,
@@ -544,7 +544,7 @@ describe("local Agent goal planner", () => {
         owner: "PlayerOne",
         properties: { source: "snapshot.observedFacilities" },
       });
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "新建农田",
         objective: "Luna，帮我新建一块农田。",
         requestedBy: "PlayerOne",
@@ -652,8 +652,8 @@ describe("local Agent goal planner", () => {
 
   it("records newly completed planned facilities so later goals can reuse them", async () => {
     await withService(async (service) => {
-      const snapshot = service.getCompanion("codex-sim").snapshot;
-      const goal = service.submitGoal("codex-sim", {
+      const snapshot = service.getCompanion("wayfellow-sim").snapshot;
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "建造田地",
         objective: "建造田地，然后以后可以在同一个农田自动播种收获。",
         requestedBy: "PlayerOne",
@@ -686,7 +686,7 @@ describe("local Agent goal planner", () => {
       expect(homeGap).toBeGreaterThanOrEqual(16);
       expect(homeGap).toBeLessThanOrEqual(40);
 
-      const laterGoal = service.submitGoal("codex-sim", {
+      const laterGoal = service.submitGoal("wayfellow-sim", {
         title: "照料田地",
         objective: "照料田地，继续用之前那个农田。",
         requestedBy: "PlayerOne",
@@ -710,7 +710,7 @@ describe("local Agent goal planner", () => {
 
   it("crafts requested chest items instead of treating every chest mention as a storage-room goal", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "我要一个箱子",
         objective: "给我制作一个箱子。",
         requestedBy: "PlayerOne",
@@ -748,7 +748,7 @@ describe("local Agent goal planner", () => {
 
   it("plans ordinary equipment crafting through storage, workstation, and furnace lookups", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "给我做一把铁剑",
         objective: "给我做一把铁剑，材料不够就先找箱子、挖矿、烧铁。",
         requestedBy: "PlayerOne",
@@ -790,7 +790,7 @@ describe("local Agent goal planner", () => {
 
   it("plans iron equipment kit requests as a recoverable Agent skill chain", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "做一套铁装备",
         objective: "给我做一套铁装备，做好后自动换上更好的装备。",
         requestedBy: "PlayerOne",
@@ -831,7 +831,7 @@ describe("local Agent goal planner", () => {
 
   it("counts existing logs toward building-material inventory prerequisites", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "准备建筑材料",
         objective: "准备一套建筑材料，背包里已有的原木也要算进去。",
         requestedBy: "PlayerOne",
@@ -860,7 +860,7 @@ describe("local Agent goal planner", () => {
 
   it("plans ranch operations by reusing remembered pens instead of rebuilding only", async () => {
     await withService(async (service) => {
-      const snapshot = service.getCompanion("codex-sim").snapshot;
+      const snapshot = service.getCompanion("wayfellow-sim").snapshot;
       const ranch = service.registerFacility({
         worldId: snapshot.worldId,
         dimension: "minecraft:overworld",
@@ -871,7 +871,7 @@ describe("local Agent goal planner", () => {
         owner: "PlayerOne",
         properties: {},
       });
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "繁殖羊",
         objective: "去之前的牧场繁殖羊，不要重新建牧场。",
         requestedBy: "PlayerOne",
@@ -908,7 +908,7 @@ describe("local Agent goal planner", () => {
 
   it("plans dragon actions with landing-facility context", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "骑龙跟随",
         objective: "骑龙跟随我，降落和下龙时注意安全。",
         requestedBy: "PlayerOne",
@@ -942,7 +942,7 @@ describe("local Agent goal planner", () => {
 
   it("plans shared dragon riding with front/rear seat safety context", async () => {
     await withService((service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "一起骑龙",
         objective: "让玩家和 NPC 一起骑龙，玩家前座 NPC 后座。",
         requestedBy: "PlayerOne",
@@ -977,7 +977,7 @@ describe("local Agent goal planner", () => {
 
   it("wraps requested blueprint builds with facility lookup and memory verification", async () => {
     await withService(async (service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "建造房子",
         objective: "在家附近建造一个房子。",
         requestedBy: "PlayerOne",
@@ -1021,8 +1021,8 @@ describe("local Agent goal planner", () => {
 
   it("records completed blueprint builds and skips duplicate rebuild requests", async () => {
     await withService(async (service) => {
-      const snapshot = service.getCompanion("codex-sim").snapshot;
-      const goal = service.submitGoal("codex-sim", {
+      const snapshot = service.getCompanion("wayfellow-sim").snapshot;
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "建造房子",
         objective: "在家附近建造一个房子。",
         requestedBy: "PlayerOne",
@@ -1063,7 +1063,7 @@ describe("local Agent goal planner", () => {
       expect(shelterGap).toBeGreaterThanOrEqual(8);
       expect(shelterGap).toBeLessThanOrEqual(24);
 
-      const duplicate = service.submitGoal("codex-sim", {
+      const duplicate = service.submitGoal("wayfellow-sim", {
         title: "再建造房子",
         objective: "再建造一个房子；如果已经记得同类房子就复用，不要重复建造新房子。",
         requestedBy: "PlayerOne",
@@ -1087,7 +1087,7 @@ describe("local Agent goal planner", () => {
 
   it("advances a planned craft goal through the real task executor and auto-completes the graph", async () => {
     await withService(async (service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "我要一个箱子",
         objective: "给我制作一个箱子。",
         requestedBy: "PlayerOne",
@@ -1103,7 +1103,7 @@ describe("local Agent goal planner", () => {
 
       expect(advanced.advancedNodeId).toBe("craft_requested_item");
       expect(advanced.task).toMatchObject({
-        companionId: "codex-sim",
+        companionId: "wayfellow-sim",
         spec: {
           kind: "craft",
           itemId: "minecraft:chest",
@@ -1142,7 +1142,7 @@ describe("local Agent goal planner", () => {
     try {
       const first = new ControlService({ stateDirectory });
       first.registerBackend(new PendingGoalBackend());
-      const goal = first.submitGoal("codex-sim", {
+      const goal = first.submitGoal("wayfellow-sim", {
         title: "Craft a diamond pickaxe",
         objective: "Craft a diamond pickaxe and deliver it to me.",
         requestedBy: "PlayerOne",
@@ -1158,7 +1158,7 @@ describe("local Agent goal planner", () => {
 
       expect(advanced.advancedNodeId).toBe("prepare_food_reserve");
       expect(advanced.task).toMatchObject({
-        companionId: "codex-sim",
+        companionId: "wayfellow-sim",
         status: "running",
         progress: 0.25,
       });
@@ -1188,7 +1188,7 @@ describe("local Agent goal planner", () => {
     try {
       const first = new ControlService({ stateDirectory });
       first.registerBackend(new PendingGoalBackend());
-      const goal = first.submitGoal("codex-sim", {
+      const goal = first.submitGoal("wayfellow-sim", {
         title: "Collect wood then craft a chest",
         objective: "Collect wood, then craft a chest and deliver it.",
         requestedBy: "PlayerOne",
@@ -1261,7 +1261,7 @@ describe("local Agent goal planner", () => {
 
   it("updates remembered crafting workstations while still executing the requested craft", async () => {
     await withService(async (service) => {
-      const snapshot = service.getCompanion("codex-sim").snapshot;
+      const snapshot = service.getCompanion("wayfellow-sim").snapshot;
       const workstation = service.registerFacility({
         worldId: snapshot.worldId,
         dimension: "minecraft:overworld",
@@ -1272,7 +1272,7 @@ describe("local Agent goal planner", () => {
         owner: "PlayerOne",
         properties: {},
       });
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "我要一个箱子",
         objective: "给我制作一个箱子。",
         requestedBy: "PlayerOne",
@@ -1306,7 +1306,7 @@ describe("local Agent goal planner", () => {
 
   it("synchronizes observed snapshot facilities and reuses them in later goals", async () => {
     await withService(async (service) => {
-      const snapshot = service.getSnapshot("codex-sim");
+      const snapshot = service.getSnapshot("wayfellow-sim");
       const firstFacilities = service.listFacilities(snapshot.worldId);
 
       expect(firstFacilities.map((facility) => [facility.type, facility.name])).toEqual(expect.arrayContaining([
@@ -1345,11 +1345,11 @@ describe("local Agent goal planner", () => {
       });
       expect(service.listFacilities(snapshot.worldId).find((facility) => facility.id === observedFarm?.id)?.properties.invalidForCropWork).toBe(true);
 
-      service.getSnapshot("codex-sim");
+      service.getSnapshot("wayfellow-sim");
       expect(service.listFacilities(snapshot.worldId)).toHaveLength(firstFacilities.length);
       expect(service.listFacilities(snapshot.worldId).find((facility) => facility.id === observedFarm?.id)?.properties.invalidForCropWork).toBe(false);
 
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "我要一个箱子",
         objective: "给我制作一个箱子。",
         requestedBy: "PlayerOne",
@@ -1376,7 +1376,7 @@ describe("local Agent goal planner", () => {
 
   it("keeps ladder safety supplies until a remembered mine is physically reused", async () => {
     await withService(async (service) => {
-      const snapshot = service.getCompanion("codex-sim").snapshot;
+      const snapshot = service.getCompanion("wayfellow-sim").snapshot;
       const mine = service.registerFacility({
         worldId: snapshot.worldId,
         dimension: "minecraft:overworld",
@@ -1387,7 +1387,7 @@ describe("local Agent goal planner", () => {
         owner: "PlayerOne",
         properties: {},
       });
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "Craft a diamond pickaxe",
         objective: "Craft a diamond pickaxe and deliver it to me.",
         requestedBy: "PlayerOne",
@@ -1422,7 +1422,7 @@ describe("local Agent goal planner", () => {
 
   it("advances skill work nodes by queuing a macro task through the existing skill executor", async () => {
     await withService(async (service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "制作床",
         objective: "制作一张床并放到家附近。",
         requestedBy: "PlayerOne",
@@ -1463,7 +1463,7 @@ describe("local Agent goal planner", () => {
 
   it("marks a work node and goal failed when the single-writer task executor rejects the action", async () => {
     await withService(async (service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "Invalid build",
         objective: "Try an invalid build plan.",
         requestedBy: "PlayerOne",
@@ -1551,7 +1551,7 @@ describe("local Agent goal planner", () => {
 
   it("keeps unsupported goals blocked instead of pretending to know a route", async () => {
     await withService(async (service) => {
-      const goal = service.submitGoal("codex-sim", {
+      const goal = service.submitGoal("wayfellow-sim", {
         title: "抽象目标",
         objective: "帮我做一个现在规则库还不支持的完全抽象目标。",
         requestedBy: "PlayerOne",

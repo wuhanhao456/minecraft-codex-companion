@@ -1,8 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Setup and usage questions
-    url: https://github.com/Hakurei-git/minecraft-codex-companion/discussions
-    about: Ask for installation, configuration, and gameplay help in Discussions.
   - name: Security report
-    url: https://github.com/Hakurei-git/minecraft-codex-companion/security/policy
-    about: Read the private reporting instructions before sharing vulnerability details.
+    url: https://github.com/wuhanhao456/wus-wayfellow/security/policy
+    about: Read how to report a vulnerability privately before sharing any details.

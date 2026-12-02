@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible installer, MCP, Dashboard, NPC, task-chain, or mod-integration problem.
+description: Something in the app, the mod, MCP or a task chain does not work the way the docs say.
 title: "[Bug]: "
 labels:
   - bug
@@ -7,28 +7,29 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping improve Minecraft Codex Companion. Remove API keys, private endpoints, account data, local paths, conversations, full logs, screenshots, and worlds unless a minimal redacted excerpt is essential.
+        Thanks for the report. Please leave out API keys, private endpoints, account data, local paths, conversations, full logs, screenshots and worlds. A short redacted excerpt is enough when it is really needed.
   - type: checkboxes
     id: checks
     attributes:
-      label: Pre-submission checks
+      label: Before you submit
       options:
-        - label: I searched existing issues and discussions.
+        - label: I searched the existing issues.
           required: true
-        - label: I tested the latest release in an isolated instance or can explain why that is not possible.
+        - label: I tried the latest release, or I explain below why I could not.
           required: true
         - label: I removed credentials and unrelated local data.
           required: true
   - type: dropdown
     id: edition
     attributes:
-      label: Edition
+      label: What are you using?
       options:
-        - Windows Setup EXE
-        - AgentKit / MCP integration
-        - Source build
-        - Forge bridge
-        - NeoForge bridge
+        - Windows portable app / Setup EXE
+        - NeoForge 1.21.1 mod
+        - Forge 1.20.1 mod
+        - AgentKit / MCP from an external agent
+        - Source build (Windows)
+        - Source build (Linux)
         - Mineflayer worker
         - Not sure
     validations:
@@ -37,36 +38,35 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Windows version, Minecraft version, loader and version, launcher, and relevant optional mods. Do not include local paths.
-      placeholder: Windows 11; Minecraft 1.20.1; Forge 47.4.21; HMCL; Book of Dragons 1.31
+      description: OS, Minecraft and loader versions, launcher, AI entry (Codex, Claude, Hermes, DSH, Antigravity) and relevant mods. No local paths.
+      placeholder: Windows 11; Minecraft 1.21.1; NeoForge 21.1.x; HMCL; Claude-compatible API; Iron's Spells 3.x
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Reproduction steps
+      label: How to reproduce
       placeholder: |
-        1. Start the isolated companion instance.
-        2. Enter a disposable world.
-        3. Send ... through T chat.
-        4. Observe ...
+        1. Start the game with the companion mod in a test world.
+        2. Press T and send ...
+        3. See ...
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
+      label: What you expected
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Actual behavior
-      description: Include only the smallest redacted error text or task status needed to understand the failure.
+      label: What happened instead
+      description: Only the smallest redacted error text or task status that shows the problem.
     validations:
       required: true
   - type: textarea
     id: context
     attributes:
-      label: Additional context
-      description: Mention Smart AI/free-chat settings, whether cheats were enabled, and whether the task survived a restart when relevant.
+      label: Anything else
+      description: For example Smart AI and free-chat settings, whether cheats were on, single-player or server, and whether the task survived a restart.

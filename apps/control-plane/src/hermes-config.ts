@@ -3,7 +3,7 @@
  * AgentKit. It only references loopback endpoints and never embeds secrets: the
  * API_SERVER_KEY placeholder must be filled in by the user on both sides.
  */
-export const HERMES_MCP_SERVER_NAME = "minecraft_codex_companion";
+export const HERMES_MCP_SERVER_NAME = "wayfellow";
 
 export interface HermesMcpConfigOptions {
   mcpUrl: string;

@@ -480,7 +480,7 @@ export interface CodexDriverOptions {
 
 function defaultStateDirectory(): string {
   const base = process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "share");
-  return path.join(base, "MinecraftCodexCompanion");
+  return path.join(base, "WusWayfellow");
 }
 
 function cloneRequest(request: CodexDriverRequest): CodexDriverRequest {
@@ -539,7 +539,7 @@ export class CodexDriver {
     this.#codex = options.codex ?? new Codex({
       config: {
         mcp_servers: {
-          minecraft_codex_companion: {
+          wayfellow: {
             url: mcpUrl,
             startup_timeout_sec: 10,
             tool_timeout_sec: 300,

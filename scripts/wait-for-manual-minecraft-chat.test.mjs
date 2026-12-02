@@ -18,7 +18,7 @@ test("manual T-chat observer records a real incoming bridge count and new task u
       return Response.json({
         minecraftBridge: {
           connections: [{
-            companionId: "codex-forge",
+            companionId: "wayfellow-forge",
             backend: "forge-1.20.1",
             connected: true,
             incomingChatCount: healthReads >= 2 ? 8 : 7,
@@ -31,7 +31,7 @@ test("manual T-chat observer records a real incoming bridge count and new task u
     if (url.pathname === "/api/tasks") {
       return Response.json({
         tasks: healthReads >= 2
-          ? [{ id: "task-new", companionId: "codex-forge", status: "running", spec: { kind: "move" } }]
+          ? [{ id: "task-new", companionId: "wayfellow-forge", status: "running", spec: { kind: "move" } }]
           : [],
       });
     }
@@ -40,7 +40,7 @@ test("manual T-chat observer records a real incoming bridge count and new task u
   const instructions = [];
   const result = await waitForManualChat({
     baseUrl: "http://localhost:8776",
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     prompt: "向前走5格，不要传送",
     waitSeconds: 10,
     requireTask: true,

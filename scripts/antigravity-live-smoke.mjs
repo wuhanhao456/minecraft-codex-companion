@@ -27,7 +27,7 @@ socket.on("message", (data) => {
   }
 });
 
-const stateDirectory = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "share"), "MinecraftCodexCompanion");
+const stateDirectory = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".local", "share"), "WusWayfellow");
 const bridge = new AntigravityAgentBridge({ stateDirectory });
 const before = await bridge.status();
 if (!before.connected || !before.conversationId) throw new Error("Antigravity bound conversation is not ready");

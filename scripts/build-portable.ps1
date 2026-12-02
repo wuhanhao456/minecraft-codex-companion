@@ -25,8 +25,8 @@ if (-not $OutputRoot.Equals($buildRoot, [System.StringComparison]::OrdinalIgnore
     throw "Portable output must remain inside $buildRoot"
 }
 
-$stage = Join-Path $OutputRoot "MinecraftCodexCompanion-Portable"
-$archive = Join-Path $OutputRoot "MinecraftCodexCompanion-Portable-win-x64.zip"
+$stage = Join-Path $OutputRoot "WusWayfellow-Portable"
+$archive = Join-Path $OutputRoot "WusWayfellow-Portable-win-x64.zip"
 
 function Invoke-Checked([string]$Command, [string[]]$Arguments, [string]$WorkingDirectory) {
     Push-Location $WorkingDirectory
@@ -281,10 +281,10 @@ if ($neoforgeBuildForced) {
 
 $nodeCommand = (Get-Command node.exe -ErrorAction Stop).Source
 
-$bridgeJar = Get-SingleFile (Join-Path $projectRoot "mods\forge-1.20.1\build\libs") "minecraft_codex_bridge-forge-1.20.1-*.jar" "Forge bridge JAR"
+$bridgeJar = Get-SingleFile (Join-Path $projectRoot "mods\forge-1.20.1\build\libs") "wayfellow-forge-1.20.1-*.jar" "Forge bridge JAR"
 $windowFocusAgentJar = Get-SingleFile `
     (Join-Path $projectRoot "mods\forge-1.20.1\build\focus-agent") `
-    "MinecraftCodexWindowFocusAgent.jar" `
+    "WusWayfellowWindowFocusAgent.jar" `
     "Minecraft window focus agent JAR"
 $windowFocusAgentJarHash = Get-Sha256Hex -LiteralPath $windowFocusAgentJar
 if ($windowFocusAgentJarHash -notmatch '^[a-f0-9]{64}$') {
@@ -313,7 +313,7 @@ $baritoneJar = Get-SingleFile (Join-Path $projectRoot "vendor\baritone") "barito
 
 $neoforgeBridgeJar = Get-SingleFile `
     (Join-Path $projectRoot "mods\neoforge-1.21.1\build\libs") `
-    "minecraft_codex_bridge-neoforge-1.21.1-*.jar" `
+    "wayfellow-neoforge-1.21.1-*.jar" `
     "NeoForge bridge JAR"
 $neoforgeBridgeJarInfo = Get-Item -LiteralPath $neoforgeBridgeJar
 if ($neoforgeBuildForced -and $neoforgeBridgeJarInfo.LastWriteTimeUtc -lt $neoforgeBuildStartedAt) {
@@ -357,10 +357,13 @@ if ($packagedNeoForgeBridgeJarHash -ne $neoforgeBridgeJarHash) {
 Copy-File $baritoneJar (Join-Path $stage "vendor\baritone\$(Split-Path -Leaf $baritoneJar)")
 Copy-File (Join-Path $projectRoot "assets\third_party\queen-cats-dogs\humanoid_cat_white.png") (Join-Path $stage "assets\third_party\queen-cats-dogs\humanoid_cat_white.png")
 Copy-File (Join-Path $projectRoot "assets\third_party\queen-cats-dogs\README.md") (Join-Path $stage "assets\third_party\queen-cats-dogs\README.md")
+Copy-File (Join-Path $projectRoot "LICENSE") (Join-Path $stage "LICENSE")
+Copy-File (Join-Path $projectRoot "NOTICE.md") (Join-Path $stage "NOTICE.md")
+Copy-Tree (Join-Path $projectRoot "LICENSES") (Join-Path $stage "LICENSES")
 Copy-File (Join-Path $projectRoot "portable-docs\README.md") (Join-Path $stage "README.md")
 Copy-File (Join-Path $projectRoot "portable-docs\README.zh-CN.md") (Join-Path $stage "README.zh-CN.md")
 Copy-File $nodeCommand (Join-Path $stage "runtime\node.exe")
-$packagedWindowFocusAgentJar = Join-Path $stage "runtime\MinecraftCodexWindowFocusAgent.jar"
+$packagedWindowFocusAgentJar = Join-Path $stage "runtime\WusWayfellowWindowFocusAgent.jar"
 Copy-File $windowFocusAgentJar $packagedWindowFocusAgentJar
 $packagedWindowFocusAgentJarHash = Get-Sha256Hex -LiteralPath $packagedWindowFocusAgentJar
 if ($packagedWindowFocusAgentJarHash -ne $windowFocusAgentJarHash) {
@@ -396,7 +399,7 @@ $appIcon = Join-Path $projectRoot "assets\branding\app-icon.ico"
 if (-not (Test-Path -LiteralPath $appIcon -PathType Leaf)) {
     throw "The application icon is missing: assets/branding/app-icon.ico"
 }
-$clientExe = Join-Path $stage "runtime\MinecraftCodexClient.exe"
+$clientExe = Join-Path $stage "runtime\WusWayfellowClient.exe"
 Invoke-Checked $csc @(
     "/nologo",
     "/target:winexe",
@@ -443,7 +446,7 @@ if (-not (Test-Path -LiteralPath $clientLayoutTest -PathType Leaf) -or
 }
 Remove-Item -LiteralPath $clientLayoutTest -Force
 
-$pickerExe = Join-Path $stage "runtime\MinecraftCodexPicker.exe"
+$pickerExe = Join-Path $stage "runtime\WusWayfellowPicker.exe"
 Invoke-Checked $csc @(
     "/nologo",
     "/target:winexe",
@@ -471,7 +474,7 @@ if (-not (Test-Path -LiteralPath $pickerSelfTest -PathType Leaf) -or
 }
 Remove-Item -LiteralPath $pickerSelfTest -Force
 
-$hmclLauncherExe = Join-Path $stage "runtime\MinecraftCodexHmclLauncher.exe"
+$hmclLauncherExe = Join-Path $stage "runtime\WusWayfellowHmclLauncher.exe"
 Invoke-Checked $csc @(
     "/nologo",
     "/target:winexe",
@@ -501,7 +504,7 @@ if (-not (Test-Path -LiteralPath $hmclLauncherSelfTest -PathType Leaf) -or
 }
 Remove-Item -LiteralPath $hmclLauncherSelfTest -Force
 
-$secretExe = Join-Path $stage "runtime\MinecraftCodexSecret.exe"
+$secretExe = Join-Path $stage "runtime\WusWayfellowSecret.exe"
 Invoke-Checked $csc @(
     "/nologo", "/target:exe", "/optimize+",
     "/reference:System.dll", "/reference:System.Security.dll", "/reference:System.Management.dll",
@@ -518,7 +521,7 @@ if ($discoverySelfTest.ExitCode -ne 0) {
     throw "Native Antigravity discovery self-test failed with code $($discoverySelfTest.ExitCode)"
 }
 
-$launcherExe = Join-Path $stage "MinecraftCodexCompanion.exe"
+$launcherExe = Join-Path $stage "WusWayfellow.exe"
 Invoke-Checked $csc @(
     "/nologo", "/target:winexe", "/optimize+",
     "/win32icon:$appIcon",
@@ -528,7 +531,7 @@ Invoke-Checked $csc @(
 ) $projectRoot
 
 $productionPackage = [ordered]@{
-    name = 'minecraft-codex-companion-portable-runtime'
+    name = 'wayfellow-portable-runtime'
     version = '0.1.15'
     private = $true
     type = 'module'
@@ -581,7 +584,7 @@ Assert-TransparentRuntime $stage
 
 $manifest = [ordered]@{
     format = 2
-    name = 'Minecraft Codex Companion Portable'
+    name = 'wu''s Wayfellow Portable'
     version = '0.1.15'
     platform = 'win32-x64'
     packaging = [ordered]@{
@@ -612,7 +615,7 @@ $manifest = [ordered]@{
         verificationMode = if ($neoforgeBuildForced) { 'fresh-gradle-clean-rerun' } else { 'pinned-sha256' }
     }
     windowFocusAgentArtifact = [ordered]@{
-        path = 'runtime/MinecraftCodexWindowFocusAgent.jar'
+        path = 'runtime/WusWayfellowWindowFocusAgent.jar'
         sha256 = $windowFocusAgentJarHash
         packagedSha256 = $packagedWindowFocusAgentJarHash
         verificationMode = 'asm-synthetic-and-lwjgl-3.3.1-3.3.3-self-test-and-payload-sha256'
@@ -626,8 +629,8 @@ $manifest = [ordered]@{
         'apps/portable-launcher/native/Bootstrap.cs',
         'apps/portable-launcher/native/Client.cs',
         'apps/portable-launcher/native/HmclLauncher.cs',
-        'apps/portable-launcher/window-focus-agent/src/main/java/cn/codex/minecraftbridge/agent/MinecraftWindowFocusAgent.java',
-        'apps/portable-launcher/window-focus-agent/src/test/java/cn/codex/minecraftbridge/agent/MinecraftWindowFocusAgentSelfTest.java',
+        'apps/portable-launcher/window-focus-agent/src/main/java/io/github/wuhanhao456/wayfellow/agent/MinecraftWindowFocusAgent.java',
+        'apps/portable-launcher/window-focus-agent/src/test/java/io/github/wuhanhao456/wayfellow/agent/MinecraftWindowFocusAgentSelfTest.java',
         'apps/portable-launcher/native/Picker.cs',
         'apps/portable-launcher/native/SecretHelper.cs',
         'apps/portable-launcher/native/AssemblyInfo.cs',
