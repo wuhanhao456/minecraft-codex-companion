@@ -51,6 +51,13 @@ import {
 import { asHttpClientError } from "./http-error.js";
 import { liveFixturesEnabled, registerLiveFixtureRoute } from "./live-fixture-route.js";
 import { hermesMcpConfigYaml } from "./hermes-config.js";
+import {
+  DSH_OWNER,
+  DshAgentBridge,
+  DshAgentError,
+  dshMcpPatchYaml,
+  isDshRecoveryMessage,
+} from "./dsh-agent-bridge.js";
 import { createMinecraftMcpServer } from "./mcp-server.js";
 import { ProviderAwareCodexClient } from "./provider-aware-codex.js";
 import {
@@ -129,10 +136,23 @@ const antigravityAgent = new AntigravityAgentBridge({
 });
 const ANTIGRAVITY_DIRECTED_MESSAGE = /^\s*@?(?:反重力|antigravity)(?:\s*[,，:：]\s*|\s+)(.+)$/iu;
 const HERMES_DIRECTED_MESSAGE = /^\s*@?(?:hermes|赫尔墨斯)(?:\s*[,，:：]\s*|\s+)(.+)$/iu;
-type ExternalAgentRoute = "antigravity" | "hermes";
+const DSH_DIRECTED_MESSAGE = /^\s*@?(?:dsh|deepseek)(?:\s*[,，:：]\s*|\s+)(.+)$/iu;
+type ExternalAgentRoute = "antigravity" | "hermes" | "dsh";
+
+function externalRouteForTarget(target: ChatSettings["target"]): ExternalAgentRoute | null {
+  if (target === "antigravity-mcp") return "antigravity";
+  if (target === "hermes-agent") return "hermes";
+  if (target === "dsh-agent") return "dsh";
+  return null;
+}
 const hermesAgent = new HermesAgentBridge({
   stateDirectory,
   resolveProvider: () => aiProviders.hermesRuntime(),
+});
+const dshAgent = new DshAgentBridge({
+  stateDirectory,
+  mcpUrl,
+  skillDirectory: path.join(projectRoot, ".agents", "skills", "play-minecraft"),
 });
 const gameEventReactor = new GameEventReactor({
   settings: (id) => service.getChatSettings(id),
@@ -146,6 +166,7 @@ const gameEventReactor = new GameEventReactor({
       control: service,
       antigravity: antigravityAgent,
       hermes: hermesAgent,
+      dsh: dshAgent,
       codex: providerClient,
     });
   },
@@ -189,13 +210,25 @@ const bridgeManager = new BridgeManager({
       }
       return true;
     }
+    if (configuredPlayer && isDshRecoveryMessage(message.message)) {
+      try {
+        const reset = await dshAgent.resetSession();
+        await service.sendChat(message.companionId, reset.message, "dsh-recovery", { phase: "chat" });
+      } catch (caught) {
+        const detail = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
+        await service.sendChat(message.companionId, `DSH 会话重置失败：${detail}`, "dsh-recovery", { phase: "chat" })
+          .catch(() => undefined);
+      }
+      return true;
+    }
     if (configuredPlayer) {
       autonomyScheduler.notePlayerActivity(message.companionId);
       if (await handleAutonomyCommand(message.companionId, message.message)) return true;
     }
     const directedAntigravity = message.message.match(ANTIGRAVITY_DIRECTED_MESSAGE);
     const directedHermes = directedAntigravity ? null : message.message.match(HERMES_DIRECTED_MESSAGE);
-    const directedText = directedAntigravity?.[1] ?? directedHermes?.[1];
+    const directedDsh = directedAntigravity || directedHermes ? null : message.message.match(DSH_DIRECTED_MESSAGE);
+    const directedText = directedAntigravity?.[1] ?? directedHermes?.[1] ?? directedDsh?.[1];
     const routedMessage = directedText
       ? { ...message, message: directedText }
       : message;
@@ -213,11 +246,9 @@ const bridgeManager = new BridgeManager({
       ? "antigravity"
       : directedHermes?.[1]
         ? "hermes"
-        : settings.target === "antigravity-mcp"
-          ? "antigravity"
-          : settings.target === "hermes-agent"
-            ? "hermes"
-            : null;
+        : directedDsh?.[1]
+          ? "dsh"
+          : externalRouteForTarget(settings.target);
     if (externalAgent) {
       const recorded = await service.recordIncomingChat(
         routedMessage,
@@ -232,7 +263,7 @@ const bridgeManager = new BridgeManager({
 });
 
 /**
- * Starts one Hermes or Antigravity turn for a recorded message. Autonomous turns
+ * Starts one Hermes, DSH or Antigravity turn for a recorded message. Autonomous turns
  * always use the one-decision smart route and never chat a failure to the player:
  * the autonomy scheduler backs off instead.
  */
@@ -242,7 +273,7 @@ function dispatchExternalAgentTurn(
   settings: ChatSettings,
   autonomy?: AutonomyBriefing,
 ): void {
-  const owner = externalAgent === "hermes" ? HERMES_OWNER : "antigravity-autoplay";
+  const owner = externalAgent === "hermes" ? HERMES_OWNER : externalAgent === "dsh" ? DSH_OWNER : "antigravity-autoplay";
   const turnSettings: ChatSettings = autonomy ? { ...settings, actionMode: "smart" } : settings;
   // Smart-mode decisions are one-use and expire. Build them when the turn
   // actually starts so time spent queued behind earlier turns does not
@@ -275,14 +306,19 @@ function dispatchExternalAgentTurn(
       ...(autonomy ? { autonomy } : {}),
     };
   };
-  if (externalAgent === "hermes") {
-    void hermesAgent.trigger(recorded, turnSettings, buildContext).catch(async (caught) => {
+  if (externalAgent === "hermes" || externalAgent === "dsh") {
+    const turn = externalAgent === "hermes"
+      ? hermesAgent.trigger(recorded, turnSettings, buildContext)
+      : dshAgent.trigger(recorded, turnSettings, buildContext);
+    void turn.catch(async (caught) => {
       if (interactionId) service.cancelAiDecision(interactionId);
       const failure = redactSensitiveText(caught instanceof Error ? caught.message : String(caught));
-      const code = caught instanceof HermesAgentError ? caught.code : "HERMES_TURN_FAILED";
-      app.log.warn({ component: "hermes-autoplay", code, failure }, "Hermes auto trigger failed");
+      const code = caught instanceof HermesAgentError || caught instanceof DshAgentError
+        ? caught.code
+        : externalAgent === "hermes" ? "HERMES_TURN_FAILED" : "DSH_TURN_FAILED";
+      app.log.warn({ component: owner, code, failure }, "External agent auto trigger failed");
       service.events.publish({ type: "warning", companionId: recorded.companionId, message: failure });
-      if (!autonomy) await service.sendChat(recorded.companionId, failure, HERMES_OWNER).catch(() => undefined);
+      if (!autonomy) await service.sendChat(recorded.companionId, failure, owner).catch(() => undefined);
     });
     return;
   }
@@ -315,9 +351,7 @@ const autonomyScheduler = new AutonomyScheduler({
   },
   wake: async (companionId, briefing, settings) => {
     const message = autonomySyntheticMessage(briefing);
-    const route: ExternalAgentRoute | null = settings.target === "antigravity-mcp"
-      ? "antigravity"
-      : settings.target === "hermes-agent" ? "hermes" : null;
+    const route = externalRouteForTarget(settings.target);
     if (route) {
       const recorded = await service.recordIncomingChat(
         { companionId, sender: settings.playerName, message, at: new Date().toISOString() },
@@ -402,6 +436,8 @@ app.get("/api/hermes/status", async () => hermesAgent.status());
 app.get("/api/autonomy", async () => service.getAutonomySettings());
 app.put("/api/autonomy", async (request) => service.updateAutonomySettings(autonomySettingsDraftSchema.parse(request.body ?? {})));
 app.post("/api/hermes/reset-session", async () => hermesAgent.resetSession());
+app.get("/api/dsh/status", async () => dshAgent.status());
+app.post("/api/dsh/reset-session", async () => dshAgent.resetSession());
 
 app.get("/api/companions", async () => ({ companions: service.listCompanions() }));
 app.get<{ Params: { id: string } }>("/api/companions/:id", async (request) => service.getCompanion(request.params.id));
@@ -568,6 +604,10 @@ app.get("/api/ai/mcp-config", async () => ({
       stdioScript: path.resolve(currentDir, "mcp-stdio.js"),
       controlUrl: `http://127.0.0.1:${port}`,
     }),
+  },
+  dsh: {
+    /** `--patch` file for `dsh --profile headless`; the control service generates the same file for its own runs. */
+    patchYaml: dshMcpPatchYaml(mcpUrl),
   },
   antigravity: {
     mcpServers: {

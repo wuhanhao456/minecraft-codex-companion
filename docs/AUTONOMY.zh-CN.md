@@ -2,7 +2,7 @@
 
 默认情况下，AI 只在玩家按 `T` 说话时才行动。开启下面两项后，同伴会更像一个真人玩家：任务失败会自己想办法，没事做时会按长期目标自己找事做。
 
-前提：Dashboard 的“自由聊天”已开启，并选好了响应端（当前 Codex / Claude、Codex + Claude 协作、Hermes Agent 或反重力）。自主回合总是走“智能 AI”决策路线（选了“Codex + Claude 协作”时走协作路线），不受“稳定 / 智能”开关影响。
+前提：Dashboard 的“自由聊天”已开启，并选好了响应端（当前 Codex / Claude、Codex + Claude 协作、Hermes Agent、DeepSeek harness（DSH）或反重力）。自主回合总是走“智能 AI”决策路线（选了“Codex + Claude 协作”时走协作路线），不受“稳定 / 智能”开关影响。
 
 ## 两个开关
 
@@ -52,4 +52,4 @@
 
 ## 子代理与并行查询
 
-智能单决策回合（Hermes、反重力）在提交唯一决策之前，可以先调用只读工具（配方、物品来源、背包、设施、目标）查询，也可以用平台自己的子代理（例如 Hermes 的 `delegate_task`）并行查几样东西，再汇总成一次决策。整轮需在 2 分钟内完成。内置 Codex/Claude 规划器本身没有工具，它的并行方式是“Codex + Claude 协作”响应端：两个顾问并行分析，再由协调者统一决策。直接用 MCP 控制同伴的 Codex 或 Hermes 会话：Codex 用它的子代理（已启用时）或并行工具调用，Hermes 用 `delegate_task`，具体规则见 `play-minecraft` Skill 的 “Parallel Work With Subagents” 一节。
+智能单决策回合（Hermes、DSH、反重力）在提交唯一决策之前，可以先调用只读工具（配方、物品来源、背包、设施、目标）查询，也可以用平台自己的子代理（例如 Hermes 的 `delegate_task`、DSH 的 `subagent` 工具）并行查几样东西，再汇总成一次决策。整轮需在 2 分钟内完成。内置 Codex/Claude 规划器本身没有工具，它的并行方式是“Codex + Claude 协作”响应端：两个顾问并行分析，再由协调者统一决策。直接用 MCP 控制同伴的 Codex、Hermes 或 DSH 会话：Codex 用它的子代理（已启用时）或并行工具调用，Hermes 用 `delegate_task`，DSH 用 `subagent`，具体规则见 `play-minecraft` Skill 的 “Parallel Work With Subagents” 一节。

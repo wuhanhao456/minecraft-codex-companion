@@ -201,7 +201,7 @@ async function bindAntigravityBuildPlacement(
 ): Promise<{ spec: TaskSpec; anchoredToOwner: boolean }> {
   const hasExplicitAnchor = (spec.kind === "build" || spec.kind === "macro")
     && spec.placementAnchor !== undefined;
-  if ((owner !== "antigravity-autoplay" && owner !== "hermes-autoplay") || hasExplicitAnchor) {
+  if ((owner !== "antigravity-autoplay" && owner !== "hermes-autoplay" && owner !== "dsh-autoplay") || hasExplicitAnchor) {
     return { spec, anchoredToOwner: false };
   }
   const placesAtCompanion = spec.kind === "build"

@@ -354,6 +354,7 @@ export const freeChatTargetSchema = z.enum([
   "multi-agent",
   "antigravity-mcp",
   "hermes-agent",
+  "dsh-agent",
 ]);
 export type FreeChatTarget = z.infer<typeof freeChatTargetSchema>;
 

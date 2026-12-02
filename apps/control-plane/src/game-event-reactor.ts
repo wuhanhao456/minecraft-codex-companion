@@ -1,6 +1,7 @@
 import type { ChatSettings, GameEvent } from "@mc/protocol";
 import type { AntigravityAgentBridge } from "./antigravity-agent-bridge.js";
 import type { ControlService } from "./control-service.js";
+import type { DshAgentBridge } from "./dsh-agent-bridge.js";
 import type { HermesAgentBridge } from "./hermes-agent-bridge.js";
 import type { ProviderAwareCodexClient } from "./provider-aware-codex.js";
 import { redactSensitiveText } from "./skill-security.js";
@@ -126,13 +127,21 @@ export async function respondToGameEvents(events: GameEvent[], settings: ChatSet
   control: Pick<ControlService, "beginAiDecision" | "cancelAiDecision" | "sendChat" | "events">;
   antigravity: Pick<AntigravityAgentBridge, "trigger">;
   hermes?: Pick<HermesAgentBridge, "trigger">;
+  dsh?: Pick<DshAgentBridge, "trigger">;
   codex: Pick<ProviderAwareCodexClient, "startThread">;
 }): Promise<void> {
   const latest = events.at(-1)!;
-  const hermes = settings.target === "hermes-agent" ? dependencies.hermes : undefined;
-  if (settings.target === "hermes-agent" && !hermes) throw new Error("Hermes 游戏事件回应通道不可用");
-  if (settings.target === "antigravity-mcp" || hermes) {
-    const agentLabel = hermes ? "Hermes" : "反重力";
+  // Hermes and DSH share the same serialized trigger contract.
+  const queued = settings.target === "hermes-agent"
+    ? dependencies.hermes
+    : settings.target === "dsh-agent" ? dependencies.dsh : undefined;
+  if (settings.target === "hermes-agent" && !queued) throw new Error("Hermes 游戏事件回应通道不可用");
+  if (settings.target === "dsh-agent" && !queued) throw new Error("DSH 游戏事件回应通道不可用");
+  if (settings.target === "antigravity-mcp" || queued) {
+    const agentLabel = settings.target === "hermes-agent" ? "Hermes" : settings.target === "dsh-agent" ? "DSH" : "反重力";
+    const agentOwner = settings.target === "hermes-agent"
+      ? "hermes-autoplay"
+      : settings.target === "dsh-agent" ? "dsh-autoplay" : "antigravity-autoplay";
     const message = { sequence: Date.now(), at: latest.at, companionId: latest.companionId, sender: latest.playerName, message: "游戏事件通知" };
     let interactionId: string | undefined;
     let unsubscribe = () => {};
@@ -146,7 +155,7 @@ export async function respondToGameEvents(events: GameEvent[], settings: ChatSet
     const begin = () => {
       const id = dependencies.control.beginAiDecision(
         message,
-        hermes ? "hermes-autoplay" : "antigravity-autoplay",
+        agentOwner,
         { replyOnly: true },
       );
       interactionId = id;
@@ -169,7 +178,7 @@ export async function respondToGameEvents(events: GameEvent[], settings: ChatSet
       await Promise.all([
         started.then(() => submitted),
         Promise.resolve().then(async () => {
-          if (hermes) await hermes.trigger(message, settings, begin);
+          if (queued) await queued.trigger(message, settings, begin);
           else await dependencies.antigravity.trigger(message, settings, begin());
         }),
       ]);

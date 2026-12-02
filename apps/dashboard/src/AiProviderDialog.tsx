@@ -295,12 +295,14 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
     }
   };
 
-  const copyMcp = async (target: "antigravity" | "hermes" = "antigravity") => {
+  const copyMcp = async (target: "antigravity" | "hermes" | "dsh" = "antigravity") => {
     try {
       const config = await fetchMcpConfig();
       await navigator.clipboard.writeText(target === "hermes"
         ? config.hermes.yaml
-        : JSON.stringify(config.antigravity, null, 2));
+        : target === "dsh"
+          ? config.dsh.patchYaml
+          : JSON.stringify(config.antigravity, null, 2));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1_500);
     } catch (caught) {
@@ -377,8 +379,15 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
                 <option value="multi-agent">Codex + Claude 协作</option>
                 <option value="antigravity-mcp">反重力 MCP</option>
                 <option value="hermes-agent">Hermes Agent</option>
+                <option value="dsh-agent">DeepSeek harness (DSH)</option>
               </select>
             </label>
+            {chatSettings.target === "dsh-agent" ? (
+              <div className="chat-intelligence-note">
+                <p>控制程序会在本机运行 dsh --profile headless，并自动挂上 Minecraft MCP。请先安装 DSH 并配置 DeepSeek Key（DEEPSEEK_API_KEY 或 ~/.dsh/.env）；dsh 不在 PATH 时设置 MC_DSH_COMMAND。</p>
+                <button className="secondary-command" type="button" onClick={() => void copyMcp("dsh")}><Copy size={16} />{copied ? "已复制" : "复制 DSH 补丁"}</button>
+              </div>
+            ) : null}
 
             <fieldset className="chat-persona-mode">
               <legend>人格模式</legend>
@@ -395,6 +404,8 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
                     ? "继承反重力"
                     : chatSettings.target === "hermes-agent"
                       ? "继承 Hermes"
+                    : chatSettings.target === "dsh-agent"
+                      ? "继承 DSH"
                     : chatSettings.target === "multi-agent"
                       ? "继承协作 Agent"
                       : "继承当前 Agent"}
@@ -467,6 +478,8 @@ export function AiProviderDialog({ open, onClose }: Props): ReactElement | null 
                 ? "复用反重力自身已设定的人格，无需重复填写"
                 : chatSettings.target === "hermes-agent"
                   ? "复用 Hermes 的 SOUL 人格与记忆，Minecraft 消息固定进入同一个 Hermes 会话"
+                : chatSettings.target === "dsh-agent"
+                  ? "Minecraft 消息固定续接同一个 DSH 会话，保留之前的对话"
                 : chatSettings.target === "multi-agent"
                   ? "Codex 与 Claude 分别保留独立会话，由 Codex 协调后只回复一次"
                   : "复用当前 Codex / Claude Agent 的现有人格，无需重复填写"}</span>

@@ -135,6 +135,31 @@ describe("game event reactions", () => {
     expect(startThread).not.toHaveBeenCalled();
   });
 
+  it("routes DSH notifications through the same one-use chat decision with the DSH owner", async () => {
+    vi.useRealTimers();
+    const control = new ControlService();
+    control.registerBackend(new SimulatorBackend());
+    const begin = vi.spyOn(control, "beginAiDecision");
+    const hermesTrigger = vi.fn();
+    const dshTrigger = vi.fn(async (...args: Parameters<HermesAgentBridge["trigger"]>) => {
+      const rawContext = args[2];
+      const context = typeof rawContext === "function" ? rawContext() : rawContext;
+      if (!context?.interactionId) throw new Error("missing notification context");
+      await control.submitAiDecision(context.interactionId, { type: "chat", reply: "我在呢", summary: "回应死亡通知" });
+      return { sessionId: "session-fixture", output: "" };
+    });
+    await respondToGameEvents([event()], { ...settings(), target: "dsh-agent" }, {
+      control,
+      antigravity: { trigger: vi.fn() },
+      hermes: { trigger: hermesTrigger },
+      dsh: { trigger: dshTrigger },
+      codex: { startThread: vi.fn() },
+    });
+    expect(dshTrigger).toHaveBeenCalledTimes(1);
+    expect(hermesTrigger).not.toHaveBeenCalled();
+    expect(begin.mock.calls[0]![1]).toBe("dsh-autoplay");
+  });
+
   it("starts the Hermes event decision and deadline only when the queued turn begins", async () => {
     vi.useRealTimers();
     const control = new ControlService();

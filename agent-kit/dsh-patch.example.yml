@@ -1,0 +1,11 @@
+# Mounts the Minecraft Companion MCP server in DeepSeek harness (DSH).
+# Use with: dsh --profile headless --patch <this file>
+# Tools appear as mcp__minecraft_codex_companion__mc_*.
+- insert:
+    - id: mcp-minecraft-codex-companion
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: minecraft_codex_companion
+        transport: streamable-http
+        url: "http://127.0.0.1:8765/mcp"
+        toolCallTimeoutMs: 120000

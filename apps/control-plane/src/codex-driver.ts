@@ -37,7 +37,7 @@ import {
 const DRIVER_OWNER = "codex-driver";
 const DEFAULT_MODEL_TURN_TIMEOUT_MS = 240_000;
 const DIRECTED_MESSAGE = /^\s*@?(codex|claude|克劳德|多代理|协作|team|multi-agent|multiagent)(?:\s*[,，:：]\s*|\s+)(.+)$/iu;
-const IMMEDIATE_STOP = /^\s*(?:@?(?:codex|claude|克劳德|多代理|协作|team|multi-agent|multiagent|反重力|antigravity|hermes|赫尔墨斯)(?:\s*[,，:：]\s*|\s+))?(?:停止(?:全部|所有|当前)?(?:任务|目标)?|取消(?:全部|所有|当前)?(?:任务|目标)|全部停止|停下|别动|急停|停|stop(?:\s+(?:all|current)\s+(?:tasks?|goals?))?|halt|emergency\s+stop)(?<recall>(?:(?:\s*[,，;；、]\s*|\s+)(?:然后\s*)?(?:你\s*)?(?:快\s*)?(?:回来|回到我身边|到我身边来|召回|recall)))?\s*(?:吧|呀|啊|喵)?\s*[!！。.]?\s*$/iu;
+const IMMEDIATE_STOP = /^\s*(?:@?(?:codex|claude|克劳德|多代理|协作|team|multi-agent|multiagent|反重力|antigravity|hermes|赫尔墨斯|dsh|deepseek)(?:\s*[,，:：]\s*|\s+))?(?:停止(?:全部|所有|当前)?(?:任务|目标)?|取消(?:全部|所有|当前)?(?:任务|目标)|全部停止|停下|别动|急停|停|stop(?:\s+(?:all|current)\s+(?:tasks?|goals?))?|halt|emergency\s+stop)(?<recall>(?:(?:\s*[,，;；、]\s*|\s+)(?:然后\s*)?(?:你\s*)?(?:快\s*)?(?:回来|回到我身边|到我身边来|召回|recall)))?\s*(?:吧|呀|啊|喵)?\s*[!！。.]?\s*$/iu;
 
 type ProviderRole = "codex" | "claude";
 type AgentRoute = ProviderRole | "multi-agent";
@@ -663,6 +663,7 @@ export class CodexDriver {
       !settings.freeChatEnabled
       || settings.target === "antigravity-mcp"
       || settings.target === "hermes-agent"
+      || settings.target === "dsh-agent"
       || normalizedPlayerName(input.sender) !== normalizedPlayerName(settings.playerName)
     ) {
       return { handled: false, request: null };

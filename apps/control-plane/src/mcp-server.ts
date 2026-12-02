@@ -311,7 +311,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
 
   server.registerTool("mc_submit_ai_decision", {
     title: "Submit one bounded Minecraft AI decision",
-    description: "Submit exactly one structured decision for the prompt-provided interactionId. The local service binds the real player, NPC, controller owner, validates the task or installed skill, executes at most one root action, and sends the reply to Minecraft. Use this instead of mc_chat, mc_assign_task, or mc_control_companion for a smart-mode Antigravity turn.",
+    description: "Submit exactly one structured decision for the prompt-provided interactionId. The local service binds the real player, NPC, controller owner, validates the task or installed skill, executes at most one root action, and sends the reply to Minecraft. Use this instead of mc_chat, mc_assign_task, or mc_control_companion for a smart-mode external agent turn (Antigravity, Hermes or DSH).",
     inputSchema: {
       interactionId: z.string().trim().min(1).max(128),
       decision: aiTaskDecisionSchema,
