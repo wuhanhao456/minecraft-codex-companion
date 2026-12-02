@@ -56,7 +56,7 @@ The portable app is Windows-only. To run the control service, MCP and Dashboard 
 ## Quick start
 
 1. Download the portable ZIP, check its SHA-256, extract it and run `WusWayfellow.exe`.
-2. In the setup screen, pick HMCL and a NeoForge 1.21.1 instance, then set your player name, the companion's name and its persona. For a custom character model, see [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md).
+2. In the setup screen, pick HMCL and a NeoForge 1.21.1 instance, then set your player name, the companion's name and its persona. For a custom character model, see [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md). In game, **Alt + G** opens the companion settings screen and holding **G** marks a block or entity for the AI to look at; see [docs/COMPANION-KEY.zh-CN.md](docs/COMPANION-KEY.zh-CN.md).
 3. Let the launcher install the mod into that instance and start the game. Use a throwaway world the first time.
 4. Open the Dashboard, pick an AI (below) and decide whether to turn on free chat and Smart AI. Back in the game, press `T` and talk.
 

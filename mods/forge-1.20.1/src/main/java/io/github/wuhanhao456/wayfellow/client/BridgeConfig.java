@@ -121,6 +121,56 @@ public final class BridgeConfig {
     }
 
     /**
+     * Saves the given fields from the in-game settings screen, keeping every
+     * other field (including ones the launcher wrote). Values are normalized
+     * the same way as on load.
+     */
+    public boolean saveFields(com.google.gson.JsonObject changes) {
+        Path file = path();
+        try {
+            com.google.gson.JsonObject json = Files.isRegularFile(file)
+                ? com.google.gson.JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject()
+                : GSON.toJsonTree(this).getAsJsonObject();
+            changes.entrySet().forEach(entry -> json.add(entry.getKey(), entry.getValue()));
+            BridgeConfig merged = GSON.fromJson(json, BridgeConfig.class);
+            merged.normalize();
+            com.google.gson.JsonObject normalized = GSON.toJsonTree(merged).getAsJsonObject();
+            for (String key : changes.keySet()) if (normalized.has(key)) json.add(key, normalized.get(key));
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            Path temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "bridge-config-", ".tmp");
+            try {
+                Files.writeString(temporary, GSON.toJson(json), StandardCharsets.UTF_8);
+                try {
+                    Files.move(temporary, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                    Files.move(temporary, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Reads the file even when it has no usable connection settings yet. */
+    static Optional<BridgeConfig> readAny(Path path) {
+        return read(path, false);
+    }
+
+    /** Copies everything except where and as whom the bridge connects (url, token, companion id). */
+    void applyLocalSettingsFrom(BridgeConfig source) {
+        String keepUrl = serverUrl;
+        String keepToken = token;
+        String keepCompanion = companionId;
+        applyFrom(source);
+        serverUrl = keepUrl;
+        token = keepToken;
+        companionId = keepCompanion;
+    }
+
+    /**
      * Independent copy for one NPC. On a multiplayer server every companion
      * keeps its own name, material mode and food reserve instead of mutating
      * the server-wide defaults.

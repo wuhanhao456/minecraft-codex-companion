@@ -172,4 +172,23 @@ final class CompanionServerPolicyTest {
         assertEquals("all", policy.customModels);
         assertEquals(CompanionServerPolicy.HARD_MAX_MODEL_BYTES, policy.effectiveMaxModelBytes(true));
     }
+
+    @Test
+    void markRulesAreClampedAndGateContainerContents() {
+        CompanionServerPolicy policy = new CompanionServerPolicy();
+        policy.markInspectRange = 2;
+        policy.markContainerContents = " OPS ";
+        policy.normalize();
+        assertEquals(8, policy.markInspectRange);
+        assertTrue(policy.mayReadMarkedContainer(true));
+        assertFalse(policy.mayReadMarkedContainer(false));
+        policy.markInspectRange = 9999;
+        policy.markContainerContents = "everyone";
+        policy.normalize();
+        assertEquals(256, policy.markInspectRange);
+        assertEquals("all", policy.markContainerContents);
+        assertTrue(policy.mayReadMarkedContainer(false));
+        policy.markContainerContents = "never";
+        assertFalse(policy.mayReadMarkedContainer(true));
+    }
 }

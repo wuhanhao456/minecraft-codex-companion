@@ -505,6 +505,8 @@ export class WebSocketBridgeBackend implements CompanionBackend {
       }
       case "heartbeat":
       case "chat":
+      case "settings-request":
+      case "mark-event":
         break;
     }
   }

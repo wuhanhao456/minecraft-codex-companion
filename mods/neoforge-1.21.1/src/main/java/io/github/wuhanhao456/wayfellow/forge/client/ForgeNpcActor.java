@@ -88,6 +88,19 @@ public final class ForgeNpcActor implements CompanionActor {
         settings.addProperty("foodReserveCount", config.npcFoodReserveCount);
         JsonObject model = io.github.wuhanhao456.wayfellow.forge.client.model.ClientModelLibrary.ownerSetting(config.npcModel);
         if (model != null) settings.add("model", model);
+        // Behaviour options from the settings screen. The server only honours them for the host of a
+        // single-player or LAN world; dedicated servers keep their own configuration.
+        JsonObject behavior = new JsonObject();
+        behavior.addProperty("allowPvp", config.allowPvp);
+        behavior.addProperty("allowBreakingContainers", config.allowBreakingContainers);
+        com.google.gson.JsonArray hostile = new com.google.gson.JsonArray();
+        config.hostileEntityAllowlist.stream().limit(64).forEach(hostile::add);
+        behavior.add("hostileEntityAllowlist", hostile);
+        behavior.addProperty("observeRadius", config.observeRadius);
+        behavior.addProperty("snapshotIntervalTicks", config.snapshotIntervalTicks);
+        behavior.addProperty("npcRecallDistance", config.npcRecallDistance);
+        behavior.addProperty("npcRecoveryTicks", config.npcRecoveryTicks);
+        settings.add("behavior", behavior);
         return settings;
     }
 
@@ -101,6 +114,8 @@ public final class ForgeNpcActor implements CompanionActor {
         if (latestSnapshot == null) throw new IllegalStateException("companion NPC snapshot is not ready");
         JsonObject snapshot = latestSnapshot.deepCopy();
         snapshot.addProperty("clientUiState", clientUiState(minecraft));
+        var marks = io.github.wuhanhao456.wayfellow.forge.client.mark.ClientMarks.snapshotJson(minecraft);
+        if (!marks.isEmpty()) snapshot.add("markedTargets", marks);
         return snapshot;
     }
 
@@ -172,6 +187,13 @@ public final class ForgeNpcActor implements CompanionActor {
         ClientRecipeQueries.handle(query, reply);
     }
 
+    @Override
+    public void handleCommand(String type, JsonObject command) {
+        if (type.equals("settings-response")) {
+            io.github.wuhanhao456.wayfellow.forge.client.settings.SettingsSources.acceptControlResponse(command);
+        }
+    }
+
     public static void accept(String type, String rawPayload) {
         JsonObject payload;
         try {
@@ -185,6 +207,14 @@ public final class ForgeNpcActor implements CompanionActor {
         }
         if (type.equals("recipe-query-result")) {
             ClientRecipeQueries.accept(payload);
+            return;
+        }
+        if (type.equals("mark-inspect-result")) {
+            io.github.wuhanhao456.wayfellow.forge.client.mark.ClientMarks.acceptInspectResult(payload);
+            return;
+        }
+        if (type.equals("server-settings")) {
+            io.github.wuhanhao456.wayfellow.forge.client.settings.SettingsSources.acceptServerResponse(payload);
             return;
         }
         if (type.equals("background-pause-arm")) {

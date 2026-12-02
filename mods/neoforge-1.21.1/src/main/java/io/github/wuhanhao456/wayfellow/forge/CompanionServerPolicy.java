@@ -78,6 +78,12 @@ public final class CompanionServerPolicy {
     public String customModels = "all";
     /** Largest model bundle a player may upload, in bytes (after this mod packs it). */
     public int maxModelBytes = DEFAULT_MAX_MODEL_BYTES;
+    /** How far (blocks from the eyes) a player may mark a block or entity and get its details. */
+    public int markInspectRange = 64;
+    /** Who sees container contents of a marked block: "all", "ops" or "never". */
+    public String markContainerContents = "all";
+    /** Container contents are only shown when the player can actually see the marked block. */
+    public boolean markRequireLineOfSight = true;
 
     private final transient Map<UUID, Long> lastTaskTick = new ConcurrentHashMap<>();
 
@@ -152,6 +158,52 @@ public final class CompanionServerPolicy {
         if (!List.of("ops", "never", "all").contains(customModels)) customModels = "all";
         if (maxModelBytes <= 0) maxModelBytes = DEFAULT_MAX_MODEL_BYTES;
         if (maxModelBytes > HARD_MAX_MODEL_BYTES) maxModelBytes = HARD_MAX_MODEL_BYTES;
+        if (markInspectRange < 8) markInspectRange = 8;
+        if (markInspectRange > 256) markInspectRange = 256;
+        markContainerContents = markContainerContents == null ? "all" : markContainerContents.trim().toLowerCase(Locale.ROOT);
+        if (!List.of("ops", "never", "all").contains(markContainerContents)) markContainerContents = "all";
+    }
+
+    /** Whether a player may see what is inside a container they marked. */
+    public boolean mayReadMarkedContainer(boolean operator) {
+        return switch (markContainerContents) {
+            case "all" -> true;
+            case "ops" -> operator;
+            default -> false;
+        };
+    }
+
+    /** Independent copy for editing; transient counters are not copied. */
+    CompanionServerPolicy copy() {
+        CompanionServerPolicy copy = GSON.fromJson(GSON.toJson(this), CompanionServerPolicy.class);
+        copy.normalize();
+        return copy;
+    }
+
+    /**
+     * Saves an edited policy from the in-game settings screen and makes it the
+     * live one. The file is replaced atomically so a crash never leaves half a file.
+     */
+    static void install(CompanionServerPolicy policy, Path path) throws IOException {
+        policy.normalize();
+        Path parent = path.toAbsolutePath().getParent();
+        Files.createDirectories(parent);
+        Path temporary = Files.createTempFile(parent, "companion-server-", ".tmp");
+        try {
+            Files.writeString(temporary, GSON.toJson(policy), StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, path, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+        CompanionServerPolicy previous = loaded;
+        if (previous != null) policy.lastTaskTick.putAll(previous.lastTaskTick);
+        synchronized (CompanionServerPolicy.class) {
+            loaded = policy;
+        }
     }
 
     /** Single-player and LAN worlds always allow custom models; servers follow {@link #customModels}. */

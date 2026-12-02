@@ -1,4 +1,6 @@
 {
   "wayfellow.connected": "wu's Wayfellow 已连接",
-  "wayfellow.disconnected": "wu's Wayfellow 已断开"
+  "wayfellow.disconnected": "wu's Wayfellow 已断开",
+  "key.categories.wayfellow": "wu's Wayfellow",
+  "key.wayfellow.companion": "伙伴键（按住标记 / Alt+键 打开设置）"
 }

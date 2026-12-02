@@ -56,7 +56,7 @@ wu's Wayfellow 会在你的世界里放一个看得见、摸得着的伙伴 NPC�
 ## 快速开始
 
 1. 下载便携 ZIP，核对 SHA-256，完整解压，运行 `WusWayfellow.exe`。
-2. 在向导里选 HMCL 和一个 NeoForge 1.21.1 实例，填写你的玩家名、伙伴名字和人格。想换人物模型的话，看 [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md)。
+2. 在向导里选 HMCL 和一个 NeoForge 1.21.1 实例，填写你的玩家名、伙伴名字和人格。想换人物模型的话，看 [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md)。进游戏后按 **Alt + G** 打开伙伴设置，按住 **G** 可以把方块或实体指给 AI 看，见 [docs/COMPANION-KEY.zh-CN.md](docs/COMPANION-KEY.zh-CN.md)。
 3. 让启动器把模组装进这个实例并启动游戏。第一次请进一个临时世界试用。
 4. 打开 Dashboard，选一种 AI（见下表），决定要不要开自由聊天和智能 AI。回到游戏按 `T` 说话就行。
 

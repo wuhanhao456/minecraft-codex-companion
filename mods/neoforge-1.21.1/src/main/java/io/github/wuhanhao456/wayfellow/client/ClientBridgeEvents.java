@@ -133,6 +133,27 @@ public final class ClientBridgeEvents {
         BACKGROUND_PAUSE_LEASE.arm(System.nanoTime(), requestedMillis);
     }
 
+    /** The bridge to the control program, for the settings screen and marks. */
+    public static BridgeClient client() {
+        return CLIENT;
+    }
+
+    /**
+     * Applies config/wayfellow.json right away after the
+     * settings screen saved it. A file with working connection settings goes
+     * through the normal reconnect path; otherwise only the companion and
+     * behaviour settings are taken over, so a half-edited url never drops a
+     * working connection.
+     */
+    public static void reloadConfigNow() {
+        var ready = BridgeConfig.readReady(BridgeConfig.path());
+        if (ready.isPresent()) {
+            CLIENT.applyConfig(ready.get());
+            return;
+        }
+        BridgeConfig.readAny(BridgeConfig.path()).ifPresent(loaded -> CLIENT.config().applyLocalSettingsFrom(loaded));
+    }
+
     public static void acknowledgeChatDelivery(String deliveryId) {
         CLIENT.acknowledgeChatDelivery(deliveryId);
     }

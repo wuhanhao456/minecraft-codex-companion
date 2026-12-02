@@ -236,6 +236,16 @@ public final class WayfellowNetwork {
             }
             return;
         }
+        if (message.kind.equals("mark-inspect") || message.kind.startsWith("server-settings-")) {
+            // Marking and reading the server rules are open to every player with the bridge;
+            // editing the rules checks permissions inside.
+            try {
+                handleSharedMessage(player, message.kind, JsonParser.parseString(message.payload).getAsJsonObject());
+            } catch (RuntimeException error) {
+                LOGGER.warn("Ignored malformed {} from {}", message.kind, player.getGameProfile().getName(), error);
+            }
+            return;
+        }
         if (!NpcManager.shouldOwnNpc(player)) return;
         JsonObject payload;
         try {
@@ -331,6 +341,75 @@ public final class WayfellowNetwork {
         }
     }
 
+    private static void handleSharedMessage(ServerPlayer player, String kind, JsonObject payload) {
+        CompanionServerPolicy policy = CompanionServerPolicy.get();
+        switch (kind) {
+            case "mark-inspect" -> {
+                if (!payload.has("localId")) return;
+                JsonObject response = new JsonObject();
+                response.addProperty("localId", payload.get("localId").getAsString());
+                if (!allowMarkInspect(player)) {
+                    response.addProperty("busy", true);
+                } else {
+                    response.add("details", io.github.wuhanhao456.wayfellow.forge.mark.MarkInspector.inspect(player, payload, policy));
+                }
+                send(player, "mark-inspect-result", response);
+            }
+            case "server-settings-get" -> sendServerSettings(player, payload, null);
+            case "server-settings-set" -> {
+                boolean dedicated = NpcManager.isDedicated(player);
+                if (!ServerSettingsService.mayEdit(player.hasPermissions(2), isHost(player), dedicated)) {
+                    java.util.Map<String, String> denied = new java.util.LinkedHashMap<>();
+                    denied.put("*", dedicated ? "只有服务器管理员（OP）可以修改服务器规则" : "只有房主可以修改服务器规则");
+                    sendServerSettings(player, payload, denied);
+                    return;
+                }
+                JsonObject patch = payload.has("patch") && payload.get("patch").isJsonObject()
+                    ? payload.getAsJsonObject("patch") : new JsonObject();
+                if (patch.size() > 64) return;
+                java.util.Map<String, String> errors = ServerSettingsService.applyAndSave(
+                    patch, java.nio.file.Path.of("config").resolve(CompanionServerPolicy.FILE_NAME));
+                LOGGER.info("{} changed companion server rules: {}", player.getGameProfile().getName(), patch.keySet());
+                sendServerSettings(player, payload, errors);
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static boolean isHost(ServerPlayer player) {
+        var server = player.getServer();
+        return server != null && !server.isDedicatedServer() && server.isSingleplayerOwner(player.getGameProfile());
+    }
+
+    private static void sendServerSettings(ServerPlayer player, JsonObject request, java.util.Map<String, String> errors) {
+        boolean dedicated = NpcManager.isDedicated(player);
+        boolean editable = ServerSettingsService.mayEdit(player.hasPermissions(2), isHost(player), dedicated);
+        JsonObject response = new JsonObject();
+        if (request.has("requestId")) response.add("requestId", request.get("requestId"));
+        response.add("descriptor", ServerSettingsService.describe(CompanionServerPolicy.get(), editable, dedicated));
+        if (errors != null && !errors.isEmpty()) {
+            JsonObject errorObject = new JsonObject();
+            errors.forEach(errorObject::addProperty);
+            response.add("errors", errorObject);
+        }
+        send(player, "server-settings", response);
+    }
+
+    private static final java.util.Map<java.util.UUID, long[]> MARK_INSPECT_BUDGET = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** At most 10 inspections per second per player, so marking cannot be used to scan the world. */
+    private static boolean allowMarkInspect(ServerPlayer player) {
+        long tick = player.server.getTickCount();
+        long[] window = MARK_INSPECT_BUDGET.computeIfAbsent(player.getUUID(), ignored -> new long[] {tick, 0});
+        if (tick - window[0] >= 20 || tick < window[0]) {
+            window[0] = tick;
+            window[1] = 0;
+        }
+        if (MARK_INSPECT_BUDGET.size() > 4096) MARK_INSPECT_BUDGET.clear();
+        return ++window[1] <= 10;
+    }
+
     private static void handleRecipeQuery(ServerPlayer player, String rawPayload) {
         JsonObject payload;
         try {
@@ -384,6 +463,9 @@ public final class WayfellowNetwork {
             : policy.effectiveMaterialMode(requestedMode, player.hasPermissions(2), dedicated);
         npc.applyOwnerSettings(name, mode);
         io.github.wuhanhao456.wayfellow.forge.model.CompanionModelSync.applyRequested(player, npc, settings.get("model"), dedicated, policy);
+        if (isHost(player) && settings.has("behavior") && settings.get("behavior").isJsonObject()) {
+            npc.applyOwnerBehavior(settings.getAsJsonObject("behavior"));
+        }
         if (settings.has("foodReserveCount") && settings.get("foodReserveCount").isJsonPrimitive()
             && settings.getAsJsonPrimitive("foodReserveCount").isNumber()) {
             double count = settings.get("foodReserveCount").getAsDouble();

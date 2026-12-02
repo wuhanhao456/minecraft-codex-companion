@@ -31,10 +31,15 @@ public final class WayfellowNpcRenderer extends MobRenderer<WayfellowNpcEntity, 
         "dynamic/wayfellow_catgirl_custom"
     );
 
-    private final ResourceLocation texture;
+    /** Bumped when the skin path is saved in the settings screen; renderers reload on the render thread. */
+    private static volatile int skinGeneration;
+
+    private ResourceLocation texture;
+    private int loadedSkinGeneration;
 
     public WayfellowNpcRenderer(EntityRendererProvider.Context context) {
         super(context, CompanionSwitchModel.create(new WayfellowCatgirlModel(context.bakeLayer(WayfellowCatgirlModel.LAYER))), 0.5F);
+        loadedSkinGeneration = skinGeneration;
         texture = loadConfiguredTexture();
         addLayer(new CompanionItemInHandLayer(this, context.getItemInHandRenderer()));
     }
@@ -49,7 +54,17 @@ public final class WayfellowNpcRenderer extends MobRenderer<WayfellowNpcEntity, 
     @Override
     public ResourceLocation getTextureLocation(WayfellowNpcEntity entity) {
         ClientModelLibrary.Ready custom = getModel().custom();
-        return custom != null ? custom.texture() : texture;
+        if (custom != null) return custom.texture();
+        if (loadedSkinGeneration != skinGeneration) {
+            loadedSkinGeneration = skinGeneration;
+            texture = loadConfiguredTexture();
+        }
+        return texture;
+    }
+
+    /** Asks every companion renderer to load the configured skin again before its next frame. */
+    public static void requestSkinReload() {
+        skinGeneration++;
     }
 
     private static ResourceLocation loadConfiguredTexture() {
