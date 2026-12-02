@@ -91,10 +91,10 @@ public final class ServerSettingsService {
             .readOnlyIf(reason != null, reason);
         marks.choice("markContainerContents", "谁能看到标记容器的内容", policy.markContainerContents, defaults.markContainerContents,
                 SettingsSchema.options("all", "所有玩家", "ops", "仅管理员", "never", "任何人都不行"))
-            .describe("标记箱子、机器等容器时，是否把里面的物品概要告诉玩家和 AI。")
+            .describe("标记箱子、储罐、机器等方块时，是否把里面的物品、液体和能量告诉玩家和 AI。")
             .readOnlyIf(reason != null, reason);
         marks.bool("markRequireLineOfSight", "容器内容需要能看到", policy.markRequireLineOfSight, defaults.markRequireLineOfSight)
-            .describe("只有玩家真的看得到这个方块时才给出容器内容，防止隔墙透视。")
+            .describe("只有玩家真的看得到这个方块时才给出里面的物品、液体和能量，防止隔墙透视。")
             .readOnlyIf(reason != null, reason);
         return descriptor.toJson();
     }

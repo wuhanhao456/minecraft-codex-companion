@@ -118,18 +118,20 @@ public final class MarkInspector {
         IItemHandler items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
         if (items == null && side != null) items = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, side);
         Container container = blockEntity instanceof Container value ? value : null;
-        if (items != null || container != null) {
-            boolean operator = player.hasPermissions(2);
-            if (!policy.mayReadMarkedContainer(operator)) {
-                details.addProperty("contentsHidden", "server-policy");
-            } else if (policy.markRequireLineOfSight && !canSee(player, level, pos, request)) {
-                details.addProperty("contentsHidden", "not-visible");
-            } else {
-                details.add("container", items != null ? summarize(items) : summarize(container));
-            }
-        }
         IFluidHandler fluids = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, side);
-        if (fluids != null && fluids.getTanks() > 0) {
+        if (fluids != null && fluids.getTanks() <= 0) fluids = null;
+        IEnergyStorage energy = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, side);
+        if (energy != null && energy.getMaxEnergyStored() <= 0) energy = null;
+        if (items == null && container == null && fluids == null && energy == null) return details;
+
+        // Items, tanks and energy are all "what is inside": the same policy and sight check covers them.
+        String hidden = contentsHiddenReason(player, level, pos, request, policy);
+        if (hidden != null) {
+            details.addProperty("contentsHidden", hidden);
+            return details;
+        }
+        if (items != null || container != null) details.add("container", items != null ? summarize(items) : summarize(container));
+        if (fluids != null) {
             JsonArray tanks = new JsonArray();
             for (int tank = 0; tank < Math.min(MAX_TANKS, fluids.getTanks()); tank++) {
                 FluidStack fluid = fluids.getFluidInTank(tank);
@@ -141,14 +143,20 @@ public final class MarkInspector {
             }
             details.add("tanks", tanks);
         }
-        IEnergyStorage energy = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, side);
-        if (energy != null && energy.getMaxEnergyStored() > 0) {
+        if (energy != null) {
             JsonObject entry = new JsonObject();
             entry.addProperty("stored", energy.getEnergyStored());
             entry.addProperty("capacity", energy.getMaxEnergyStored());
             details.add("energy", entry);
         }
         return details;
+    }
+
+    /** Why the contents of a marked block stay hidden, or null when the player may see them. */
+    static String contentsHiddenReason(ServerPlayer player, ServerLevel level, BlockPos pos, JsonObject request, CompanionServerPolicy policy) {
+        if (!policy.mayReadMarkedContainer(player.hasPermissions(2))) return "server-policy";
+        if (policy.markRequireLineOfSight && !canSee(player, level, pos, request)) return "not-visible";
+        return null;
     }
 
     /** The marked block counts as visible when a ray from the eyes to the client's hit point reaches it. */
