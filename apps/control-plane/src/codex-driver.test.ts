@@ -292,7 +292,7 @@ describe("CodexDriver", () => {
     const { stateDirectory, service, fake, driver } = await createHarness();
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "@Codex，讲个笑话",
     });
@@ -311,7 +311,7 @@ describe("CodexDriver", () => {
       version: number;
       threads: Record<string, string>;
     };
-    expect(state).toMatchObject({ version: 2, threads: { "codex-sim": "thread-new" } });
+    expect(state).toMatchObject({ version: 2, threads: { "wayfellow-sim": "thread-new" } });
 
     const resumed = new FakeCodex();
     const nextDriver = new CodexDriver({
@@ -320,7 +320,7 @@ describe("CodexDriver", () => {
       projectRoot: process.cwd(),
       stateDirectory,
     });
-    const next = await nextDriver.enqueue({ companionId: "codex-sim", sender: "PlayerOne", message: "继续" });
+    const next = await nextDriver.enqueue({ companionId: "wayfellow-sim", sender: "PlayerOne", message: "继续" });
     await waitForRequest(nextDriver, next.id);
     expect(resumed.resumedId).toBe("thread-new");
   });
@@ -330,7 +330,7 @@ describe("CodexDriver", () => {
     await configureChat(service);
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "  pLaYeRoNe ",
       message: "今天一起看看风景吧",
     });
@@ -348,7 +348,7 @@ describe("CodexDriver", () => {
     await configureChat(stable.service, { actionMode: "stable", tokenBudget: 768 });
 
     const local = await stable.driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "撸点木头",
     });
@@ -357,7 +357,7 @@ describe("CodexDriver", () => {
     expect(stable.service.listTasks()).toHaveLength(1);
 
     const fallback = await stable.driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "去探索一下你觉得最有价值的地方",
     });
@@ -375,7 +375,7 @@ describe("CodexDriver", () => {
       arguments: { itemId: "#minecraft:logs", count: 8, player: "PlayerOne" },
     };
     const planned = await smart.driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "撸点木头",
     });
@@ -414,7 +414,7 @@ describe("CodexDriver", () => {
       arguments: { itemId: "#minecraft:logs", count: 8, player: "PlayerOne" },
     };
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       // Looks like a local command; an autonomous turn must still reach the planner.
       message: "撸点木头",
@@ -446,7 +446,7 @@ describe("CodexDriver", () => {
     });
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "你愿意陪我去看看龙巢吗？",
     });
@@ -465,7 +465,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { actionMode: "stable", tokenBudget: 768 });
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "给我做一把钻石镐",
     });
@@ -493,15 +493,15 @@ describe("CodexDriver", () => {
   it("keeps recall local in smart mode and passes token budgets to explicit multi-agent turns", async () => {
     const { service, fake, driver } = await createHarness("mc-codex-smart-safety-");
     await configureChat(service, { actionMode: "smart", tokenBudget: 640 });
-    const control = vi.spyOn(service, "controlCompanion").mockResolvedValue(service.getCompanion("codex-sim"));
+    const control = vi.spyOn(service, "controlCompanion").mockResolvedValue(service.getCompanion("wayfellow-sim"));
 
     const recall = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "召回",
     });
     expect(recall.status).toBe("succeeded");
-    expect(control).toHaveBeenCalledWith("codex-sim", "recall");
+    expect(control).toHaveBeenCalledWith("wayfellow-sim", "recall");
     expect(fake.started.prompts).toHaveLength(0);
 
     fake.started.plannerDecision = {
@@ -511,7 +511,7 @@ describe("CodexDriver", () => {
       summary: "读取完整状态",
     };
     const status = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "Codex，汇报完整状态",
     });
@@ -522,7 +522,7 @@ describe("CodexDriver", () => {
     expect(fake.started.plannerPrompts).toHaveLength(1);
 
     const collaboration = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "@多代理 规划明天的采集",
     });
@@ -534,7 +534,7 @@ describe("CodexDriver", () => {
   it("keeps an explicitly addressed dragon dismount local in Smart Antigravity mode", async () => {
     const stateDirectory = await mkdtemp(path.join(os.tmpdir(), "mc-codex-smart-dragon-dismount-"));
     const service = new ControlService();
-    service.registerBackend(new SimulatorBackend("codex-sim", "唯"));
+    service.registerBackend(new SimulatorBackend("wayfellow-sim", "唯"));
     const fake = new FakeCodex();
     const driver = new CodexDriver({
       control: service,
@@ -550,7 +550,7 @@ describe("CodexDriver", () => {
     });
 
     const routed = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "从龙上下来唯唯",
     });
@@ -568,7 +568,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { target, actionMode: "smart" });
 
     const routed = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "整理仓库",
     });
@@ -586,14 +586,14 @@ describe("CodexDriver", () => {
     await configureChat(service, { actionMode: "smart", target: "antigravity-mcp" });
 
     const first = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "记录房屋第一个角",
     });
     expect(first).toMatchObject({ handled: true, request: { status: "succeeded" } });
 
     const second = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "记录房屋第二个角",
     });
@@ -602,7 +602,7 @@ describe("CodexDriver", () => {
     expect(service.listFacilities("simulated-dragon-world")).toContainEqual(expect.objectContaining({
       type: "home",
       bounds: expect.objectContaining({ min: expect.any(Object), max: expect.any(Object) }),
-      properties: expect.objectContaining({ boundarySource: "manual", companionId: "codex-sim" }),
+      properties: expect.objectContaining({ boundarySource: "manual", companionId: "wayfellow-sim" }),
     }));
   });
 
@@ -612,7 +612,7 @@ describe("CodexDriver", () => {
     fake.started.plannerRawResponse = "{not-valid-json";
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "帮我安排一次复杂远征",
     });
@@ -639,7 +639,7 @@ describe("CodexDriver", () => {
     };
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "请规划一个三块圆石的补给任务",
     });
@@ -660,7 +660,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { actionMode: "smart", tokenBudget: 512 });
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "给我来个钻石镐，再做 64 个火把，然后给我 16 个肉",
     });
@@ -680,7 +680,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { playerName: "PlayerOne" });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "Alex",
       message: "Can you follow me?",
     });
@@ -694,7 +694,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { freeChatEnabled: false });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "随便聊聊天",
     });
@@ -712,7 +712,7 @@ describe("CodexDriver", () => {
     });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "@codex: tell me a joke",
     });
@@ -728,7 +728,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { freeChatEnabled: false });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "@Claude：陪我随便聊聊",
     });
@@ -762,7 +762,7 @@ describe("CodexDriver", () => {
     };
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "我们接下来做什么？",
     });
@@ -788,7 +788,7 @@ describe("CodexDriver", () => {
     fake.started.failingAdvisorRole = "claude";
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "@多代理：规划一次短途采集",
     });
@@ -808,7 +808,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { freeChatEnabled: false });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "@多代理 撸点木头",
     });
@@ -829,7 +829,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { playerName: "PlayerOne" });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "Alex",
       message: "@多代理 帮我建房子",
     });
@@ -859,7 +859,7 @@ describe("CodexDriver", () => {
     };
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "请协作规划一次补给",
     });
@@ -868,7 +868,7 @@ describe("CodexDriver", () => {
     expect(finished).toMatchObject({ status: "succeeded", reply: expect.stringContaining("任务 ID") });
     expect(assignTask).toHaveBeenCalledTimes(1);
     expect(assignTask).toHaveBeenCalledWith(
-      "codex-sim",
+      "wayfellow-sim",
       expect.objectContaining({ player: "PlayerOne", requestedBy: "PlayerOne" }),
       expect.any(String),
       { replaceConflictingDelivery: false },
@@ -895,7 +895,7 @@ describe("CodexDriver", () => {
       },
     };
     const craft = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "协作制作一把石镐给我",
       providerRole: "multi-agent",
@@ -916,7 +916,7 @@ describe("CodexDriver", () => {
       },
     };
     const expedition = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "协作远征砍四个原木给我",
       providerRole: "multi-agent",
@@ -950,7 +950,7 @@ describe("CodexDriver", () => {
       },
     };
     const custom = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "协作执行自定义交付",
       providerRole: "multi-agent",
@@ -959,14 +959,14 @@ describe("CodexDriver", () => {
 
     expect(assignTask).toHaveBeenNthCalledWith(
       1,
-      "codex-sim",
+      "wayfellow-sim",
       expect.objectContaining({ deliverTo: "PlayerOne", requestedBy: "PlayerOne" }),
       expect.any(String),
       { replaceConflictingDelivery: false },
     );
     expect(assignTask).toHaveBeenNthCalledWith(
       2,
-      "codex-sim",
+      "wayfellow-sim",
       expect.objectContaining({
         requestedBy: "PlayerOne",
         arguments: expect.objectContaining({ player: "PlayerOne" }),
@@ -976,7 +976,7 @@ describe("CodexDriver", () => {
     );
     expect(assignTask).toHaveBeenNthCalledWith(
       3,
-      "codex-sim",
+      "wayfellow-sim",
       expect.objectContaining({
         requestedBy: "PlayerOne",
         arguments: expect.objectContaining({ beneficiary: "PlayerOne" }),
@@ -991,7 +991,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "multi-agent" });
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "协作看看这张图",
       imagePath: "C:\\private\\screen.png",
@@ -1011,7 +1011,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "antigravity-mcp" });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "反重力，今天去哪里探险？",
     });
@@ -1033,7 +1033,7 @@ describe("CodexDriver", () => {
     });
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "What should we build?",
     });
@@ -1055,7 +1055,7 @@ describe("CodexDriver", () => {
 
   it("bypasses the model for immediate stop phrases", async () => {
     const { service, fake, driver } = await createHarness("mc-codex-stop-");
-    const task = service.assignTask("codex-sim", {
+    const task = service.assignTask("wayfellow-sim", {
       kind: "explore",
       radius: 32,
       direction: "any",
@@ -1063,7 +1063,7 @@ describe("CodexDriver", () => {
     }, "test");
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "急停",
     });
@@ -1074,8 +1074,8 @@ describe("CodexDriver", () => {
 
   it("stops Agent goals and recalls locally for a combined natural-language command", async () => {
     const { service, fake, driver } = await createHarness("mc-codex-stop-goal-recall-");
-    const control = vi.spyOn(service, "controlCompanion").mockResolvedValue(service.getCompanion("codex-sim"));
-    const goal = service.submitGoal("codex-sim", {
+    const control = vi.spyOn(service, "controlCompanion").mockResolvedValue(service.getCompanion("wayfellow-sim"));
+    const goal = service.submitGoal("wayfellow-sim", {
       title: "Craft a diamond pickaxe",
       objective: "给我做一把钻石镐",
       requestedBy: "PlayerOne",
@@ -1089,7 +1089,7 @@ describe("CodexDriver", () => {
     await service.advanceGoal(goal.id, "codex-driver");
 
     const routed = await driver.handleInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "停止目标，回来",
     });
@@ -1099,7 +1099,7 @@ describe("CodexDriver", () => {
     });
     expect(service.getGoal(goal.id).status).toBe("cancelled");
     expect(service.getPlan(goal.id)).toMatchObject({ status: "cancelled" });
-    expect(control).toHaveBeenCalledWith("codex-sim", "recall");
+    expect(control).toHaveBeenCalledWith("wayfellow-sim", "recall");
     expect(fake.started.prompts).toHaveLength(0);
   });
 
@@ -1113,7 +1113,7 @@ describe("CodexDriver", () => {
     fake.started.onRun = () => modelBlocked;
 
     const slow = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "陪我聊聊天",
     });
@@ -1122,7 +1122,7 @@ describe("CodexDriver", () => {
     }
 
     const fast = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "撸点木头",
     });
@@ -1144,7 +1144,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "antigravity-mcp" });
 
     const routed = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "建一个基础住宅",
     });
@@ -1174,12 +1174,12 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "antigravity-mcp" });
 
     const first = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "建造房子吧",
     });
     const second = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "你来建造",
     });
@@ -1197,7 +1197,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "antigravity-mcp" });
 
     const routed = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "去找些食物",
     });
@@ -1225,12 +1225,12 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "antigravity-mcp", actionMode: "smart" });
 
     const eat = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "把3个腐肉吃掉",
     });
     const provision = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "给我找些食物",
     });
@@ -1295,7 +1295,7 @@ describe("CodexDriver", () => {
         action: "establish",
         animalType: "minecraft:cow",
         count: 2,
-        fixtureTag: "CodexAcceptanceRanchAnimal",
+        fixtureTag: "WayfellowAcceptanceRanchAnimal",
       }),
     ]);
     expect(backend.ranSpecs[0]).not.toHaveProperty("fixtureTag");
@@ -1324,7 +1324,7 @@ describe("CodexDriver", () => {
     await configureChat(service, { target: "antigravity-mcp" });
 
     const menu = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "建造",
     });
@@ -1334,7 +1334,7 @@ describe("CodexDriver", () => {
     });
 
     const selected = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "8",
     });
@@ -1351,7 +1351,7 @@ describe("CodexDriver", () => {
   it("answers status and inventory questions from the exact local snapshot", async () => {
     const { fake, driver } = await createHarness("mc-codex-local-inspection-");
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "Codex，汇报完整状态",
     });
@@ -1367,7 +1367,7 @@ describe("CodexDriver", () => {
   it("answers current-action questions locally without starting an AI turn", async () => {
     const { fake, driver } = await createHarness("mc-codex-local-activity-");
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "AI 在干什么呀",
     });
@@ -1387,7 +1387,7 @@ describe("CodexDriver", () => {
     });
 
     const routed = await driver.handleImmediateInGameChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "你刚刚在干嘛呢",
     });
@@ -1452,7 +1452,7 @@ describe("CodexDriver", () => {
     });
 
     const coal = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "煤炭去哪了，是不是扔掉了？",
     });
@@ -1463,7 +1463,7 @@ describe("CodexDriver", () => {
     expect(coal.reply).toContain("没有明确的丢出记录，不能说是被扔掉了");
 
     const diamond = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "钻石去哪了？",
     });
@@ -1477,11 +1477,11 @@ describe("CodexDriver", () => {
     const { service, fake, driver } = await createHarness("mc-codex-chat-dedup-");
     const sendChat = vi.spyOn(service, "sendChat");
     fake.started.onRun = async () => {
-      await service.sendChat("codex-sim", "Ready to help.", "codex-driver");
+      await service.sendChat("wayfellow-sim", "Ready to help.", "codex-driver");
     };
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "Can you help?",
     });
@@ -1495,11 +1495,11 @@ describe("CodexDriver", () => {
     const { service, fake, driver } = await createHarness("mc-codex-chat-progress-");
     const sendChat = vi.spyOn(service, "sendChat");
     fake.started.onRun = async () => {
-      await service.sendChat("codex-sim", "Checking the area.", "codex-driver");
+      await service.sendChat("wayfellow-sim", "Checking the area.", "codex-driver");
     };
 
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "Can you help?",
     });
@@ -1577,8 +1577,8 @@ describe("CodexDriver", () => {
       modelTurnTimeoutMs: 25,
     });
 
-    const stuck = await driver.enqueue({ companionId: "codex-sim", sender: "Player", message: "第一条" });
-    const next = await driver.enqueue({ companionId: "codex-sim", sender: "Player", message: "第二条" });
+    const stuck = await driver.enqueue({ companionId: "wayfellow-sim", sender: "Player", message: "第一条" });
+    const next = await driver.enqueue({ companionId: "wayfellow-sim", sender: "Player", message: "第二条" });
     const failed = await waitForRequest(driver, stuck.id);
     const recovered = await waitForRequest(driver, next.id);
 
@@ -1591,7 +1591,7 @@ describe("CodexDriver", () => {
   it("redacts labeled credentials and Base URLs before any provider prompt", async () => {
     const { fake, driver } = await createHarness("mc-codex-redacted-chat-");
     const request = await driver.enqueue({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "Player",
       message: "api_key=private-value base_url=https://private.example.test/v1 帮我看看",
     });

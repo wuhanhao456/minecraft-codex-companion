@@ -46,7 +46,7 @@ function createFetchScenario(overrides = {}) {
   let pollIndex = 0;
 
   const companion = {
-    id: "codex-forge",
+    id: "wayfellow-forge",
     name: "Aster",
     backend: overrides.backend ?? "forge-1.20.1",
     connected: true,
@@ -65,11 +65,11 @@ function createFetchScenario(overrides = {}) {
     if (method === "GET" && url.pathname === "/api/companions") {
       return response({ companions: [companion] });
     }
-    if (method === "POST" && url.pathname === "/api/companions/codex-forge/live-fixtures") {
+    if (method === "POST" && url.pathname === "/api/companions/wayfellow-forge/live-fixtures") {
       pendingFixtureMode = body.mode;
       return response({ ok: true, suite: body.suite, mode: body.mode }, 202);
     }
-    if (method === "GET" && url.pathname === "/api/companions/codex-forge/snapshot") {
+    if (method === "GET" && url.pathname === "/api/companions/wayfellow-forge/snapshot") {
       if (pendingFixtureMode !== null) {
         ackSequence += 1;
         latestAck = {
@@ -90,7 +90,7 @@ function createFetchScenario(overrides = {}) {
         ...(overrides.snapshotByMode?.[mode] ?? {}),
       });
     }
-    if (method === "POST" && url.pathname === "/api/companions/codex-forge/tasks") {
+    if (method === "POST" && url.pathname === "/api/companions/wayfellow-forge/tasks") {
       if (overrides.assignmentError) return response({ error: "assignment failed" }, 500);
       return response({ id: TASK_ID, status: "queued", progress: 0, spec: body.spec }, 202);
     }
@@ -162,7 +162,7 @@ test("normal flow uses setup, one exact macro, same-task polling, inspection, an
     assert.equal(report.cleanup.none, false);
 
     const assignment = calls.find((call) => (
-      call.method === "POST" && call.pathname === "/api/companions/codex-forge/tasks"
+      call.method === "POST" && call.pathname === "/api/companions/wayfellow-forge/tasks"
     ));
     assert.deepEqual(assignment.body, {
       spec: expeditionTaskSpec("minecraft:oak_log", "PlayerOne"),

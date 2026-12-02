@@ -26,7 +26,7 @@ const required = [
 ];
 
 async function smoke(transport) {
-  const client = new Client({ name: "minecraft-companion-portable-smoke", version: "1.0.0" });
+  const client = new Client({ name: "wayfellow-portable-smoke", version: "1.0.0" });
   try {
     await client.connect(transport);
     const tools = await client.listTools();

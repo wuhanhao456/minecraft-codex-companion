@@ -23,7 +23,7 @@
 - 伙伴实体本身实现了原版的 `OwnableEntity`，OPAC 等模组把它的行为（捡物品、进入领地等）算到主人头上，和驯服的宠物一样；
 - 以前直接放置方块（建造时的快速放置、放工作台）不经过任何保护检查，现在放置后会以伙伴的玩家身份发出放置事件，领地模组拒绝就撤销，主人离线时也能继续建造。
 
-服务器想让“主人离线就不能动领地”时，在 `config/minecraft-codex-companion-server.json` 里设置：
+服务器想让“主人离线就不能动领地”时，在 `config/wayfellow-server.json` 里设置：
 
 ```json
 { "offlineOwnerIdentity": "companion" }

@@ -47,7 +47,7 @@ public final class HmclBackgroundLaunchAgentTest {
 
         Path installFixture = Path.of(
                 System.getProperty("java.io.tmpdir"),
-                "minecraft-codex-companion-tests",
+                "wayfellow-tests",
                 "hmcl-background-agent-tests",
                 "fixtures",
                 "bridge-" + UUID.randomUUID()
@@ -59,7 +59,7 @@ public final class HmclBackgroundLaunchAgentTest {
         Files.writeString(instance.resolve("CODEX-CLONE.json"), "{}", StandardCharsets.UTF_8);
         Path sourceDirectory = installFixture.resolve("source");
         Files.createDirectories(sourceDirectory);
-        Path sourceJar = sourceDirectory.resolve("minecraft_codex_bridge-forge-1.20.1-0.2.0.jar");
+        Path sourceJar = sourceDirectory.resolve("wayfellow-forge-1.20.1-0.2.0.jar");
         createBridgeJarInChildProcess(sourceJar, "first");
         String sourceHash = sha256(sourceJar);
         String installStatus = HmclBackgroundLaunchAgent.installBridge(
@@ -102,7 +102,7 @@ public final class HmclBackgroundLaunchAgentTest {
         assertTrue(traversalRejected, "version traversal was not rejected");
 
         Path nonFileSource = sourceDirectory.resolve(
-                "minecraft_codex_bridge-forge-1.20.1-directory.jar"
+                "wayfellow-forge-1.20.1-directory.jar"
         );
         Files.createDirectory(nonFileSource);
         boolean nonFileRejected = false;
@@ -138,11 +138,11 @@ public final class HmclBackgroundLaunchAgentTest {
     private static void createBridgeJar(Path path, String revision) throws Exception {
         List<String> entries = List.of(
                 "META-INF/mods.toml",
-                "cn/codex/minecraftbridge/client/BridgeClient.class",
-                "cn/codex/minecraftbridge/client/BridgeChannel.class",
-                "cn/codex/minecraftbridge/client/LoopbackWebSocketClient.class",
-                "cn/codex/minecraftbridge/forge/CodexNpcEntity.class",
-                "assets/minecraft_codex_bridge/textures/entity/codex_catgirl.png"
+                "io/github/wuhanhao456/wayfellow/client/BridgeClient.class",
+                "io/github/wuhanhao456/wayfellow/client/BridgeChannel.class",
+                "io/github/wuhanhao456/wayfellow/client/LoopbackWebSocketClient.class",
+                "io/github/wuhanhao456/wayfellow/forge/WayfellowNpcEntity.class",
+                "assets/wayfellow/textures/entity/wayfellow_catgirl.png"
         );
         try (OutputStream output = Files.newOutputStream(path);
              JarOutputStream archive = new JarOutputStream(output)) {

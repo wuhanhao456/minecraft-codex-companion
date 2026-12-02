@@ -1,0 +1,10 @@
+{
+  "entities": ["wayfellow:companion"],
+  "slots": ["an_focus"],
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "ars_nouveau"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: play-minecraft
-description: Control independent Minecraft companion players through the Minecraft Codex Companion MCP server. Use for free-chat inbox replies, in-game chat, observation, following, travel, gathering, crafting, smelting, recipe lookup, farming, storage, combat, spell casting (Iron's Spells, Ars Nouveau), modded machines and backpacks, dragon care, blueprint or image-based building, declarative learned routines, long-running autonomous play, mid-task request changes, controller handoff, and multi-bot coordination. The supported game target is NeoForge 1.21.1.
+description: Control independent Minecraft companion players through the wu's Wayfellow MCP server. Use for free-chat inbox replies, in-game chat, observation, following, travel, gathering, crafting, smelting, recipe lookup, farming, storage, combat, spell casting (Iron's Spells, Ars Nouveau), modded machines and backpacks, dragon care, blueprint or image-based building, declarative learned routines, long-running autonomous play, mid-task request changes, controller handoff, and multi-bot coordination. The supported game target is NeoForge 1.21.1.
 ---
 
 # Play Minecraft
@@ -34,7 +34,7 @@ Do not bypass Agent v2 by decomposing a complex player request into unrelated on
 
 Agent v2 currently covers local planning for diamond-pickaxe deep mining, torch preparation with nearby-coal priority, bed crafting and placement, crop farms with hoe/bucket/water prerequisites, farm maintenance, ranch establishment and operations, food/meat provisioning, storage organization and fetch/delivery, common crafting requests, iron equipment, blueprint builds, cobblestone generators, mob farms, tree farms, and Book of Dragons / Saints Dragons actions including shared riding.
 
-When the companion app forwards Minecraft chat to Hermes Agent automatically, each player message arrives as one new turn in a pinned Hermes session with owner `hermes-autoplay`; answer through Minecraft MCP tools only and do not start your own chat polling loop. DeepSeek harness (DSH) works the same way with owner `dsh-autoplay`: the app runs one `dsh --profile headless` turn per message and continues the same DSH session, and DSH lists these tools as `mcp__minecraft_codex_companion__mc_*`.
+When the companion app forwards Minecraft chat to Hermes Agent automatically, each player message arrives as one new turn in a pinned Hermes session with owner `hermes-autoplay`; answer through Minecraft MCP tools only and do not start your own chat polling loop. DeepSeek harness (DSH) works the same way with owner `dsh-autoplay`: the app runs one `dsh --profile headless` turn per message and continues the same DSH session, and DSH lists these tools as `mcp__wayfellow__mc_*`.
 
 When the companion app reports that Antigravity automatic triggering is ready, let the local Agent bridge wake the exact bound conversation. It reuses that conversation until the configured local size limit, then rotates once and persists the new binding. Do not start a second polling loop or create a conversation per Minecraft message.
 

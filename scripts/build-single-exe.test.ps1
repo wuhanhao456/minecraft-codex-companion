@@ -46,7 +46,7 @@ function New-PortableFixtureManifest([string]$PayloadRoot) {
     })
     $manifest = [ordered]@{
         format = 2
-        name = 'Minecraft Codex Companion Offline Fixture'
+        name = 'wu''s Wayfellow Offline Fixture'
         version = 'test'
         platform = 'win32-x64'
         packaging = [ordered]@{
@@ -76,7 +76,7 @@ function Invoke-Builder([string]$Payload, [string]$Output) {
     if ($LASTEXITCODE -ne 0) {
         throw "Single-EXE fixture build failed with code $LASTEXITCODE"
     }
-    return Join-Path $Output 'MinecraftCodexCompanion-Setup.exe'
+    return Join-Path $Output 'WusWayfellow-Setup.exe'
 }
 
 function Invoke-Installer(
@@ -144,7 +144,7 @@ public static class FixtureLauncher
     }
 }
 '@
-    $fixtureLauncher = Join-Path $payload 'MinecraftCodexCompanion.exe'
+    $fixtureLauncher = Join-Path $payload 'WusWayfellow.exe'
     $csc = @(
         (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'),
         (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe')
@@ -163,8 +163,8 @@ public static class FixtureLauncher
     $hashAReplaced = Get-Sha256Hex -LiteralPath $installerAReplaced
     Assert-True ($hashA -eq $hashAReplaced) 'replacing an existing build changed an identical deterministic EXE'
     $replacementArtifacts = @(Get-ChildItem -LiteralPath $outputA -Force -File | Where-Object {
-        $_.Name -like '.MinecraftCodexCompanion-Setup.exe.*.tmp' -or
-        $_.Name -like '.MinecraftCodexCompanion-Setup.exe.*.bak'
+        $_.Name -like '.WusWayfellow-Setup.exe.*.tmp' -or
+        $_.Name -like '.WusWayfellow-Setup.exe.*.bak'
     })
     Assert-True ($replacementArtifacts.Count -eq 0) 'existing-output replacement left temporary or backup files'
 
@@ -183,7 +183,7 @@ public static class FixtureLauncher
     Assert-True ($result1.packageId -match '^[a-f0-9]{64}$') 'first installation package id is invalid'
     Assert-True ($result1.releaseName -eq $result1.packageId.Substring(0, 24)) 'first installation did not use the canonical release directory'
     $release1 = Join-Path (Join-Path $applicationRoot 'releases') $result1.releaseName
-    Assert-True (Test-Path -LiteralPath (Join-Path $release1 'MinecraftCodexCompanion.exe') -PathType Leaf) 'installed launcher is missing'
+    Assert-True (Test-Path -LiteralPath (Join-Path $release1 'WusWayfellow.exe') -PathType Leaf) 'installed launcher is missing'
     Assert-True ((Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $release1 'runtime\payload-version.txt')) -eq 'v1') 'installed v1 payload is incorrect'
 
     $releaseCountBefore = @(Get-ChildItem -LiteralPath (Join-Path $applicationRoot 'releases') -Directory | Where-Object { $_.Name -notlike '.staging-*' }).Count

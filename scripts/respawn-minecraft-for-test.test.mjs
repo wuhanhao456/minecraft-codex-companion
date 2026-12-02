@@ -21,13 +21,13 @@ test("test respawn uses the fixed client fixture and waits for gameplay", async 
     methods.push(method);
     if (url.pathname === "/api/companions") {
       return Response.json({
-        companions: [{ id: "codex-forge", backend: "forge-1.20.1", connected: true }],
+        companions: [{ id: "wayfellow-forge", backend: "forge-1.20.1", connected: true }],
       });
     }
-    if (url.pathname === "/api/companions/codex-forge/snapshot") {
+    if (url.pathname === "/api/companions/wayfellow-forge/snapshot") {
       return Response.json({ clientUiState: posted ? "gameplay" : "death" });
     }
-    if (url.pathname === "/api/companions/codex-forge/live-fixtures" && method === "POST") {
+    if (url.pathname === "/api/companions/wayfellow-forge/live-fixtures" && method === "POST") {
       assert.deepEqual(JSON.parse(options.body), { suite: "client-recovery", mode: "respawn" });
       posted = true;
       return Response.json({ ok: true, suite: "client-recovery", mode: "respawn" }, { status: 202 });
@@ -37,7 +37,7 @@ test("test respawn uses the fixed client fixture and waits for gameplay", async 
 
   const result = await respawnMinecraftForTest({
     baseUrl: "http://localhost:8776",
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     waitSeconds: 1,
   }, {
     fetchImpl,
@@ -60,7 +60,7 @@ test("test respawn is a no-op when Minecraft is already in gameplay", async () =
     methods.push(options.method ?? "GET");
     if (url.pathname === "/api/companions") {
       return Response.json({
-        companions: [{ id: "codex-neoforge", backend: "neoforge-1.21.1", connected: true }],
+        companions: [{ id: "wayfellow-neoforge", backend: "neoforge-1.21.1", connected: true }],
       });
     }
     if (url.pathname.endsWith("/snapshot")) return Response.json({ clientUiState: "gameplay" });
@@ -69,7 +69,7 @@ test("test respawn is a no-op when Minecraft is already in gameplay", async () =
 
   const result = await respawnMinecraftForTest({
     baseUrl: "http://127.0.0.1:8776",
-    companionId: "codex-neoforge",
+    companionId: "wayfellow-neoforge",
     waitSeconds: 1,
   }, { fetchImpl });
 
@@ -80,11 +80,11 @@ test("test respawn is a no-op when Minecraft is already in gameplay", async () =
 test("test respawn options are bounded and desktop automation stays absent", async () => {
   assert.deepEqual(parseOptions([
     "--url=http://127.0.0.1:8776",
-    "--companion-id=codex-forge",
+    "--companion-id=wayfellow-forge",
     "--wait-seconds=30",
   ]), {
     baseUrl: "http://127.0.0.1:8776",
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     waitSeconds: 30,
   });
   assert.throws(() => parseOptions(["--wait-seconds=0"]), /1 through 60/u);
@@ -96,7 +96,7 @@ test("test respawn options are bounded and desktop automation stays absent", asy
   );
 
   const clientSource = await readFile(new URL(
-    "../mods/forge-1.20.1/src/main/java/cn/codex/minecraftbridge/client/ClientRecoveryLiveFixture.java",
+    "../mods/forge-1.20.1/src/main/java/io/github/wuhanhao456/wayfellow/client/ClientRecoveryLiveFixture.java",
     import.meta.url,
   ), "utf8");
   assert.match(clientSource, /minecraft\.player\.respawn\(\)/u);
@@ -106,11 +106,11 @@ test("test respawn options are bounded and desktop automation stays absent", asy
   );
 
   const desktopSafetySource = await readFile(new URL(
-    "../mods/forge-1.20.1/src/main/java/cn/codex/minecraftbridge/client/ClientDesktopSafetyLiveFixture.java",
+    "../mods/forge-1.20.1/src/main/java/io/github/wuhanhao456/wayfellow/client/ClientDesktopSafetyLiveFixture.java",
     import.meta.url,
   ), "utf8");
   const mouseMixinSource = await readFile(new URL(
-    "../mods/forge-1.20.1/src/main/java/cn/codex/minecraftbridge/client/mixin/ClientMouseHandlerMixin.java",
+    "../mods/forge-1.20.1/src/main/java/io/github/wuhanhao456/wayfellow/client/mixin/ClientMouseHandlerMixin.java",
     import.meta.url,
   ), "utf8");
   assert.match(desktopSafetySource, /"MC_ENABLE_LIVE_FIXTURES"/u);

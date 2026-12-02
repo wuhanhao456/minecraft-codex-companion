@@ -72,7 +72,7 @@ describe("Agent v2 dashboard API", () => {
       if (url === "/api/agent/goals") {
         const body = JSON.parse(String(init?.body)) as { companionId: string; owner: string; spec: { objective: string; source: string; metadata: Record<string, string> } };
         expect(body).toMatchObject({
-          companionId: "codex-sim",
+          companionId: "wayfellow-sim",
           owner: "dashboard",
           spec: {
             objective: "制作钻石镐并交给我",
@@ -93,7 +93,7 @@ describe("Agent v2 dashboard API", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(submitAgentGoal("codex-sim", "制作钻石镐并交给我", "PlayerOne")).resolves.toEqual({ id: "goal-2" });
+    await expect(submitAgentGoal("wayfellow-sim", "制作钻石镐并交给我", "PlayerOne")).resolves.toEqual({ id: "goal-2" });
     await expect(advanceAgentGoal("goal-2")).resolves.toEqual({ goal: { id: "goal-2" }, plan: { id: "plan-2" } });
   });
 });

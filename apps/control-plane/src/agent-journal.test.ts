@@ -11,7 +11,7 @@ function sampleState(): AgentJournalState {
     goals: [{
       id: "00000000-0000-4000-8000-000000000301",
       worldId: "world-one",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       version: AGENT_PROTOCOL_VERSION,
       spec: {
         title: "Craft a diamond pickaxe",
@@ -146,7 +146,7 @@ describe("AgentJournal", () => {
       expect(persisted).toContain("[LOCAL_PATH]");
 
       const loaded = new AgentJournal(stateDirectory).load();
-      expect(loaded.goals[0]).toMatchObject({ status: "planning", companionId: "codex-sim" });
+      expect(loaded.goals[0]).toMatchObject({ status: "planning", companionId: "wayfellow-sim" });
       expect(loaded.workGraphs[0]?.nodes.map((node) => node.id)).toEqual(["observe", "craft_pickaxe"]);
       expect(loaded.evidence[0]?.data).toMatchObject({
         apiKey: "[REDACTED]",

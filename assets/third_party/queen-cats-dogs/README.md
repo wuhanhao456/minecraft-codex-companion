@@ -7,7 +7,7 @@ The two source textures and the reference geometry in this directory come from t
 - Upstream source: https://github.com/RonaldCabrera/Queen-Cats-Dogs
 - Upstream license statement: `README.md` identifies the project as CC0.
 
-The Codex NPC uses the upstream `humanoid_cat_white.png` file unchanged.
-`CodexCatgirlModel` is a vanilla-renderer port of the reference geometry so held
+The companion NPC uses the upstream `humanoid_cat_white.png` file unchanged.
+`WayfellowCatgirlModel` is a vanilla-renderer port of the reference geometry so held
 items and NPC movement animations continue to work without adding GeckoLib as a
 runtime dependency. No colors or outfit pixels are altered.
