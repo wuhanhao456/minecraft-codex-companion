@@ -34,6 +34,11 @@ public interface CompanionActor {
 
     void tick(Minecraft minecraft);
 
+    /** Called each connected tick. Actors with server snapshots may publish fresh data between poll intervals. */
+    default boolean shouldPublishSnapshot(Minecraft minecraft, boolean intervalElapsed) {
+        return intervalElapsed;
+    }
+
     JsonObject snapshot(Minecraft minecraft);
 
     default void decorateDescriptor(JsonObject companion) {

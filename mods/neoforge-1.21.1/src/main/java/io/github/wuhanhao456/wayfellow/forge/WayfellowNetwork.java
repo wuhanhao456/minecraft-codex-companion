@@ -264,13 +264,20 @@ public final class WayfellowNetwork {
     private static void handleClientMessage(ServerPlayer player, String kind, JsonObject payload) {
         boolean dedicated = NpcManager.isDedicated(player);
         CompanionServerPolicy policy = CompanionServerPolicy.get();
+        if (kind.equals("ensure")) {
+            SNAPSHOT_WIRE.negotiate(player.connection, payload);
+            WayfellowNpcEntity npc = NpcManager.ensureWithoutSnapshot(player);
+            if (npc != null) {
+                try {
+                    applyOwnerSettings(player, npc, payload, dedicated, policy);
+                } finally {
+                    sendSnapshot(player, npc);
+                }
+            }
+            return;
+        }
         WayfellowNpcEntity npc = NpcManager.find(player);
         switch (kind) {
-            case "ensure" -> {
-                SNAPSHOT_WIRE.negotiate(player.connection, payload);
-                WayfellowNpcEntity ensured = NpcManager.ensure(player);
-                if (ensured != null) applyOwnerSettings(player, ensured, payload, dedicated, policy);
-            }
             case "set-food-reserve" -> {
                 if (!payload.has("count") || !payload.get("count").isJsonPrimitive()
                     || !payload.getAsJsonPrimitive("count").isNumber()) break;
@@ -294,8 +301,8 @@ public final class WayfellowNetwork {
             }
             case SnapshotWire.FULL -> {
                 SNAPSHOT_WIRE.negotiate(player.connection, payload);
-                if (npc == null) NpcManager.ensure(player);
-                else sendSnapshot(player, npc, true);
+                if (npc == null) npc = NpcManager.ensureWithoutSnapshot(player);
+                if (npc != null) sendSnapshot(player, npc, true);
             }
             case "run-task" -> {
                 if (npc == null) npc = NpcManager.ensure(player);
@@ -479,7 +486,6 @@ public final class WayfellowNetwork {
         if (wantedCreative && !mode.equals(requestedMode.trim().toLowerCase(java.util.Locale.ROOT))) {
             sendSpeech(player, "服务器不允许同伴使用创造模式材料，已按生存模式运行。");
         }
-        sendSnapshot(player, npc);
     }
 
     private static String stringOrNull(JsonObject object, String key) {

@@ -209,6 +209,12 @@ public final class NpcManager {
     }
 
     public static WayfellowNpcEntity ensure(ServerPlayer player) {
+        WayfellowNpcEntity npc = ensureWithoutSnapshot(player);
+        if (npc != null) WayfellowNetwork.sendSnapshot(player, npc);
+        return npc;
+    }
+
+    static WayfellowNpcEntity ensureWithoutSnapshot(ServerPlayer player) {
         WayfellowNpcEntity existing = find(player);
         if (existing == null && hasRememberedBackup(player)) {
             // Restoring an unloaded companion adds one to the server just like a new one.
@@ -221,7 +227,6 @@ public final class NpcManager {
             existing.tasks().onOwnerOnline();
             remember(player, existing);
             discardOwnedDuplicates(player, existing);
-            WayfellowNetwork.sendSnapshot(player, existing);
             return existing;
         }
         if (!mayAddCompanion(player)) return null;
@@ -240,7 +245,6 @@ public final class NpcManager {
         remember(player, created);
         discardOwnedDuplicates(player, created);
         WayfellowNetwork.sendSpeech(player, "我来了，" + player.getGameProfile().getName() + "。");
-        WayfellowNetwork.sendSnapshot(player, created);
         return created;
     }
 
