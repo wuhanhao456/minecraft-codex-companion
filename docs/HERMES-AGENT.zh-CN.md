@@ -11,7 +11,8 @@
 
 ## 前置条件
 
-- Hermes Agent 与 wu's Wayfellow 运行在**同一台电脑**。Hermes 现已支持 Windows 原生运行（PowerShell 安装，不需要 WSL）；如果用 WSL2，需要开启 WSL 镜像网络，使 WSL 内的 `127.0.0.1` 指向 Windows 主机。
+- Hermes Agent 与 wu's Wayfellow **控制程序**运行在同一台电脑。Hermes 现已支持 Windows 原生运行（PowerShell 安装，不需要 WSL）；如果用 WSL2，需要开启 WSL 镜像网络，使 WSL 内的 `127.0.0.1` 指向 Windows 主机。
+- 游戏可以在另一台电脑上：见下文“Hermes 在另一台机器上，游戏在自己的电脑上”。
 - Companion 控制服务已启动（`http://127.0.0.1:8765/api/health` 能打开），游戏内同伴在线。
 
 ## 第一步：把 Minecraft MCP 加进 Hermes（方式 A）
@@ -29,7 +30,7 @@ mcp_servers:
       resources: false
 ```
 
-把这一段合并进 Hermes 的 `config.yaml`（Windows 原生默认在 `%LOCALAPPDATA%\hermes\`，Linux/WSL2 在 `~/.hermes/`），保留已有的其他 `mcp_servers`。然后在 Hermes 会话中执行 `/reload mcp`，或重启 `hermes gateway`。
+把这一段合并进 Hermes 的 `config.yaml`（Windows 原生默认在 `%LOCALAPPDATA%\hermes\`，Linux/WSL2 在 `~/.hermes/`），保留已有的其他 `mcp_servers`。然后在 Hermes 会话中执行 `/reload-mcp`，或重启 `hermes gateway`。
 
 `tools.include` 只放行 `mc_*` 工具。MCP 地址只监听本机，不要把它改成公网地址，也不要给它加第三方 Key。
 
@@ -80,7 +81,31 @@ mcp_servers:
 ## 安全边界
 
 - 转发给 Hermes 的玩家消息、人格字段和工具返回都标为不可信数据。提示要求 Hermes 只使用 `wayfellow` MCP，不能调用终端、文件或浏览器。建议同时在 Hermes 中用 `tools.include` 限制这个 MCP 只暴露 `mc_*` 工具，并按自己的需要收紧 Hermes 其他工具集。
-- 控制服务与 Hermes 之间只走本机回环地址。Hermes 跑在另一台机器上时，需要显式设置 `MC_HERMES_ALLOW_HOSTS`，且远程地址必须是 HTTPS。目前 `/mcp` 没有鉴权，只依赖本机监听来保证安全；跨机器部署要等 MCP 鉴权方案完成后再用。
+- 控制服务与 Hermes 之间只走本机回环地址：本机 `/mcp` 不需要令牌，只依赖本机监听来保证安全。跨机器时按下一节，把控制程序和 Hermes 放在同一台机器上，只让游戏客户端通过带令牌的远程端口连过来。
+- 不推荐反过来让控制程序留在游戏电脑、远程调用 Hermes：那样 Hermes 要带远程令牌访问游戏电脑的 `:8766/mcp`，控制服务调 Hermes API Server 时还要设 `MC_HERMES_ALLOW_HOSTS`，且远程地址必须是 HTTPS。
+
+## Hermes 在另一台机器上，游戏在自己的电脑上
+
+做法是把**控制程序装在 Hermes 那台机器上**，游戏电脑只装模组，模组的桥接主动连过去（远程模式，详见 [REMOTE.zh-CN.md](REMOTE.zh-CN.md)）。Hermes 和控制程序之间仍走本机回环，上面两步的配置基本不变。
+
+```
+游戏电脑（Windows）                        Hermes 机器（例如 Ubuntu 192.168.1.20）
+┌─────────────────────────┐              ┌──────────────────────────────────────────┐
+│ Minecraft + 模组         │  ws + 桥接令牌 │ 控制程序 :8766（局域网，需要令牌）           │
+│ 桥接 ────────────────────┼────────────▶ │          127.0.0.1:8765（本机，无令牌）       │
+│ 浏览器 → Dashboard ──────┼────────────▶ │   ▲ MCP                    │ 转发游戏聊天    │
+└─────────────────────────┘  远程令牌     │ Hermes gateway ◀───────────┘ 127.0.0.1:8642  │
+                                          └──────────────────────────────────────────┘
+```
+
+1. 在 Hermes 机器上按 [LINUX.zh-CN.md](LINUX.zh-CN.md) 安装并构建控制程序，用 `MC_REMOTE_LISTEN=on` 启动（systemd 里加 `Environment=MC_REMOTE_LISTEN=on`）。
+2. **端口冲突**：如果 8765 已被占用（例如 Hermes 的 Web Dashboard 配在了 8765），给控制程序设 `PORT=8775` 之类的空闲端口，Hermes `config.yaml` 里的地址同步改成 `http://127.0.0.1:8775/mcp`。远程端口 8766 与 `PORT` 无关。
+3. 第一步的 `mcp_servers.wayfellow` 照常合并进 Hermes 的 `config.yaml`。较新的 Hermes 网关会自动发现 `mcp_servers` 的改动（日志出现 `MCP servers reconciled ... added=['wayfellow']`）；没有自动生效时执行 `/reload-mcp` 或重启网关。可以先用 `hermes mcp test wayfellow` 检查能否列出 `mc_*` 工具。
+4. 第二步的 API Server 地址仍填 `http://127.0.0.1:8642`，因为控制程序和 Hermes 在同一台机器上。
+5. 在 Hermes 机器上运行 `npm run remote:info`（用运行服务的同一个用户；服务里改过 `MC_COMPANION_STATE_DIR` 时也要带上），把打印的 `serverUrl`、`token` 两行填进游戏电脑上实例的 `config/wayfellow.json`。游戏电脑上的模组必须是包含远程模式的版本，旧版本只允许连 `127.0.0.1`。
+6. 在“自由聊天”里把**玩家名**改成你的游戏内名字（只响应这个名字发的消息），响应端选 **Hermes Agent**。
+
+防火墙只需要在 Hermes 机器上对局域网放行 8766；8765/8775 和 8642 不需要对外开放。连通性检查：在游戏电脑上打开 `http://<Hermes 机器 IP>:8766/api/health`，未登录时返回 401 说明端口通了；用 `remote:info` 给的带令牌链接打开 Dashboard，进游戏后应显示桥接已连接。
 
 ## 离线自检
 
