@@ -78,7 +78,7 @@ Windows 上不需要再运行控制程序。建议直接用 HMCL 启动游戏。
 ## 4. Dashboard 和 MCP
 
 - **Dashboard**：在 Windows 浏览器打开 `remote:info` 给的链接。令牌换成一个仅限该站点的 Cookie（HttpOnly、SameSite=Strict，30 天），地址栏里的令牌会被去掉。直接打开 `http://192.168.1.20:8766/` 会看到一个输入令牌的页面。
-- **AI 放在 Ubuntu 上**：Codex（`npx codex login --device-auth`）、Hermes、DSH 都按 LINUX 文档配置，它们连本机的 `127.0.0.1:8765/mcp`，不需要令牌。
+- **AI 放在 Ubuntu 上**：Codex（`npx codex login --device-auth`）、Hermes、DSH 都按 LINUX 文档配置，它们连本机的 `127.0.0.1:8765/mcp`，不需要令牌。8765 被别的程序占用时（例如 Hermes 的 Web Dashboard），用 `PORT=8775` 等空闲端口启动控制程序，AI 的 MCP 地址同步改端口；远程端口 8766 不受影响。Hermes 的完整步骤见 [HERMES-AGENT.zh-CN.md](HERMES-AGENT.zh-CN.md) 的“Hermes 在另一台机器上”。
 - **从 Windows 上的 MCP 客户端连过去**（可选）。Codex 的 `~/.codex/config.toml`：
 
   ```toml
