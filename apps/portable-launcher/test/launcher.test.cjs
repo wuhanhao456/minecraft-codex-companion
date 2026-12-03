@@ -231,7 +231,7 @@ test("service identity rejects every legacy or mismatched control service", () =
   };
   const exact = {
     ok: true,
-    service: "minecraft-codex-companion",
+    service: "wayfellow",
     ...expected,
     processId: 42,
     processInstanceId: "22222222-2222-4222-8222-222222222222",
@@ -249,7 +249,7 @@ test("service identity rejects every legacy or mismatched control service", () =
 
 test("Minecraft readiness requires the packaged bridge version and a real T delivery acknowledgement", () => {
   const connection = {
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     backend: "forge-1.20.1",
     bridgeVersion: "0.2.3",
     connected: true,
@@ -288,7 +288,7 @@ test("Minecraft readiness requires the packaged bridge version and a real T deli
       bridgeVersions: ["0.3.0"],
       connections: [{
         ...connection,
-        companionId: "codex-neoforge",
+        companionId: "wayfellow-neoforge",
         backend: "neoforge-1.21.1",
         bridgeVersion: "0.3.0",
       }],
@@ -303,7 +303,7 @@ test("Minecraft readiness requires the packaged bridge version and a real T deli
       bridgeVersions: ["development"],
       connections: [{
         ...connection,
-        companionId: "codex-neoforge",
+        companionId: "wayfellow-neoforge",
         backend: "neoforge-1.21.1",
         bridgeVersion: "development",
       }],
@@ -318,7 +318,7 @@ test("Minecraft readiness requires the packaged bridge version and a real T deli
         connection,
         {
           ...connection,
-          companionId: "codex-neoforge",
+          companionId: "wayfellow-neoforge",
           backend: "neoforge-1.21.1",
           bridgeVersion: "0.3.0",
         },
@@ -475,12 +475,12 @@ test("Antigravity MCP installation synchronizes every existing known profile con
   assert.equal(installed.configChanged, true);
   const central = JSON.parse(await fsp.readFile(centralPath, "utf8"));
   const runtime = JSON.parse(await fsp.readFile(runtimePath, "utf8"));
-  assert.deepEqual(central.mcpServers.minecraft_codex_companion, runtime.mcpServers.minecraft_codex_companion);
+  assert.deepEqual(central.mcpServers.wayfellow, runtime.mcpServers.wayfellow);
   assert.equal(central.userSetting, "keep-central");
   assert.equal(runtime.userSetting, "keep-runtime");
   assert.equal(await antigravityInstallationCurrent(config, payloadRoot, fixturePaths, environment), true);
 
-  runtime.mcpServers.minecraft_codex_companion.env.MC_COMPANION_URL = "http://127.0.0.1:18766";
+  runtime.mcpServers.wayfellow.env.MC_COMPANION_URL = "http://127.0.0.1:18766";
   await fsp.writeFile(runtimePath, `${JSON.stringify(runtime, null, 2)}\n`, "utf8");
   assert.equal(await antigravityInstallationCurrent(config, payloadRoot, fixturePaths, environment), false);
   await installAntigravity(config, payloadRoot, fixturePaths, environment);
@@ -804,10 +804,10 @@ test("bridge configuration applies the NPC name and imported skin", async (t) =>
   const bridge = JSON.parse(await fsp.readFile(bridgePath, "utf8"));
   assert.equal(bridge.name, "Luna");
   assert.equal(bridge.npcMaterialMode, "survival");
-  assert.equal(bridge.npcSkinPath, "config/minecraft-codex-companion-skin.png");
+  assert.equal(bridge.npcSkinPath, "config/wayfellow-skin.png");
   assert.equal(config.instanceMode, "direct-source");
   assert.equal(config.targetVersion, sourceVersion);
-  const installedSkin = path.join(target, "config", "minecraft-codex-companion-skin.png");
+  const installedSkin = path.join(target, "config", "wayfellow-skin.png");
   assert.deepEqual(await fsp.readFile(installedSkin), await fsp.readFile(reference));
   await configureBridge({ ...config, npcSkinMode: "default" }, state);
   assert.equal(fs.existsSync(installedSkin), true);
@@ -855,7 +855,7 @@ test("Antigravity merge preserves unrelated settings", () => {
   }, { command: "runtime-node", args: ["mcp-stdio.js"], env: { MC_COMPANION_URL: "http://127.0.0.1:8765" } });
   assert.equal(merged.theme, "dark");
   assert.equal(merged.mcpServers.existing.env.PRIVATE, "unchanged");
-  assert.equal(merged.mcpServers.minecraft_codex_companion.command, "runtime-node");
+  assert.equal(merged.mcpServers.wayfellow.command, "runtime-node");
 });
 
 test("Antigravity permissions add only the two companion tools and preserve policy", () => {
@@ -872,8 +872,8 @@ test("Antigravity permissions add only the two companion tools and preserve poli
   });
   assert.deepEqual(merged.userSettings.globalPermissionGrants.allow, [
     "mcp(existing/read_only)",
-    "mcp(minecraft_codex_companion/mc_submit_ai_decision)",
-    "mcp(minecraft_codex_companion/mc_chat)",
+    "mcp(wayfellow/mc_submit_ai_decision)",
+    "mcp(wayfellow/mc_chat)",
   ]);
   assert.deepEqual(merged.userSettings.globalPermissionGrants.ask, ["mcp(existing/ask)"]);
   assert.deepEqual(merged.userSettings.globalPermissionGrants.deny, ["mcp(existing/dangerous)"]);
@@ -942,7 +942,7 @@ test("native instance manager installs an isolated clone without PowerShell", as
   const sourceVersion = "Fixture-Forge-1.20.1";
   const targetVersion = `${sourceVersion}-Codex`;
   const source = path.join(files.minecraftRoot, "versions", sourceVersion);
-  const bridgeJar = path.join(files.root, "minecraft_codex_bridge-forge-1.20.1-test.jar");
+  const bridgeJar = path.join(files.root, "wayfellow-forge-1.20.1-test.jar");
   const baritoneJar = path.join(files.root, "baritone-api-forge-1.20.1-test.jar");
   await fsp.mkdir(path.join(source, "mods"), { recursive: true });
   await fsp.mkdir(path.join(source, "saves", "private-world"), { recursive: true });
@@ -973,7 +973,7 @@ test("native instance manager installs an isolated clone without PowerShell", as
   assert.equal(installed.id, targetVersion);
   assert.equal(installed.jar, targetVersion);
 
-  const nextBridge = path.join(files.root, "minecraft_codex_bridge-forge-1.20.1-next.jar");
+  const nextBridge = path.join(files.root, "wayfellow-forge-1.20.1-next.jar");
   await fsp.writeFile(nextBridge, "bridge-v2", "utf8");
   await assert.rejects(
     updateClone({
@@ -1019,7 +1019,7 @@ test("native instance manager installs and updates an isolated NeoForge clone", 
   const sourceVersion = "Fixture-1.21.1-NeoForge";
   const targetVersion = `${sourceVersion}-Codex`;
   const source = path.join(files.minecraftRoot, "versions", sourceVersion);
-  const bridgeJar = path.join(files.root, "minecraft_codex_bridge-neoforge-1.21.1-test.jar");
+  const bridgeJar = path.join(files.root, "wayfellow-neoforge-1.21.1-test.jar");
   await fsp.mkdir(path.join(source, "mods"), { recursive: true });
   await fsp.mkdir(path.join(source, "saves", "private-world"), { recursive: true });
   await fsp.writeFile(path.join(source, `${sourceVersion}.jar`), "minecraft", "utf8");
@@ -1047,7 +1047,7 @@ test("native instance manager installs and updates an isolated NeoForge clone", 
   assert.equal(fs.existsSync(path.join(target, "mods", "example-neoforge.jar")), true);
   assert.equal(fs.existsSync(path.join(target, "mods", path.basename(bridgeJar))), true);
 
-  const nextBridge = path.join(files.root, "minecraft_codex_bridge-neoforge-1.21.1-next.jar");
+  const nextBridge = path.join(files.root, "wayfellow-neoforge-1.21.1-next.jar");
   await fsp.writeFile(nextBridge, "neoforge-bridge-v2", "utf8");
   await updateClone({
     minecraftRoot: files.minecraftRoot,

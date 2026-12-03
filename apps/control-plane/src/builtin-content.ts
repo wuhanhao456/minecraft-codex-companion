@@ -1,6 +1,6 @@
 import type { BuildBlock, BuildPlanDraft, DeclarativeSkillDraft } from "@mc/protocol";
 
-export const BUILTIN_CONTENT_AUTHOR = "Minecraft Codex Companion contributors";
+export const BUILTIN_CONTENT_AUTHOR = "wu's Wayfellow contributors";
 export const BUILTIN_CONTENT_LICENSE = "CC0-1.0";
 export const BUILTIN_CONTENT_VERSION = "1.0.0";
 

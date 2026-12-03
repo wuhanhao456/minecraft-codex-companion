@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 const TERMINAL = new Set(["succeeded", "failed", "cancelled"]);
-const FIXTURE_TAG = "CodexAcceptanceRanchAnimal";
+const FIXTURE_TAG = "WayfellowAcceptanceRanchAnimal";
 export const RANCH_ACTOR_EVIDENCE = Object.freeze({
   actor: "ai-npc",
   playerGameplayAssistanceUsed: false,

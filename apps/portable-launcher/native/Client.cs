@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace MinecraftCodexCompanion
+namespace WusWayfellow
 {
     internal sealed class ModernTabControl : TabControl
     {
@@ -357,7 +357,7 @@ namespace MinecraftCodexCompanion
         internal CompanionClientForm(string endpoint, string session)
         {
             api = new LocalApiClient(endpoint, session);
-            Text = "Minecraft Codex Companion";
+            Text = "wu's Wayfellow";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(980, 700);
@@ -441,7 +441,7 @@ namespace MinecraftCodexCompanion
             brand.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Label title = new Label();
             headerTitle = title;
-            title.Text = "Minecraft Codex Companion";
+            title.Text = "wu's Wayfellow";
             title.ForeColor = Color.White;
             title.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
             title.AutoSize = true;
@@ -1399,7 +1399,7 @@ namespace MinecraftCodexCompanion
         {
             string message = error == null ? "未知错误" : error.Message;
             ShowFooter("错误：" + message);
-            MessageBox.Show(this, message, "Minecraft Codex Companion", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, message, "wu's Wayfellow", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void CopyPrompt()
@@ -1543,7 +1543,7 @@ namespace MinecraftCodexCompanion
 
     internal static class ClientProgram
     {
-        private const string ProductionMutexName = "Local\\MinecraftCodexCompanionClient";
+        private const string ProductionMutexName = "Local\\WusWayfellowClient";
 
         private static string ResolveMutexName()
         {
@@ -1610,7 +1610,7 @@ namespace MinecraftCodexCompanion
             string session = Environment.GetEnvironmentVariable("MC_COMPANION_CLIENT_SESSION");
             if (String.IsNullOrWhiteSpace(endpoint) || String.IsNullOrWhiteSpace(session))
             {
-                MessageBox.Show("请通过 MinecraftCodexCompanion.exe 启动独立客户端。", "Minecraft Codex Companion", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("请通过 WusWayfellow.exe 启动独立客户端。", "wu's Wayfellow", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 2;
             }
 
@@ -1619,7 +1619,7 @@ namespace MinecraftCodexCompanion
             {
                 if (!created)
                 {
-                    MessageBox.Show("Minecraft Codex Companion 独立客户端已经在运行。", "Minecraft Codex Companion", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("wu's Wayfellow 独立客户端已经在运行。", "wu's Wayfellow", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
 
@@ -1632,7 +1632,7 @@ namespace MinecraftCodexCompanion
                 }
                 catch (Exception error)
                 {
-                    MessageBox.Show(error.Message, "Minecraft Codex Companion", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(error.Message, "wu's Wayfellow", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 1;
                 }
             }

@@ -16,7 +16,7 @@ const server = createMinecraftMcpServer(new HttpControlClient(controlUrl, proces
 const transport = new StdioServerTransport();
 
 await server.connect(transport as unknown as Transport);
-console.error(redactSensitiveText(`Minecraft Codex Companion MCP connected to ${controlUrl}`));
+console.error(redactSensitiveText(`wu's Wayfellow MCP connected to ${controlUrl}`));
 
 // Keep a small, secret-free capability snapshot so the desktop client can
 // distinguish a normal tool-only MCP host from one that can service

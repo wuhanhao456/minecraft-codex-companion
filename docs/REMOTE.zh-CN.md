@@ -53,7 +53,7 @@ npm run remote:info
 ```
 服务器地址：192.168.1.20（端口 8766）
 
-1. 游戏电脑：把下面两行填进游戏实例的 config/minecraft-codex-companion.json，保存后游戏会自动重连：
+1. 游戏电脑：把下面两行填进游戏实例的 config/wayfellow.json，保存后游戏会自动重连：
    "serverUrl": "ws://192.168.1.20:8766/bridge",
    "token": "（桥接令牌）",
 
@@ -69,7 +69,7 @@ npm run remote:info
 
 ## 3. Windows：让游戏连过去
 
-1. 找到游戏实例的 `config/minecraft-codex-companion.json`（HMCL 开了版本隔离时在 `.minecraft/versions/<实例名>/config/` 下）。没有这个文件就先进一次游戏再退出。
+1. 找到游戏实例的 `config/wayfellow.json`（HMCL 开了版本隔离时在 `.minecraft/versions/<实例名>/config/` 下）。没有这个文件就先进一次游戏再退出。
 2. 把 `serverUrl` 和 `token` 两行换成 `remote:info` 打印的内容，保存。游戏开着也可以改，桥接会自动重连。
 3. 进游戏。Dashboard 显示桥接已连接，按 T 说话就会走 Ubuntu 上的 AI。
 
@@ -103,7 +103,7 @@ Windows 上不需要再运行控制程序。建议直接用 HMCL 启动游戏。
 | `:8766/bridge`（游戏桥接） | 局域网 | 桥接令牌 `bridge-token.txt`，在 hello 消息里校验 |
 | `:8766` 其他一切：Dashboard、`/api/*`、`/api/events`、`/mcp` | 局域网 | 远程令牌 `remote-token.txt`：`Authorization: Bearer`、`X-MC-Token` 请求头或登录后的 Cookie |
 
-- 两个令牌都是首次启动时随机生成的 64 位十六进制串，保存在状态目录（默认 `~/.local/share/MinecraftCodexCompanion`），权限 600。也可以用 `MC_BRIDGE_TOKEN`、`MC_REMOTE_TOKEN` 指定（远程令牌至少 24 个字符）。
+- 两个令牌都是首次启动时随机生成的 64 位十六进制串，保存在状态目录（默认 `~/.local/share/WusWayfellow`），权限 600。也可以用 `MC_BRIDGE_TOKEN`、`MC_REMOTE_TOKEN` 指定（远程令牌至少 24 个字符）。
 - 桥接令牌只能冒充游戏客户端，不能调用控制接口；远程令牌等于完整控制权（下任务、改 AI 设置），只给自己用。
 - 换令牌：停掉控制程序，删掉对应的 `.txt`，再启动并重新运行 `remote:info`。
 - 远程连接上控制程序每 30 秒发一次心跳，网线拔掉或路由器断开后，双方会在 1 到 1.5 分钟内发现，游戏端随后自动重连。

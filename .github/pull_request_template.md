@@ -1,24 +1,25 @@
-## Summary
+## What changes for players
 
-Describe the player-visible problem and the behavior implemented by this pull request.
+Describe what a player will notice, and why.
 
 ## Scope
 
 - Minecraft version / loader:
-- AI entry point or task chain:
-- User-facing documentation changed:
+- AI entry or task chain:
+- Docs updated:
 
-## Validation
+## Checks
 
-- [ ] I ran the affected tests and included their results below.
-- [ ] I ran `npm run typecheck` when TypeScript was changed.
-- [ ] I added or updated a deterministic regression test for behavior changes.
-- [ ] I used an isolated instance and disposable world for any live Minecraft test.
-- [ ] I did not add API keys, private endpoints, account data, machine paths, conversations, runtime state, logs, screenshots, worlds, or unrelated local files.
-- [ ] Third-party content has a recorded source, license, and permission to redistribute.
+- [ ] I ran the affected tests and pasted the results below.
+- [ ] I ran `npm run typecheck` if TypeScript changed.
+- [ ] Behavior changes come with a deterministic regression test.
+- [ ] Any live test used a separate instance and a throwaway world.
+- [ ] No API keys, private endpoints, account data, machine paths, conversations, runtime state, logs, screenshots, worlds or unrelated files are included.
+- [ ] Third-party content has a recorded source and a license that allows redistribution, and is listed in `NOTICE.md`.
+- [ ] I agree that my contribution is licensed under the project license (PolyForm Noncommercial 1.0.0).
 
 ### Test results
 
 ```text
-Add concise command results here. Remove local paths and sensitive data.
+Paste short command results here, without local paths or sensitive data.
 ```

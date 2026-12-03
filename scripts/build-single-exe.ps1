@@ -12,10 +12,10 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $portableBuildRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot "build\portable"))
-$portableRoot = [System.IO.Path]::GetFullPath((Join-Path $portableBuildRoot "MinecraftCodexCompanion-Portable"))
+$portableRoot = [System.IO.Path]::GetFullPath((Join-Path $portableBuildRoot "WusWayfellow-Portable"))
 $singleBuildRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot "build\single-exe"))
 $systemTempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-$targetName = "MinecraftCodexCompanion-Setup.exe"
+$targetName = "WusWayfellow-Setup.exe"
 
 function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
@@ -248,7 +248,7 @@ function Write-PayloadIndex([object[]]$Entries, [string]$PackageId, [string]$Des
     $index = [ordered]@{
         format = 1
         packageId = $PackageId
-        targetExecutable = 'MinecraftCodexCompanion.exe'
+        targetExecutable = 'WusWayfellow.exe'
         privacy = [ordered]@{
             containsApiKeys = $false
             containsBaseUrlConfiguration = $false
@@ -440,14 +440,14 @@ if ($AllowTestPayload) {
     Assert-PathUnder $OutputRoot $systemTempRoot 'Test output root'
 } else {
     Assert-PathUnder $PayloadRoot $portableBuildRoot 'Production payload root'
-    Assert-True ((Split-Path -Leaf $PayloadRoot) -eq 'MinecraftCodexCompanion-Portable') "Production payload must use the fixed portable staging directory name."
+    Assert-True ((Split-Path -Leaf $PayloadRoot) -eq 'WusWayfellow-Portable') "Production payload must use the fixed portable staging directory name."
     Assert-PathUnder $OutputRoot $singleBuildRoot 'Single-EXE output root'
 }
 
 Assert-True (Test-Path -LiteralPath $PayloadRoot -PathType Container) "Payload root does not exist: $PayloadRoot"
 Assert-CleanPayload $PayloadRoot
 Assert-PortableManifest $PayloadRoot
-$targetLauncher = Join-Path $PayloadRoot 'MinecraftCodexCompanion.exe'
+$targetLauncher = Join-Path $PayloadRoot 'WusWayfellow.exe'
 Assert-True (Test-Path -LiteralPath $targetLauncher -PathType Leaf) "Payload launcher is missing: $targetLauncher"
 
 $entries = @(New-PayloadEntries $PayloadRoot)
@@ -497,8 +497,8 @@ try {
         '/reference:System.Windows.Forms.dll',
         '/reference:System.IO.Compression.dll',
         '/reference:System.IO.Compression.FileSystem.dll',
-        "/resource:$indexPath,MinecraftCodexCompanion.SingleExe.PayloadIndex,private",
-        "/resource:$archivePath,MinecraftCodexCompanion.SingleExe.PayloadArchive,private",
+        "/resource:$indexPath,WusWayfellow.SingleExe.PayloadIndex,private",
+        "/resource:$archivePath,WusWayfellow.SingleExe.PayloadArchive,private",
         "/out:$compiledPath",
         $programSource,
         $assemblySource
@@ -565,11 +565,11 @@ try {
         payloadArchiveSha256 = $archiveHash
         installation = [ordered]@{
             scope = 'current-user'
-            root = '%LOCALAPPDATA%/MinecraftCodexCompanion/Application'
+            root = '%LOCALAPPDATA%/WusWayfellow/Application'
             atomicReleases = $true
             verifiesEveryFile = $true
             preservesUnknownFiles = $true
-            launches = 'MinecraftCodexCompanion.exe'
+            launches = 'WusWayfellow.exe'
         }
         privacy = [ordered]@{
             containsApiKeys = $false

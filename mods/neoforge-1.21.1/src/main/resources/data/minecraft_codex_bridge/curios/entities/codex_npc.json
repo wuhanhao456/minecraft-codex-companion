@@ -1,4 +1,0 @@
-{
-  "entities": ["minecraft_codex_bridge:codex_npc"],
-  "slots": ["head", "necklace", "back", "body", "bracelet", "hands", "ring", "belt", "charm", "curio"]
-}

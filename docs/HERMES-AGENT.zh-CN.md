@@ -11,7 +11,7 @@
 
 ## 前置条件
 
-- Hermes Agent 与 Minecraft Codex Companion 运行在**同一台电脑**。Hermes 现已支持 Windows 原生运行（PowerShell 安装，不需要 WSL）；如果用 WSL2，需要开启 WSL 镜像网络，使 WSL 内的 `127.0.0.1` 指向 Windows 主机。
+- Hermes Agent 与 wu's Wayfellow 运行在**同一台电脑**。Hermes 现已支持 Windows 原生运行（PowerShell 安装，不需要 WSL）；如果用 WSL2，需要开启 WSL 镜像网络，使 WSL 内的 `127.0.0.1` 指向 Windows 主机。
 - Companion 控制服务已启动（`http://127.0.0.1:8765/api/health` 能打开），游戏内同伴在线。
 
 ## 第一步：把 Minecraft MCP 加进 Hermes（方式 A）
@@ -20,7 +20,7 @@
 
 ```yaml
 mcp_servers:
-  minecraft_codex_companion:
+  wayfellow:
     url: "http://127.0.0.1:8765/mcp"
     timeout: 120
     tools:
@@ -79,7 +79,7 @@ mcp_servers:
 
 ## 安全边界
 
-- 转发给 Hermes 的玩家消息、人格字段和工具返回都标为不可信数据。提示要求 Hermes 只使用 `minecraft_codex_companion` MCP，不能调用终端、文件或浏览器。建议同时在 Hermes 中用 `tools.include` 限制这个 MCP 只暴露 `mc_*` 工具，并按自己的需要收紧 Hermes 其他工具集。
+- 转发给 Hermes 的玩家消息、人格字段和工具返回都标为不可信数据。提示要求 Hermes 只使用 `wayfellow` MCP，不能调用终端、文件或浏览器。建议同时在 Hermes 中用 `tools.include` 限制这个 MCP 只暴露 `mc_*` 工具，并按自己的需要收紧 Hermes 其他工具集。
 - 控制服务与 Hermes 之间只走本机回环地址。Hermes 跑在另一台机器上时，需要显式设置 `MC_HERMES_ALLOW_HOSTS`，且远程地址必须是 HTTPS。目前 `/mcp` 没有鉴权，只依赖本机监听来保证安全；跨机器部署要等 MCP 鉴权方案完成后再用。
 
 ## 离线自检

@@ -109,7 +109,7 @@ export class BridgeSession {
     if (command.type === "emergency-stop") {
       this.#active?.controller.abort(new Error("Emergency stop"));
       this.#runner.stopAll();
-      if (command.disconnect) this.#bot.quit("Minecraft Codex Companion emergency stop");
+      if (command.disconnect) this.#bot.quit("wu's Wayfellow emergency stop");
       return;
     }
     if (command.type !== "run-task" || !command.task?.id) return;

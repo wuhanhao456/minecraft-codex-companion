@@ -1,7 +1,7 @@
 # Merge into Hermes config.yaml (Windows native: %LOCALAPPDATA%\hermes\config.yaml; Linux/WSL2: ~/.hermes/config.yaml).
 # Keep your other mcp_servers entries. Then run `/reload mcp` or restart `hermes gateway`.
 mcp_servers:
-  minecraft_codex_companion:
+  wayfellow:
     url: "http://127.0.0.1:8765/mcp"
     timeout: 120
     tools:

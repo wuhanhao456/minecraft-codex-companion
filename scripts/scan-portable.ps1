@@ -48,7 +48,7 @@ function Get-AbsoluteInputPath([string]$Value, [string]$BasePath) {
 }
 
 if (-not $ArtifactRoot) {
-    $ArtifactRoot = Join-Path $projectRoot "build\portable\MinecraftCodexCompanion-Portable"
+    $ArtifactRoot = Join-Path $projectRoot "build\portable\WusWayfellow-Portable"
 }
 $ArtifactRoot = [System.IO.Path]::GetFullPath($ArtifactRoot)
 $manifestPath = Join-Path $ArtifactRoot "portable-manifest.json"
@@ -57,7 +57,7 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
 }
 
 $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
-$archivePath = Join-Path (Split-Path -Parent $ArtifactRoot) "MinecraftCodexCompanion-Portable-win-x64.zip"
+$archivePath = Join-Path (Split-Path -Parent $ArtifactRoot) "WusWayfellow-Portable-win-x64.zip"
 if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
     throw "Portable archive not found: $archivePath"
 }
@@ -135,10 +135,10 @@ $signatureReport = @($executables | ForEach-Object {
     [ordered]@{
         path = $relative
         firstParty = $relative -in @(
-            'MinecraftCodexCompanion.exe',
-            'runtime/MinecraftCodexClient.exe',
-            'runtime/MinecraftCodexPicker.exe',
-            'runtime/MinecraftCodexSecret.exe'
+            'WusWayfellow.exe',
+            'runtime/WusWayfellowClient.exe',
+            'runtime/WusWayfellowPicker.exe',
+            'runtime/WusWayfellowSecret.exe'
         )
         status = $signatureStatus
         signer = $signer

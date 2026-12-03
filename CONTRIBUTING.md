@@ -1,51 +1,51 @@
-# Contributing to Minecraft Codex Companion
+# Contributing to wu's Wayfellow
 
 [简体中文](CONTRIBUTING.zh-CN.md)
 
-Thank you for helping improve the Minecraft AI NPC companion, Forge bridge, local MCP service, AgentKit, documentation, translations, or compatibility adapters.
+Bug fixes, new companion abilities, modpack adapters, documentation and translations are all welcome.
 
-## Before opening an issue
+## License of contributions
 
-1. Search existing issues and discussions.
-2. Reproduce the problem with the latest release in an isolated HMCL instance and a disposable world when possible.
-3. Remove API keys, Base URLs, account data, local absolute paths, conversation text, logs, screenshots, and world files that are not required to explain the problem.
-4. Use Discussions for setup questions and an issue form for reproducible bugs or scoped feature requests.
+The project is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). By sending a pull request you agree that your contribution is published under that license, and that the maintainer may also license it to others on other terms (for example a separate commercial license). Do not send code you cannot license that way.
+
+Third-party material (code, models, textures, blueprints, skills, JARs) may only be added when its license allows redistribution. Record its source, version, license and SHA-256 next to the files, and add it to [NOTICE.md](NOTICE.md). Optional mods the companion supports, such as dragon or magic mods, are integrated, never bundled.
+
+## Reporting a problem
+
+1. Search the existing issues first.
+2. If you can, reproduce it with the latest release in a separate instance and a throwaway world.
+3. Leave out API keys, endpoints, account data, local paths, conversation text, full logs, screenshots and worlds unless a short redacted excerpt is essential.
+4. Use the issue forms. Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## Development setup
 
-The main source workflow requires Node.js 24+, PowerShell 5.1+, Java 17 for Forge 1.20.1, and Java 21 only for the optional NeoForge 1.21.1 build.
+You need Node.js 24+. The NeoForge 1.21.1 mod builds with Java 21; the Forge 1.20.1 mod with Java 17. The Windows packaging and live scripts need PowerShell 5.1+; on Linux, see [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md).
 
 ```powershell
 npm install
 npm run build
 npm run typecheck
+npm run build:neoforge
 ```
 
-Create a focused branch, keep changes small, and describe the user-visible behavior rather than only the implementation.
+Keep each branch focused, and describe the change in terms of what a player sees.
 
-## Testing expectations
+## Tests to run
 
-- Documentation-only changes: verify links, Markdown rendering, English/Chinese navigation, and privacy wording.
-- TypeScript changes: run the affected workspace tests plus `npm run typecheck`.
-- Installer changes: run `npm run test:single-exe`; release candidates must also pass the package integrity and local antivirus gates.
-- Forge behavior changes: run the Forge tests and document any live disposable-world acceptance performed.
-- Task-chain changes: add a deterministic regression test for parsing, prerequisites, interruption, persistence, or delivery as appropriate.
+| You changed | Run |
+| --- | --- |
+| Docs only | Check links, Markdown rendering and the English/Chinese cross-links |
+| TypeScript | The affected workspace tests and `npm run typecheck` (on Linux: `npm run test:linux`) |
+| The NeoForge or Forge mod | That module's `gradlew build`, plus notes on any live test in a throwaway world |
+| The installer or packaging | `npm run test:single-exe`; release candidates must also pass the package and antivirus gates |
+| A task chain | Deterministic regression tests for parsing, prerequisites, interruption, persistence or delivery, whichever apply |
 
-## Privacy and dependency rules
+## Privacy and safety rules
 
-- Never commit an API key, token, cookie, account file, private Base URL profile, machine-specific absolute path, conversation, runtime state, log, screenshot, or Minecraft world.
-- Do not add third-party mod JARs without explicit redistribution permission and a recorded source, license, and SHA-256. Book of Dragons and Saints Dragons are integrations, not bundled dependencies.
-- External Skills, MCP metadata, blueprints, skins, and libraries must have a clear source and compatible license.
-- Do not weaken loopback-only defaults, redaction, path boundaries, permission checks, or task validation to make a test pass.
+- Never commit API keys, tokens, cookies, account files, private endpoint profiles, local paths, conversations, runtime state, logs, screenshots or worlds.
+- Do not weaken the loopback-only defaults, redaction, path checks, permission checks or task validation to make a test pass.
+- External skills, MCP metadata, blueprints, skins and libraries need a clear source and a compatible license.
 
 ## Pull requests
 
-A pull request should include:
-
-- the problem and intended behavior;
-- the affected Minecraft version, loader, AI entry point, or task chain;
-- tests run and their results;
-- documentation updates for user-visible changes;
-- confirmation that no sensitive or unrelated local files were added.
-
-Report vulnerabilities according to [SECURITY.md](SECURITY.md), not in a public issue or pull request.
+Explain the problem and the expected behavior, the Minecraft version, loader, AI entry or task chain affected, the tests you ran and their results, and which docs you updated.

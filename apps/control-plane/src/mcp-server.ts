@@ -74,6 +74,7 @@ const tacticalSnapshotSchema = worldSnapshotSchema.pick({
   npcDowned: true,
   stance: true,
   status: true,
+  markedTargets: true,
 });
 const goalSummarySchema = goalRecordSchema.pick({
   id: true,
@@ -133,10 +134,12 @@ async function waitForChatMessages(
 
 export function createMinecraftMcpServer(control: MinecraftControlApi): McpServer {
   const server = new McpServer({
-    name: "minecraft-codex-companion",
+    name: "wayfellow",
     version: "0.1.6",
   }, {
     instructions: "Start with mc_get_context to select a connected companion and inspect its situation. "
+      + "snapshot.markedTargets lists blocks and entities the player marked in game (#1, #2, newest last); "
+      + "when the player says this/that/the marked chest, use those coordinates and entity UUIDs. "
       + "Use the same explicit owner for the lease and subsequent mutations. Use mc_submit_goal and "
       + "mc_advance_goal for multi-step work, or mc_assign_task for one typed action. "
       + "Tasks run in Minecraft after the tool returns. Use mc_wait_task only when a dependent "
@@ -159,7 +162,7 @@ export function createMinecraftMcpServer(control: MinecraftControlApi): McpServe
 
   server.registerTool("mc_get_context", {
     title: "Get compact Minecraft companion context",
-    description: "Start here. Returns companion IDs, connection status, capabilities and lease owners. With an explicit companionId or exactly one connected companion, includes its live position, vitals, active task ID, nearby entities, and optional inventory counts. Use mc_observe for full detail, equipment, and item transaction evidence.",
+    description: "Start here. Returns companion IDs, connection status, capabilities and lease owners. With an explicit companionId or exactly one connected companion, includes its live position, vitals, active task ID, nearby entities, optional inventory counts, and markedTargets (blocks/entities the player marked in game with the companion key; ‘this/that/#2’ in player chat refers to them). Use mc_observe for full detail, equipment, and item transaction evidence.",
     inputSchema: {
       companionId: z.string().min(1).optional(),
       entityLimit: z.number().int().min(0).max(24).default(8),

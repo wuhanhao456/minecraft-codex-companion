@@ -17,7 +17,7 @@ const {
   updateClone,
 } = require("./instance-manager.cjs");
 
-const APP_NAME = "Minecraft Codex Companion";
+const APP_NAME = "wu's Wayfellow";
 const DEFAULT_PORT = 8765;
 const DEFAULT_COMPANION_NAME = "Codex";
 const SERVICE_PROTOCOL_VERSION = 2;
@@ -59,7 +59,7 @@ function resolvePayloadRoot() {
 function resolveStateDirectory(environment = process.env) {
   if (environment.MC_COMPANION_STATE_DIR) return path.resolve(environment.MC_COMPANION_STATE_DIR);
   const base = environment.LOCALAPPDATA || path.join(os.homedir(), ".local", "share");
-  return path.join(base, "MinecraftCodexCompanion");
+  return path.join(base, "WusWayfellow");
 }
 
 function environmentHome(environment = process.env) {
@@ -474,7 +474,7 @@ async function syncNpcSkin(config, stateDirectory) {
   const destination = path.join(
     gameDirectory,
     "config",
-    "minecraft-codex-companion-skin.png",
+    "wayfellow-skin.png",
   );
   if (config.npcSkinMode !== "custom") {
     // A direct source instance belongs to the player. Never delete a skin
@@ -641,11 +641,11 @@ function payloadPaths(payloadRoot) {
   return {
     manifest: path.join(payloadRoot, "portable-manifest.json"),
     node: path.join(payloadRoot, "runtime", "node.exe"),
-    client: path.join(payloadRoot, "runtime", "MinecraftCodexClient.exe"),
-    picker: path.join(payloadRoot, "runtime", "MinecraftCodexPicker.exe"),
-    secretHelper: path.join(payloadRoot, "runtime", "MinecraftCodexSecret.exe"),
-    hmclLauncher: path.join(payloadRoot, "runtime", "MinecraftCodexHmclLauncher.exe"),
-    windowFocusAgent: path.join(payloadRoot, "runtime", "MinecraftCodexWindowFocusAgent.jar"),
+    client: path.join(payloadRoot, "runtime", "WusWayfellowClient.exe"),
+    picker: path.join(payloadRoot, "runtime", "WusWayfellowPicker.exe"),
+    secretHelper: path.join(payloadRoot, "runtime", "WusWayfellowSecret.exe"),
+    hmclLauncher: path.join(payloadRoot, "runtime", "WusWayfellowHmclLauncher.exe"),
+    windowFocusAgent: path.join(payloadRoot, "runtime", "WusWayfellowWindowFocusAgent.jar"),
     launcherSource: path.join(payloadRoot, "apps", "portable-launcher", "src", "launcher.cjs"),
     instanceManager: path.join(payloadRoot, "apps", "portable-launcher", "src", "instance-manager.cjs"),
     controlServer: path.join(payloadRoot, "apps", "control-plane", "dist", "server.js"),
@@ -807,7 +807,7 @@ async function installDirectSource(config, payloadPathsResult, source, stateDire
     : payloadPathsResult.forgeBridgeJar;
   const definition = source.definition;
   const allBridgeNames = fs.readdirSync(modsDirectory).filter((name) => (
-    /^minecraft_codex_bridge-(?:forge|neoforge)-.+\.jar$/iu.test(name)
+    /^wayfellow-(?:forge|neoforge)-.+\.jar$/iu.test(name)
   ));
   const foreignBridgeNames = allBridgeNames.filter((name) => !definition.bridgePattern.test(name));
   if (foreignBridgeNames.length > 0) {
@@ -875,7 +875,7 @@ function remoteBridgeEndpoint(existing) {
 async function configureBridge(config, stateDirectory) {
   const token = await getOrCreateBridgeToken(stateDirectory);
   const instancePath = await runtimeGameDirectory(config, stateDirectory);
-  const configPath = path.join(instancePath, "config", "minecraft-codex-companion.json");
+  const configPath = path.join(instancePath, "config", "wayfellow.json");
   const existing = await readJsonIfPresent(configPath, {});
   const sourceJsonPath = path.join(
     config.minecraftRoot,
@@ -911,7 +911,7 @@ async function configureBridge(config, stateDirectory) {
     npcMaterialMode: ["survival", "creative", "owner"].includes(existing?.npcMaterialMode)
       ? existing.npcMaterialMode
       : "survival",
-    npcSkinPath: "config/minecraft-codex-companion-skin.png",
+    npcSkinPath: "config/wayfellow-skin.png",
   };
   await syncNpcSkin(config, stateDirectory);
   await writeJsonAtomic(configPath, bridgeConfig);
@@ -1047,7 +1047,7 @@ function httpJson(url, options = {}) {
 async function probeService(port) {
   try {
     const health = await httpJson(`http://127.0.0.1:${port}/api/health`, { timeout: 10_000 });
-    if (health && health.ok && health.service === "minecraft-codex-companion") {
+    if (health && health.ok && health.service === "wayfellow") {
       return { occupied: true, health };
     }
     return { occupied: true, error: "端口被其他程序占用" };
@@ -1088,7 +1088,7 @@ function classifyServiceHealth(health, expectedIdentity = null) {
       ? "检测到无法验证身份的旧控制服务"
       : installationMatches
         ? "检测到同一安装的旧版本控制服务"
-        : "端口属于另一个 Minecraft Codex Companion 安装",
+        : "端口属于另一个 wu's Wayfellow 安装",
   };
 }
 
@@ -1396,7 +1396,7 @@ function mergeAntigravityConfig(existing, entry) {
   const servers = root.mcpServers && typeof root.mcpServers === "object" && !Array.isArray(root.mcpServers)
     ? { ...root.mcpServers }
     : {};
-  servers.minecraft_codex_companion = entry;
+  servers.wayfellow = entry;
   return { ...root, mcpServers: servers };
 }
 
@@ -1409,8 +1409,8 @@ function expectedAntigravityMcpEntry(config, paths) {
 }
 
 const ANTIGRAVITY_MCP_PERMISSION_RULES = Object.freeze([
-  "mcp(minecraft_codex_companion/mc_submit_ai_decision)",
-  "mcp(minecraft_codex_companion/mc_chat)",
+  "mcp(wayfellow/mc_submit_ai_decision)",
+  "mcp(wayfellow/mc_chat)",
 ]);
 
 function resolveAntigravityPermissionConfigPath(mcpConfigPath) {
@@ -1510,7 +1510,7 @@ async function antigravityInstallationCurrent(config, payloadRoot, resolvePaths 
     const configPaths = synchronizedAntigravityConfigPaths(config.antigravityConfigPath, environment);
     for (const configPath of configPaths) {
       const existing = await readJsonIfPresent(configPath, null);
-      const installedEntry = existing?.mcpServers?.minecraft_codex_companion;
+      const installedEntry = existing?.mcpServers?.wayfellow;
       if (!isDeepStrictEqual(installedEntry, expectedAntigravityMcpEntry(config, paths))) return false;
     }
     const permissionConfigPaths = uniqueResolvedPaths(
@@ -1622,7 +1622,7 @@ async function runtimeBridgeHealthy(config, payloadRoot, stateDirectory, request
 }
 
 async function picker(payloadRoot, kind, currentPath) {
-  const pickerPath = path.join(payloadRoot, "runtime", "MinecraftCodexPicker.exe");
+  const pickerPath = path.join(payloadRoot, "runtime", "WusWayfellowPicker.exe");
   if (!fs.existsSync(pickerPath)) throw new Error("便携包缺少原生路径选择器");
   const outputPath = path.join(os.tmpdir(), `minecraft-codex-picker-${crypto.randomUUID()}.txt`);
   try {
@@ -1652,7 +1652,7 @@ async function picker(payloadRoot, kind, currentPath) {
 function companionPrompt() {
   return [
     "这是自动触发不可用时的手动备用方式。保留并使用你当前已经设定的人格，进入 Minecraft 长期陪玩模式。",
-    "持续调用 minecraft_codex_companion MCP 的 mc_list_chat_messages，首次 afterSequence=0，之后使用上次返回的 nextSequence，waitSeconds=30。",
+    "持续调用 wayfellow MCP 的 mc_list_chat_messages，首次 afterSequence=0，之后使用上次返回的 nextSequence，waitSeconds=30。",
     "收到玩家消息后，根据内容聊天或调用 Minecraft 工具执行任务。凡是要让玩家看到的话，包括人格闲聊、开始提示、进度、失败说明和最终回答，都必须调用 mc_chat 发进游戏；只写在反重力对话窗口里的文字玩家看不到。",
     "同一段话只调用一次 mc_chat，不要重复发送。任务完成后继续长轮询，直到我明确让你停止。",
   ].join("\n");
@@ -2078,7 +2078,7 @@ function createServer(options = {}) {
 }
 
 function startNativeClient(payloadRoot, endpoint, sessionToken, onExit) {
-  const clientPath = path.join(payloadRoot, "runtime", "MinecraftCodexClient.exe");
+  const clientPath = path.join(payloadRoot, "runtime", "WusWayfellowClient.exe");
   if (!fs.existsSync(clientPath)) throw new Error("便携包缺少原生独立客户端");
   const child = spawn(clientPath, [], {
     cwd: payloadRoot,

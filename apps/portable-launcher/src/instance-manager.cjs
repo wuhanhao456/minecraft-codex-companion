@@ -14,17 +14,17 @@ const LOADER_DEFINITIONS = Object.freeze({
   forge: Object.freeze({
     id: "forge",
     backend: "forge-1.20.1",
-    bridgePattern: /^minecraft_codex_bridge-forge-1\.20\.1-[^/\\]+\.jar$/iu,
+    bridgePattern: /^wayfellow-forge-1\.20\.1-[^/\\]+\.jar$/iu,
     bridgeLabel: "Forge 1.20.1",
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     baritonePattern: /^baritone-api-forge-1\.20\.1-[^/\\]+\.jar$/iu,
   }),
   neoforge: Object.freeze({
     id: "neoforge",
     backend: "neoforge-1.21.1",
-    bridgePattern: /^minecraft_codex_bridge-neoforge-1\.21\.1-[^/\\]+\.jar$/iu,
+    bridgePattern: /^wayfellow-neoforge-1\.21\.1-[^/\\]+\.jar$/iu,
     bridgeLabel: "NeoForge 1.21.1",
-    companionId: "codex-neoforge",
+    companionId: "wayfellow-neoforge",
     baritonePattern: null,
   }),
 });
@@ -179,7 +179,7 @@ async function installClone(options) {
       await copyDirectory(path.join(sourcePath, name), path.join(targetPath, name));
     }
     await copyDirectory(path.join(sourcePath, "mods"), path.join(targetPath, "mods"), {
-      exclude: (name) => /^minecraft_codex_bridge-.*\.jar$/iu.test(name) || /baritone.*\.jar$/iu.test(name),
+      exclude: (name) => /^wayfellow-.*\.jar$/iu.test(name) || /baritone.*\.jar$/iu.test(name),
     });
     for (const name of ["options.txt", "optionsshaders.txt", "servers.dat", "log4j2.xml", "modpack.cfg", "modrinth.index.json"]) {
       const source = path.join(sourcePath, name);
@@ -240,7 +240,7 @@ async function updateClone(options) {
 
   const mods = path.join(instancePath, "mods");
   await fsp.mkdir(mods, { recursive: true });
-  const oldNames = (await fsp.readdir(mods)).filter((name) => /^minecraft_codex_bridge-.*\.jar$/iu.test(name));
+  const oldNames = (await fsp.readdir(mods)).filter((name) => /^wayfellow-.*\.jar$/iu.test(name));
   const stamp = new Date().toISOString().replace(/[:.]/gu, "-");
   const backup = path.join(instancePath, "bridge-backups", stamp);
   if (oldNames.length) await fsp.mkdir(backup, { recursive: true });

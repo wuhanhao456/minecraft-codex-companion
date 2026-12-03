@@ -13,7 +13,7 @@ const settings = () => chatSettingsSchema.parse({
   updatedAt: new Date().toISOString(),
 });
 const event = (changes: Partial<GameEvent> = {}): GameEvent => ({
-  type: "game-event", companionId: "codex-sim", messageId: randomUUID(),
+  type: "game-event", companionId: "wayfellow-sim", messageId: randomUUID(),
   kind: "death", playerName: "Crow", message: "Crow 摔死了", at: new Date().toISOString(), ...changes,
 });
 
@@ -198,7 +198,7 @@ describe("game event reactions", () => {
       control, antigravity: { trigger }, codex: { startThread: () => ({ id: null, run: vi.fn(), runWithPolicy }) },
     });
     expect(runWithPolicy).toHaveBeenCalledWith(expect.stringContaining("不是玩家指令"), expect.anything(), { toolPolicy: "none", tokenBudget: 512 });
-    expect(sendChat).toHaveBeenCalledWith("codex-sim", "恭喜你！", "game-event-reaction", expect.objectContaining({ phase: "chat" }));
+    expect(sendChat).toHaveBeenCalledWith("wayfellow-sim", "恭喜你！", "game-event-reaction", expect.objectContaining({ phase: "chat" }));
     expect(trigger).not.toHaveBeenCalled();
     expect(control.listTasks()).toHaveLength(0);
   });

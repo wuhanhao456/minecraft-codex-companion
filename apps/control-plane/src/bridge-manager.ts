@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import type { BridgeMessage } from "@mc/protocol";
+import { BRIDGE_FEATURES, type BridgeCommand, type BridgeMessage } from "@mc/protocol";
 import WebSocket from "ws";
 import {
   WebSocketBridgeBackend,
@@ -12,6 +12,11 @@ export interface BridgeManagerOptions {
   token: string;
   onChat?(message: Extract<BridgeMessage, { type: "chat" }>): boolean | void | Promise<boolean | void>;
   onGameEvent?(message: Extract<BridgeMessage, { type: "game-event" }>): void | Promise<void>;
+  /** In-game settings screen: answers with the command sent back to that bridge. */
+  onSettingsRequest?(
+    message: Extract<BridgeMessage, { type: "settings-request" }>,
+  ): Promise<Extract<BridgeCommand, { type: "settings-response" }>>;
+  onMarkEvent?(message: Extract<BridgeMessage, { type: "mark-event" }>): void | Promise<void>;
   onDiagnostic?(message: string): void;
 }
 
@@ -115,6 +120,8 @@ export class BridgeManager {
   readonly #token: string;
   readonly #onChat: BridgeManagerOptions["onChat"];
   readonly #onGameEvent: BridgeManagerOptions["onGameEvent"];
+  readonly #onSettingsRequest: BridgeManagerOptions["onSettingsRequest"];
+  readonly #onMarkEvent: BridgeManagerOptions["onMarkEvent"];
   readonly #onDiagnostic: BridgeManagerOptions["onDiagnostic"];
   readonly #chatGuard = new ChatRelayGuard();
   readonly #chatIdGuard = new RecentChatIdGuard();
@@ -126,6 +133,8 @@ export class BridgeManager {
     this.#token = options.token;
     this.#onChat = options.onChat;
     this.#onGameEvent = options.onGameEvent;
+    this.#onSettingsRequest = options.onSettingsRequest;
+    this.#onMarkEvent = options.onMarkEvent;
     this.#onDiagnostic = options.onDiagnostic;
   }
 
@@ -199,6 +208,13 @@ export class BridgeManager {
           authenticated = true;
           this.#companionNames.set(backend.id, message.companion.name);
           this.#service.registerBackend(backend);
+          // Feature handshake: the bridge lists what it understands in hello and only
+          // sends settings requests or mark events after this answer, so an older
+          // control program never sees message types it would reject.
+          const shared = BRIDGE_FEATURES.filter((feature) => message.features?.includes(feature));
+          if (shared.length > 0) {
+            void backend.sendBridgeCommand({ type: "bridge-features", features: shared }).catch(() => undefined);
+          }
           return;
         }
         if (!backend || message.type === "hello") return;
@@ -211,6 +227,15 @@ export class BridgeManager {
         if (message.type === "game-event") {
           void Promise.resolve().then(() => this.#onGameEvent?.(message)).catch((caught) => {
             this.#onDiagnostic?.(`Game event routing failed: ${validationSummary(caught)}`);
+          });
+        }
+        if (message.type === "settings-request") {
+          const current = backend;
+          void this.#answerSettings(current, message);
+        }
+        if (message.type === "mark-event") {
+          void Promise.resolve().then(() => this.#onMarkEvent?.(message)).catch((caught) => {
+            this.#onDiagnostic?.(`Mark event routing failed: ${validationSummary(caught)}`);
           });
         }
         if (message.type === "chat") {
@@ -248,6 +273,26 @@ export class BridgeManager {
       }
     });
     socket.on("error", () => backend?.disconnect(socket, "Minecraft 客户端桥接发生网络错误"));
+  }
+
+  async #answerSettings(
+    backend: WebSocketBridgeBackend,
+    message: Extract<BridgeMessage, { type: "settings-request" }>,
+  ): Promise<void> {
+    let response: Extract<BridgeCommand, { type: "settings-response" }>;
+    try {
+      response = this.#onSettingsRequest
+        ? await this.#onSettingsRequest(message)
+        : { type: "settings-response", requestId: message.requestId, ok: false, message: "控制程序不支持游戏内设置" };
+    } catch (caught) {
+      response = {
+        type: "settings-response",
+        requestId: message.requestId,
+        ok: false,
+        message: (caught instanceof Error ? caught.message : String(caught)).slice(0, 300),
+      };
+    }
+    await backend.sendBridgeCommand(response).catch(() => undefined);
   }
 
   async #routeChat(message: Extract<BridgeMessage, { type: "chat" }>): Promise<void> {

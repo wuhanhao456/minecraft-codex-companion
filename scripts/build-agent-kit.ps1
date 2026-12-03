@@ -44,7 +44,7 @@ if (-not $outputRoot.StartsWith($expectedRoot + [IO.Path]::DirectorySeparatorCha
     throw "AgentKit output must stay beneath the project build directory."
 }
 
-$artifactBase = "MinecraftCodexCompanion-AgentKit-$artifactVersion"
+$artifactBase = "WusWayfellow-AgentKit-$artifactVersion"
 $stage = Join-Path $outputRoot $artifactBase
 $archive = Join-Path $outputRoot ($artifactBase + ".zip")
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -59,6 +59,7 @@ Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\hermes-config.example.
 Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\dsh-patch.example.yaml") -Destination $stage
 Copy-Item -LiteralPath (Join-Path $projectRoot "agent-kit\manifest.json") -Destination $stage
 Copy-Item -LiteralPath (Join-Path $projectRoot "LICENSE") -Destination $stage
+Copy-Item -LiteralPath (Join-Path $projectRoot "NOTICE.md") -Destination $stage
 
 $manifestPath = Join-Path $stage "manifest.json"
 $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
@@ -73,6 +74,7 @@ if (-not $readmeText.Contains($expectedArtifactName) -or -not $readmeZhText.Cont
 }
 
 $allowedExtensions = @(".md", ".yaml", ".json")
+$legalFileNames = @("LICENSE", "NOTICE.md")
 $files = @(Get-ChildItem -LiteralPath $stage -Recurse -File)
 foreach ($file in $files) {
     if ($file.Name -ne "LICENSE" -and $allowedExtensions -notcontains $file.Extension.ToLowerInvariant()) {
@@ -91,6 +93,8 @@ foreach ($file in $files) {
         throw "AgentKit privacy scan rejected $($file.Name)."
     }
 
+    # License texts must keep their canonical URLs; every other file may only point at loopback.
+    if ($legalFileNames -contains $file.Name) { continue }
     $urls = [regex]::Matches($text, '(?i)\b(?:https?|wss?)://[^\s<>`"'']+')
     foreach ($match in $urls) {
         $candidate = $match.Value.TrimEnd('.', ',', ';', ':', ')', ']', '}')

@@ -11,7 +11,7 @@
 
 ## 前置条件
 
-- DSH 与 Minecraft Codex Companion 运行在**同一台电脑**。安装 Node.js 后用 `npm install -g @deepseek-ai/dsh` 安装，或按 DSH 仓库说明从源码构建。
+- DSH 与 wu's Wayfellow 运行在**同一台电脑**。安装 Node.js 后用 `npm install -g @deepseek-ai/dsh` 安装，或按 DSH 仓库说明从源码构建。
 - 在 DSH 中配置好 DeepSeek Key：可以在 DSH Web UI 的设置里保存，或在环境变量 / `~/.dsh/.env` 中设置 `DEEPSEEK_API_KEY`。Companion 不保存也不转发这个 Key。
 - Companion 控制服务已启动（`http://127.0.0.1:8765/api/health` 能打开），游戏内同伴在线。
 
@@ -24,7 +24,7 @@
 
 ### 工作方式
 
-- 每条消息运行一次 `dsh --profile headless --json --approval-policy never`，提示词从标准输入传入。控制服务会自动生成一个 `--patch` 文件，把本机 MCP（`http://127.0.0.1:8765/mcp`）挂进 DSH，所以不需要手动改 DSH 配置。DSH 看到的工具名是 `mcp__minecraft_codex_companion__mc_*`，提示词里已经说明了这个前缀。
+- 每条消息运行一次 `dsh --profile headless --json --approval-policy never`，提示词从标准输入传入。控制服务会自动生成一个 `--patch` 文件，把本机 MCP（`http://127.0.0.1:8765/mcp`）挂进 DSH，所以不需要手动改 DSH 配置。DSH 看到的工具名是 `mcp__wayfellow__mc_*`，提示词里已经说明了这个前缀。
 - 第一轮会新建一个 DSH 会话，会话 ID 保存在本机状态目录的 `dsh/dsh-session.json`；之后每轮用 `--session-id` 续接同一个会话，DSH 会记得之前聊过什么。
 - DSH 在状态目录下的独立工作区 `dsh/workspace` 中运行，不会碰到你的其他文件。如果能找到本项目的 `play-minecraft` Skill，控制服务会把它复制到工作区的 `.agents/skills/`，DSH 会把它当作项目 Skill 加载。
 - DSH 必须通过 MCP 回复和行动：闲聊调用 `mc_chat`；启用“智能 AI”时只调用一次 `mc_submit_ai_decision`，由本地校验后再执行。控制租约的 owner 固定为 `dsh-autoplay`。DSH 在终端输出的文字不会显示到游戏里。
@@ -44,10 +44,10 @@
 
 ```yaml
 - insert:
-    - id: mcp-minecraft-codex-companion
+    - id: mcp-wayfellow
       name: '@deepseek-ai/dsh-mcp-client'
       config:
-        serverName: minecraft_codex_companion
+        serverName: wayfellow
         transport: streamable-http
         url: "http://127.0.0.1:8765/mcp"
         toolCallTimeoutMs: 120000

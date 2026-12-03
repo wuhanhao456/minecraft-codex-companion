@@ -183,7 +183,7 @@ function wantsHtml(request: FastifyRequest): boolean {
 
 const LOGIN_PAGE = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Minecraft Codex Companion</title>
+<title>wu's Wayfellow</title>
 <style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:0 1rem;color:#222;background:#fafafa}
 input{width:100%;box-sizing:border-box;padding:.6rem;font:inherit;margin:.5rem 0}button{padding:.6rem 1.2rem;font:inherit}
 @media (prefers-color-scheme:dark){body{background:#181818;color:#ddd}input{background:#222;color:#ddd;border:1px solid #444}}</style></head>
@@ -231,7 +231,7 @@ export function registerRemoteAuth(app: FastifyInstance, options: { token: strin
     }
     return reply
       .code(401)
-      .header("www-authenticate", 'Bearer realm="minecraft-codex-companion"')
+      .header("www-authenticate", 'Bearer realm="wayfellow"')
       .send({
         error: {
           code: "REMOTE_TOKEN_REQUIRED",
@@ -359,7 +359,7 @@ export function remoteConnectionGuide(options: {
   const lines = [
     `服务器地址：${options.hosts.join("、")}（端口 ${options.port}）`,
     "",
-    "1. 游戏电脑：把下面两行填进游戏实例的 config/minecraft-codex-companion.json，保存后游戏会自动重连：",
+    "1. 游戏电脑：把下面两行填进游戏实例的 config/wayfellow.json，保存后游戏会自动重连：",
     `   "serverUrl": "${wsScheme}://${host}:${options.port}/bridge",`,
     `   "token": "${options.bridgeToken}",`,
     "",

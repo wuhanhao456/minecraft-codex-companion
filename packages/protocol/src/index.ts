@@ -201,6 +201,36 @@ export const liveFixtureAckSchema = z.object({
 });
 export type LiveFixtureAck = z.infer<typeof liveFixtureAckSchema>;
 
+export const MAX_MARKED_TARGETS = 16;
+
+/**
+ * A block or entity the player pointed at with the companion key. The client
+ * keeps at most MAX_MARKED_TARGETS marks; facts are short readable lines and
+ * details the structured data (container summary, block state, entity health).
+ */
+export const markedTargetSchema = z.object({
+  id: z.string().min(1).max(32),
+  index: z.number().int().min(1).max(9_999),
+  kind: z.enum(["block", "entity"]),
+  label: z.string().min(1).max(120),
+  typeId: z.string().min(1).max(256),
+  dimension: z.string().min(1).max(256),
+  position: vec3Schema,
+  blockPosition: z.object({ x: z.number().int(), y: z.number().int(), z: z.number().int() }).optional(),
+  face: z.enum(["up", "down", "north", "south", "east", "west"]).optional(),
+  entityUuid: z.string().uuid().optional(),
+  distance: z.number().finite().nonnegative().optional(),
+  present: z.boolean().default(true),
+  markedAt: z.string().datetime(),
+  facts: z.array(z.string().max(240)).max(24).default([]),
+  details: z.record(z.string().max(64), z.unknown()).refine(
+    (value) => Object.keys(value).length <= 48,
+    "At most 48 detail fields",
+  ).default({}),
+  note: z.string().max(200).optional(),
+});
+export type MarkedTarget = z.infer<typeof markedTargetSchema>;
+
 export const worldSnapshotSchema = z.object({
   sequence: z.number().int().nonnegative(),
   capturedAt: z.string().datetime(),
@@ -259,6 +289,9 @@ export const worldSnapshotSchema = z.object({
   homeState: homeStateSchema.optional(),
   dragonState: dragonStateSchema.optional(),
   observedFacilities: z.array(observedFacilitySchema).max(64).optional(),
+  // Targets the player marked with the companion key; newest last. Malformed
+  // marks are dropped instead of rejecting the whole snapshot.
+  markedTargets: z.array(markedTargetSchema).max(MAX_MARKED_TARGETS).optional().catch(undefined),
 });
 export type WorldSnapshot = z.infer<typeof worldSnapshotSchema>;
 
@@ -1427,7 +1460,8 @@ export const gameEventSchema = z.object({
   type: z.literal("game-event"),
   companionId: z.string().min(1).max(128),
   messageId: z.string().uuid(),
-  kind: z.enum(["death", "advancement", "respawn"]),
+  /** mark = the player marked a block or entity and asked to tell the AI right away. */
+  kind: z.enum(["death", "advancement", "respawn", "mark"]),
   playerName: z.string().trim().min(1).max(64),
   message: z.string().trim().min(1).max(512),
   translationKey: z.string().max(160).optional(),
@@ -1610,10 +1644,94 @@ export type AcquisitionNode = {
   note?: string;
 };
 
+// ---------------------------------------------------------------------------
+// In-game settings screen and marks.
+//
+// The mod's settings screen (Alt + companion key) reads and edits the control
+// program's AI, chat and autonomy settings through the bridge. The control
+// program describes its own fields, so new fields appear in game without a
+// mod update. Values only, never API keys.
+// ---------------------------------------------------------------------------
+
+export const settingsFieldTypeSchema = z.enum(["bool", "int", "enum", "string", "text", "list", "secret"]);
+export type SettingsFieldType = z.infer<typeof settingsFieldTypeSchema>;
+
+export const settingsFieldSchema = z.object({
+  key: z.string().min(1).max(64),
+  label: z.string().min(1).max(80),
+  description: z.string().max(600).default(""),
+  type: settingsFieldTypeSchema,
+  value: z.unknown(),
+  defaultValue: z.unknown().optional(),
+  options: z.array(z.object({ value: z.string().max(128), label: z.string().max(80) })).max(64).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  maxLength: z.number().int().positive().max(4_000).optional(),
+  readOnly: z.boolean().optional(),
+  readOnlyReason: z.string().max(200).optional(),
+  badges: z.array(z.string().max(24)).max(4).optional(),
+});
+export type SettingsField = z.infer<typeof settingsFieldSchema>;
+
+export const settingsSectionSchema = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().min(1).max(40),
+  description: z.string().max(600).default(""),
+  fields: z.array(settingsFieldSchema).max(64),
+});
+export type SettingsSection = z.infer<typeof settingsSectionSchema>;
+
+export const settingsDescriptorSchema = z.object({
+  source: z.string().min(1).max(32),
+  editable: z.boolean(),
+  note: z.string().max(400).optional(),
+  sections: z.array(settingsSectionSchema).max(16),
+});
+export type SettingsDescriptor = z.infer<typeof settingsDescriptorSchema>;
+
+const settingsPatchValueSchema = z.union([
+  z.string().max(4_000),
+  z.number().finite(),
+  z.boolean(),
+  z.array(z.string().max(256)).max(128),
+]);
+export const settingsPatchSchema = z.record(z.string().min(1).max(64), settingsPatchValueSchema).refine(
+  (value) => Object.keys(value).length <= 64,
+  "At most 64 changed fields",
+);
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+
+export const settingsRequestMessageSchema = z.object({
+  type: z.literal("settings-request"),
+  companionId: z.string(),
+  requestId: z.string().min(1).max(64),
+  action: z.enum(["get", "set"]),
+  patch: settingsPatchSchema.optional(),
+});
+
+export const markEventMessageSchema = z.object({
+  type: z.literal("mark-event"),
+  companionId: z.string(),
+  messageId: z.string().uuid(),
+  action: z.enum(["add", "remove", "clear"]),
+  playerName: z.string().trim().min(1).max(64),
+  /** The player asked to tell the AI right away (otherwise marks only ride along in snapshots and prompts). */
+  notify: z.boolean().default(false),
+  target: markedTargetSchema.optional(),
+  remaining: z.number().int().min(0).max(MAX_MARKED_TARGETS).default(0),
+  at: z.string().datetime(),
+});
+export type MarkEvent = z.infer<typeof markEventMessageSchema>;
+
+/** Features the control program announces right after a bridge registers. */
+export const BRIDGE_FEATURES = ["settings", "marks"] as const;
+
 export const bridgeHelloSchema = z.object({
   type: z.literal("hello"),
   protocolVersion: z.literal(PROTOCOL_VERSION),
   token: z.string().min(16),
+  /** Optional features the bridge understands; the control program answers with the ones it supports. */
+  features: z.array(z.string().max(32)).max(16).optional(),
   companion: companionSchema.omit({ connected: true, leaseOwner: true, activeTaskId: true }),
 });
 
@@ -1652,6 +1770,8 @@ export const bridgeMessageSchema = z.discriminatedUnion("type", [
   }).extend(taskProgressDetailsSchema.shape),
   z.object({ type: z.literal("heartbeat"), companionId: z.string(), at: z.string().datetime() }),
   recipeQueryResultMessageSchema,
+  settingsRequestMessageSchema,
+  markEventMessageSchema,
 ]);
 export type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
 
@@ -1886,6 +2006,15 @@ export type BridgeCommand =
   | { type: "npc-control"; action: CompanionAction }
   | { type: "emergency-stop"; disconnect: boolean }
   | { type: "recipe-query"; requestId: string; query: RecipeQuery }
+  | { type: "bridge-features"; features: string[] }
+  | {
+    type: "settings-response";
+    requestId: string;
+    ok: boolean;
+    descriptor?: SettingsDescriptor;
+    message?: string;
+    errors?: Record<string, string>;
+  }
   | LiveFixtureBridgeCommand;
 
 export function assertNever(value: never): never {

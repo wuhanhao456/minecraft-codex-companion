@@ -8,7 +8,7 @@ import type { SecretProtector } from "./secret-protector.js";
 import { WindowsDpapiSecretProtector } from "./secret-protector.js";
 
 const packagedDpapiHelper = process.env.MC_COMPANION_SECRET_HELPER
-  ?? path.resolve("build/portable/MinecraftCodexCompanion-Portable/runtime/MinecraftCodexSecret.exe");
+  ?? path.resolve("build/portable/WusWayfellow-Portable/runtime/WusWayfellowSecret.exe");
 
 class TestProtector implements SecretProtector {
   async protect(value: string): Promise<string> {

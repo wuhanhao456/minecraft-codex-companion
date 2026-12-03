@@ -5,4 +5,4 @@
 - The character is intentionally unnamed; user-defined NPC names and personas are never baked into the application branding.
 - The original artwork was generated from a project-specific prompt and then locally resized, alpha-masked, and packaged as a multi-resolution Windows icon.
 
-Both files are distributed under the repository license.
+The artwork was created in the upstream project by Hakurei and is used under the MIT License (see `NOTICE.md`). It can be replaced with new wu's Wayfellow artwork at any time; keep the same file names and sizes so the build scripts pick it up.

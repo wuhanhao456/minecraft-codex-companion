@@ -8,7 +8,7 @@ import {
 } from "./live-action-smoke.mjs";
 
 const companion = {
-  id: "codex-forge",
+  id: "wayfellow-forge",
   ownerName: "PlayerOne",
   snapshot: { position: { x: 10.5, y: 70, z: -4.25 }, nearbyEntities: [] },
 };
