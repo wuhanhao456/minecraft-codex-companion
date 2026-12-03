@@ -10,7 +10,9 @@ import { assertNetworkTargetAllowed, redactSensitiveData, redactSensitiveText } 
 
 const controlUrl = process.env.MC_COMPANION_URL ?? "http://127.0.0.1:8765";
 assertNetworkTargetAllowed(controlUrl, process.env.MC_MCP_ALLOW_HOSTS);
-const server = createMinecraftMcpServer(new HttpControlClient(controlUrl));
+// MC_COMPANION_TOKEN: the remote access token, when MC_COMPANION_URL points at
+// another machine's remote listener (see docs/REMOTE.zh-CN.md).
+const server = createMinecraftMcpServer(new HttpControlClient(controlUrl, process.env.MC_COMPANION_TOKEN));
 const transport = new StdioServerTransport();
 
 await server.connect(transport as unknown as Transport);

@@ -856,6 +856,22 @@ async function installDirectSource(config, payloadPathsResult, source, stateDire
   };
 }
 
+function remoteBridgeEndpoint(existing) {
+  if (!existing || typeof existing !== "object" || Array.isArray(existing)) return null;
+  const { serverUrl, token } = existing;
+  if (typeof serverUrl !== "string" || typeof token !== "string" || token.trim().length < 16) return null;
+  let url;
+  try {
+    url = new URL(serverUrl);
+  } catch {
+    return null;
+  }
+  if (!["ws:", "wss:"].includes(url.protocol) || url.pathname !== "/bridge") return null;
+  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (["127.0.0.1", "localhost", "::1"].includes(host)) return null;
+  return { serverUrl, token };
+}
+
 async function configureBridge(config, stateDirectory) {
   const token = await getOrCreateBridgeToken(stateDirectory);
   const instancePath = await runtimeGameDirectory(config, stateDirectory);
@@ -876,10 +892,13 @@ async function configureBridge(config, stateDirectory) {
       ? "neoforge"
       : "forge";
   const definition = loaderDefinition(loader);
+  // A player who pointed the client at a control program on another machine
+  // (remote mode, docs/REMOTE.zh-CN.md) keeps that endpoint and its token.
+  const remote = remoteBridgeEndpoint(existing);
   const bridgeConfig = {
     ...(existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {}),
-    serverUrl: `ws://127.0.0.1:${config.port}/bridge`,
-    token,
+    serverUrl: remote ? remote.serverUrl : `ws://127.0.0.1:${config.port}/bridge`,
+    token: remote ? remote.token : token,
     companionId: definition.companionId,
     name: config.companionName,
     ownerName: config.playerName,
@@ -2119,6 +2138,7 @@ module.exports = {
   companionPrompt,
   configureBridge,
   createApiContext,
+  remoteBridgeEndpoint,
   createServer,
   detectSourceLoader,
   defaultConfig,

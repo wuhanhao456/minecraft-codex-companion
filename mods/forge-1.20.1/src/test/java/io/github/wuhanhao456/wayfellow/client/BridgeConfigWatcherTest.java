@@ -30,7 +30,7 @@ final class BridgeConfigWatcherTest {
     }
 
     @Test
-    void ignoresMalformedIncompleteAndRemoteConfigurations() throws IOException {
+    void ignoresMalformedIncompleteAndNonWebSocketConfigurations() throws IOException {
         Path path = temporaryDirectory.resolve("wayfellow.json");
         BridgeConfig active = readyConfig(8765, "aaaaaaaaaaaaaaaa");
         BridgeConfigWatcher watcher = new BridgeConfigWatcher(path);
@@ -41,9 +41,19 @@ final class BridgeConfigWatcherTest {
         Files.writeString(path, "{\"serverUrl\":\"ws://127.0.0.1:8766/bridge\",\"token\":\"\"}", StandardCharsets.UTF_8);
         assertTrue(watcher.changedConfiguration(active).isEmpty());
 
-        Files.writeString(path, "{\"serverUrl\":\"ws://example.invalid:8766/bridge\",\"token\":\"bbbbbbbbbbbbbbbb\"}", StandardCharsets.UTF_8);
+        Files.writeString(path, "{\"serverUrl\":\"http://example.invalid:8766/bridge\",\"token\":\"bbbbbbbbbbbbbbbb\"}", StandardCharsets.UTF_8);
         assertTrue(watcher.changedConfiguration(active).isEmpty());
         assertEquals("ws://127.0.0.1:8765/bridge", active.serverUrl);
+    }
+
+    @Test
+    void picksUpARemoteControlProgram() throws IOException {
+        Path path = temporaryDirectory.resolve("wayfellow.json");
+        BridgeConfig active = readyConfig(8765, "aaaaaaaaaaaaaaaa");
+        BridgeConfigWatcher watcher = new BridgeConfigWatcher(path);
+
+        Files.writeString(path, "{\"serverUrl\":\"ws://192.168.1.20:8766/bridge\",\"token\":\"bbbbbbbbbbbbbbbb\"}", StandardCharsets.UTF_8);
+        assertEquals("ws://192.168.1.20:8766/bridge", watcher.changedConfiguration(active).orElseThrow().serverUrl);
     }
 
     @Test

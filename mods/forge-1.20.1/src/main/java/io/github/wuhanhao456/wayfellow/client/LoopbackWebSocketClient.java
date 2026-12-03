@@ -20,8 +20,19 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
+/**
+ * Minimal WebSocket client for the bridge. Named for its original loopback-only
+ * role; it now also reaches a control program on another machine (plain ws on a
+ * LAN, or wss through the JVM's default TLS trust store). Remote connections use
+ * TCP keep-alive and a read timeout, because the control program pings remote
+ * clients every 30 seconds and a silent peer means the link is gone.
+ */
 final class LoopbackWebSocketClient {
+    static final int REMOTE_READ_TIMEOUT_MS = 90_000;
     private static final String WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final int MAX_HEADER_BYTES = 16 * 1024;
     private static final int MAX_MESSAGE_BYTES = 1024 * 1024;
@@ -52,23 +63,32 @@ final class LoopbackWebSocketClient {
         CompletableFuture<BridgeChannel> result
     ) {
         Channel channel = null;
+        Socket socket = null;
         try {
-            if (!BridgeConfig.isLoopbackBridgeUrl(uri.toString())) {
-                throw new IllegalArgumentException("Only the local bridge endpoint is allowed");
+            if (!BridgeConfig.isSupportedBridgeUrl(uri.toString())) {
+                throw new IllegalArgumentException("Unsupported bridge endpoint");
             }
+            boolean loopback = BridgeConfig.isLoopbackBridgeUrl(uri.toString());
+            boolean secure = "wss".equalsIgnoreCase(uri.getScheme());
             String connectionHost = connectionHost(uri);
-            InetAddress address = Arrays.stream(InetAddress.getAllByName(connectionHost))
-                .filter(InetAddress::isLoopbackAddress)
-                .findFirst()
-                .orElseThrow(() -> new IOException("Bridge host did not resolve to loopback"));
-            int port = uri.getPort() < 0 ? 80 : uri.getPort();
-            Socket socket = new Socket();
-            socket.connect(
-                new InetSocketAddress(address, port),
-                Math.toIntExact(Math.max(1, timeout.toMillis()))
-            );
+            InetAddress address = loopback
+                ? Arrays.stream(InetAddress.getAllByName(connectionHost))
+                    .filter(InetAddress::isLoopbackAddress)
+                    .findFirst()
+                    .orElseThrow(() -> new IOException("Bridge host did not resolve to loopback"))
+                : InetAddress.getByName(connectionHost);
+            int port = defaultPort(uri);
+            int timeoutMillis = Math.toIntExact(Math.max(1, timeout.toMillis()));
+            socket = new Socket();
+            socket.connect(new InetSocketAddress(address, port), timeoutMillis);
             socket.setTcpNoDelay(true);
+            if (!loopback) {
+                socket.setKeepAlive(true);
+                socket.setSoTimeout(timeoutMillis);
+            }
+            if (secure) socket = startTls(socket, connectionHost, port);
             channel = handshake(socket, uri);
+            if (!loopback) socket.setSoTimeout(REMOTE_READ_TIMEOUT_MS);
             listener.onOpen(channel);
             result.complete(channel);
             channel.readLoop(listener);
@@ -78,9 +98,30 @@ final class LoopbackWebSocketClient {
                 result.completeExceptionally(error);
                 listener.onError(channel, error);
             } else {
+                if (socket != null) {
+                    try {
+                        socket.close();
+                    } catch (IOException ignored) {
+                    }
+                }
                 result.completeExceptionally(error);
             }
         }
+    }
+
+    static int defaultPort(URI uri) {
+        if (uri.getPort() >= 0) return uri.getPort();
+        return "wss".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
+    private static Socket startTls(Socket plain, String host, int port) throws IOException {
+        SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+        SSLSocket tls = (SSLSocket) factory.createSocket(plain, host, port, true);
+        SSLParameters parameters = tls.getSSLParameters();
+        parameters.setEndpointIdentificationAlgorithm("HTTPS");
+        tls.setSSLParameters(parameters);
+        tls.startHandshake();
+        return tls;
     }
 
     private static Channel handshake(Socket socket, URI uri) throws IOException {
@@ -91,7 +132,7 @@ final class LoopbackWebSocketClient {
         if (path == null || path.isEmpty()) path = "/";
         String connectionHost = connectionHost(uri);
         String host = connectionHost.contains(":") ? "[" + connectionHost + "]" : connectionHost;
-        int port = uri.getPort() < 0 ? 80 : uri.getPort();
+        int port = defaultPort(uri);
         String request = "GET " + path + " HTTP/1.1\r\n"
             + "Host: " + host + ":" + port + "\r\n"
             + "Upgrade: websocket\r\n"

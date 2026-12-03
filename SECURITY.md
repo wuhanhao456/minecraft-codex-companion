@@ -4,7 +4,7 @@
 
 wu's Wayfellow is built around a local boundary:
 
-- The Dashboard, the game bridge and the HTTP MCP server listen on loopback by default.
+- The Dashboard, the game bridge and the HTTP MCP server listen on loopback by default. The optional remote listener (`MC_REMOTE_LISTEN`, see `docs/REMOTE.zh-CN.md`) requires a remote access token on every request except the bridge, which authenticates with the bridge token.
 - API keys are stored in the local state directory, encrypted with Windows DPAPI, or with AES-256-GCM and an owner-only key file on Linux and macOS.
 - Worlds, screenshots, logs, launcher accounts, bridge tokens and local AI settings are never part of the source tree or the release files.
 - Remote AI providers receive redacted text only, never local files or images.

@@ -51,7 +51,7 @@ From [Releases](https://github.com/wuhanhao456/wus-wayfellow/releases):
 - `wayfellow-forge-1.20.1-*.jar`: the older Forge 1.20.1 mod, maintained but no longer getting new features.
 - `SHA256SUMS.txt`: checksums for every file.
 
-The portable app is Windows-only. To run the control service, MCP and Dashboard from source on Ubuntu, see [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) (Chinese).
+The portable app is Windows-only. To run the control service, MCP and Dashboard from source on Ubuntu, see [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) (Chinese). To run the game on Windows with the control service and AI on another machine on the LAN, see [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md) (Chinese).
 
 ## Quick start
 
@@ -97,6 +97,7 @@ Most in-depth guides are written in Chinese.
 | Built-in skills and build templates | [docs/BUILTIN-SKILLS-AND-BUILDS.md](docs/BUILTIN-SKILLS-AND-BUILDS.md) |
 | External agents (AgentKit) | [agent-kit/README.md](agent-kit/README.md) |
 | Ubuntu / Linux | [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) |
+| Remote mode (game and control service on two machines) | [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md) |
 | Live acceptance procedure | [docs/LIVE-ACCEPTANCE.md](docs/LIVE-ACCEPTANCE.md) |
 | Packaging and releases | [docs/SINGLE-EXE-PACKAGING.md](docs/SINGLE-EXE-PACKAGING.md), [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md) |
 

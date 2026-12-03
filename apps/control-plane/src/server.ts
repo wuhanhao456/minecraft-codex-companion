@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Server } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
@@ -67,6 +68,18 @@ import {
   loadOrCreateInstallationId,
   resolveStateDirectory,
 } from "./runtime-config.js";
+import {
+  closeRemoteListener,
+  isRemoteRequest,
+  loadOrCreateRemoteToken,
+  reachableHosts,
+  redactAccessTokenInUrl,
+  registerRemoteAuth,
+  remoteListenDescription,
+  resolveRemoteAccessConfig,
+  startRemoteListener,
+  writeRemoteAccessRecord,
+} from "./remote-access.js";
 import { createPlatformSecretProtector } from "./secret-protector.js";
 import { SimulatorBackend } from "./simulator-backend.js";
 import { redactSensitiveData, redactSensitiveText } from "./skill-security.js";
@@ -77,6 +90,9 @@ const port = Number(process.env.PORT ?? 8765);
 const stateDirectory = resolveStateDirectory();
 const bridgeToken = await loadOrCreateBridgeToken(stateDirectory);
 const installationId = await loadOrCreateInstallationId(stateDirectory);
+const remoteAccess = resolveRemoteAccessConfig();
+const remoteToken = remoteAccess ? await loadOrCreateRemoteToken(stateDirectory) : null;
+const REMOTE_BRIDGE_KEEPALIVE_MS = 30_000;
 const processInstanceId = randomUUID();
 const serviceBuildId = /^[a-z0-9._-]{1,128}$/iu.test(process.env.MC_COMPANION_BUILD_ID ?? "")
   ? process.env.MC_COMPANION_BUILD_ID!
@@ -99,6 +115,17 @@ const app = Fastify({
         "secret",
       ],
       censor: "[REDACTED]",
+    },
+    serializers: {
+      // Same fields as Fastify's default request serializer, but the remote
+      // login link's ?access_token= never reaches the log.
+      req: (request) => ({
+        method: request.method,
+        url: redactAccessTokenInUrl(request.url),
+        host: request.host,
+        remoteAddress: request.ip,
+        ...(request.socket?.remotePort === undefined ? {} : { remotePort: request.socket.remotePort }),
+      }),
     },
   },
   bodyLimit: 64 * 1024 * 1024,
@@ -469,6 +496,12 @@ async function handleAutonomyCommand(companionId: string, text: string): Promise
   return true;
 }
 
+let remoteServer: Server | null = null;
+if (remoteAccess && remoteToken) {
+  registerRemoteAuth(app, { token: remoteToken, tlsEnabled: remoteAccess.tls !== null });
+  app.addHook("onClose", async () => { await closeRemoteListener(remoteServer); });
+}
+
 await app.register(cors, {
   origin: [/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/],
 });
@@ -487,6 +520,9 @@ app.get("/api/health", async () => {
     processId: process.pid,
     port,
     bridgeTokenFingerprint: bridgeTokenFingerprint(bridgeToken),
+    remoteAccess: remoteAccess
+      ? { enabled: true, address: remoteListenDescription(remoteAccess), tls: remoteAccess.tls !== null }
+      : { enabled: false },
     now: new Date().toISOString(),
     companions: companions.length,
     connectedCompanions: companions.filter((companion) => companion.connected).length,
@@ -831,7 +867,10 @@ app.get("/api/events", { websocket: true }, (socket) => {
   socket.on("close", unsubscribe);
 });
 
-app.get("/bridge", { websocket: true }, (socket) => bridgeManager.attach(socket));
+app.get("/bridge", { websocket: true }, (socket, request) => bridgeManager.attach(
+  socket,
+  isRemoteRequest(request.raw) ? { keepAliveMs: REMOTE_BRIDGE_KEEPALIVE_MS } : {},
+));
 
 app.all<{ Body: unknown }>("/mcp", async (request, reply) => {
   const mcpServer = createMinecraftMcpServer(service);
@@ -893,5 +932,14 @@ try {
 
 await app.listen({ host: "127.0.0.1", port });
 app.log.info(`wu's Wayfellow: http://127.0.0.1:${port}`);
+if (remoteAccess) {
+  remoteServer = await startRemoteListener(app, remoteAccess);
+  await writeRemoteAccessRecord(stateDirectory, remoteAccess);
+  const hosts = reachableHosts(remoteAccess.listen.host).join(", ");
+  app.log.info(`Remote access on ${remoteListenDescription(remoteAccess)} (LAN: ${hosts}). Run "npm run remote:info" for the game PC settings.`);
+  if (!remoteAccess.tls) {
+    app.log.warn("Remote access is plain HTTP: tokens travel unencrypted unless a TLS proxy, VPN or SSH tunnel sits in front.");
+  }
+}
 
 export { aiProviders, app, codexDriver, providerClient, service };

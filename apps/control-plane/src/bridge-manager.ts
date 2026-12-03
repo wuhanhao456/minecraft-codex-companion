@@ -20,6 +20,16 @@ export interface BridgeManagerOptions {
   onDiagnostic?(message: string): void;
 }
 
+export interface BridgeAttachOptions {
+  /**
+   * Remote connections cross NATs and the public internet. When set, the
+   * server pings the client at this interval and drops the connection when a
+   * ping goes unanswered, and a client that has not said hello within one
+   * interval is closed.
+   */
+  keepAliveMs?: number;
+}
+
 export interface ChatRelayGuardOptions {
   ttlMs?: number;
   now?: () => number;
@@ -141,14 +151,39 @@ export class BridgeManager {
     };
   }
 
-  attach(socket: WebSocket): void {
+  attach(socket: WebSocket, options: BridgeAttachOptions = {}): void {
     let backend: WebSocketBridgeBackend | null = null;
     let authenticated = false;
-
     const reject = (code: number, reason: string) => {
       this.#onDiagnostic?.(`Bridge connection rejected before registration: ${reason}`);
       if (socket.readyState === WebSocket.OPEN) socket.close(code, reason);
     };
+
+    const keepAlive = options.keepAliveMs && options.keepAliveMs > 0 ? options.keepAliveMs : null;
+    let alive = true;
+    const keepAliveTimer = keepAlive === null ? null : setInterval(() => {
+      if (!authenticated) {
+        reject(1008, "hello timeout");
+        socket.terminate();
+        return;
+      }
+      if (!alive) {
+        this.#onDiagnostic?.("Bridge keep-alive ping went unanswered; dropping the connection");
+        socket.terminate();
+        return;
+      }
+      alive = false;
+      try {
+        socket.ping();
+      } catch {
+        socket.terminate();
+      }
+    }, keepAlive);
+    keepAliveTimer?.unref?.();
+    if (keepAliveTimer) {
+      socket.on("pong", () => { alive = true; });
+      socket.on("message", () => { alive = true; });
+    }
 
     socket.on("message", (raw) => {
       try {
@@ -226,6 +261,7 @@ export class BridgeManager {
     });
 
     socket.on("close", () => {
+      if (keepAliveTimer) clearInterval(keepAliveTimer);
       if (!backend) this.#onDiagnostic?.("Bridge connection closed before registration");
       const disconnected = backend?.disconnect(socket) === true;
       if (backend && disconnected) {

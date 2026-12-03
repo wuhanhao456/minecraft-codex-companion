@@ -14,7 +14,8 @@ NeoForge 模组分两半：NPC 和任务引擎跑在**服务端**（单机时就
 | --- | --- | --- |
 | Ubuntu 桌面当玩家电脑（客户端 + 控制程序 + AI 在同一台） | 可以 | 按本文手动安装，代替 Windows 便携启动器。 |
 | 无桌面的 Ubuntu 专用服务器 | 模组可以装 | 服务端装同一个模组（方案 A）。控制程序和 AI 仍跑在每个玩家自己的电脑上，因为桥接在客户端。 |
-| 专用服务器上集中跑控制程序给所有玩家用 | 目前不支持 | 控制程序只监听 `127.0.0.1`，HTTP/MCP 接口没有身份验证。见文末“尚未支持”。 |
+| 游戏在 Windows，控制程序和 AI 放在局域网里的 Ubuntu 上 | 可以 | 远程模式：`MC_REMOTE_LISTEN=on` 打开带令牌的远程端口，见 [REMOTE.zh-CN.md](REMOTE.zh-CN.md)。 |
+| 专用服务器上集中跑一个控制程序给所有玩家用 | 未验证 | 远程模式按一位玩家一个控制程序设计，多人共用还没验证。 |
 
 Hermes 或 DSH 本身可以放在 Linux 服务器上，由玩家电脑上的控制程序远程调用，见下文。
 
@@ -73,7 +74,7 @@ loginctl enable-linger "$USER"   # 不登录也保持运行
 
 ### 在没有桌面的机器上打开 Dashboard
 
-控制程序只监听本机。从自己的电脑用 SSH 端口转发访问：
+控制程序默认只监听本机。在局域网里可以打开远程模式（见 [REMOTE.zh-CN.md](REMOTE.zh-CN.md)），用浏览器加令牌直接访问；或者从自己的电脑用 SSH 端口转发访问：
 
 ```bash
 ssh -L 8765:127.0.0.1:8765 user@服务器
@@ -112,5 +113,5 @@ Windows 启动器会自动写客户端配置；Linux 上手动做一次：
 ## 尚未支持
 
 - Windows 便携启动器、HMCL 安装/更新、单文件 EXE、反重力（Antigravity）接入和 `scripts/*.ps1` 实机脚本只支持 Windows。`npm run build:neoforge` 也走 PowerShell，Linux 上直接用 `./gradlew build`。
-- 控制程序没有“监听外网”选项。要让多个玩家共用服务器上的一个控制程序，需要先给 HTTP/MCP/Dashboard 加身份验证，并让桥接支持多个客户端，属于“服务器集中托管 AI”的第二阶段，尚未决定。
+- 远程模式（`MC_REMOTE_LISTEN`）让另一台电脑上的游戏、浏览器和 MCP 客户端带令牌连进来，见 [REMOTE.zh-CN.md](REMOTE.zh-CN.md)。多位玩家共用一个控制程序还没验证。
 - 以上 Linux 流程已在 CI 和云端容器里通过构建、单元测试和离线冒烟测试，还没有在真实的 Ubuntu 游戏客户端或专用服务器上实机验证。

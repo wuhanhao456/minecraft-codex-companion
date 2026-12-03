@@ -51,7 +51,7 @@ wu's Wayfellow 会在你的世界里放一个看得见、摸得着的伙伴 NPC�
 - `wayfellow-forge-1.20.1-*.jar`：旧版 Forge 1.20.1 模组，只做维护，不再加新功能。
 - `SHA256SUMS.txt`：所有文件的校验值。
 
-便携包只有 Windows 版。在 Ubuntu 上从源码运行控制服务、MCP 和 Dashboard，见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)。
+便携包只有 Windows 版。在 Ubuntu 上从源码运行控制服务、MCP 和 Dashboard，见 [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md)。游戏在 Windows、控制程序和 AI 放在局域网另一台机器上，见 [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md)。
 
 ## 快速开始
 
@@ -91,6 +91,7 @@ API Key 只存在本机状态目录里：Windows 上用 DPAPI 加密，Linux 上
 | 内置技能与建筑模板 | [docs/BUILTIN-SKILLS-AND-BUILDS.md](docs/BUILTIN-SKILLS-AND-BUILDS.md) |
 | 外部 Agent 接入（AgentKit） | [agent-kit/README.zh-CN.md](agent-kit/README.zh-CN.md) |
 | Ubuntu / Linux | [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) |
+| 远程模式（游戏和控制程序分两台机器） | [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md) |
 | 实机验收流程 | [docs/LIVE-ACCEPTANCE.md](docs/LIVE-ACCEPTANCE.md) |
 | 打包与发布 | [docs/SINGLE-EXE-PACKAGING.md](docs/SINGLE-EXE-PACKAGING.md)、[docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md) |
 
