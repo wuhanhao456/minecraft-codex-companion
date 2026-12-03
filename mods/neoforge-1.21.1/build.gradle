@@ -15,15 +15,15 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 // NeoForge 1.21.1 ports kept in this module's own src/main/java.
 def sharedForgeSources = file('../forge-1.20.1/src/main/java').canonicalPath
 def neoOwnedSharedPaths = [
-    'cn/codex/minecraftbridge/MinecraftCodexBridge.java',
-    'cn/codex/minecraftbridge/client/ClientBridgeEvents.java',
+    'io/github/wuhanhao456/wayfellow/WayfellowMod.java',
+    'io/github/wuhanhao456/wayfellow/client/ClientBridgeEvents.java',
 ]
 sourceSets.main.java {
     srcDir '../forge-1.20.1/src/main/java'
     exclude { element ->
         if (!element.file.canonicalPath.startsWith(sharedForgeSources)) return false
         def path = element.relativePath.pathString
-        return path.startsWith('cn/codex/minecraftbridge/forge/') || neoOwnedSharedPaths.contains(path)
+        return path.startsWith('io/github/wuhanhao456/wayfellow/forge/') || neoOwnedSharedPaths.contains(path)
     }
 }
 

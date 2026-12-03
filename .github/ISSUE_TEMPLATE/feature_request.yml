@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a focused Minecraft NPC capability, action chain, integration, UI, or documentation improvement.
+description: Suggest a companion ability, integration, UI change or documentation improvement.
 title: "[Feature]: "
 labels:
   - enhancement
@@ -7,43 +7,45 @@ body:
   - type: checkboxes
     id: checks
     attributes:
-      label: Pre-submission checks
+      label: Before you submit
       options:
-        - label: I searched existing issues and discussions for the same request.
+        - label: I searched the existing issues for the same idea.
           required: true
-        - label: This request does not require uploading credentials, accounts, conversations, logs, screenshots, or worlds.
+        - label: Nothing in this request requires sharing credentials, accounts, conversations, logs, screenshots or worlds.
           required: true
   - type: dropdown
     id: area
     attributes:
       label: Area
       options:
-        - NPC behavior or survival
-        - Gathering, crafting, or delivery
+        - Companion behavior or survival
+        - Gathering, crafting or delivery
         - Building or storage
-        - Combat or dragon integration
-        - T-chat, Smart AI, or persona
-        - MCP, Skill, Codex, Claude, or Antigravity
-        - Installer, Dashboard, or launcher support
+        - Combat, magic or dragons
+        - Modpack compatibility
+        - Chat, Smart AI, persona or autonomy
+        - MCP, AgentKit or an AI entry (Codex, Claude, Hermes, DSH, Antigravity)
+        - Multiplayer server
+        - Launcher, installer or Dashboard
         - Documentation or translation
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
-      label: Player problem
-      description: Describe the problem or workflow gap before describing an implementation.
+      label: What is missing for you as a player?
+      description: Describe the situation before proposing an implementation.
     validations:
       required: true
   - type: textarea
     id: behavior
     attributes:
-      label: Desired observable behavior
-      description: Explain the complete action chain, success condition, interruption behavior, and delivery target when applicable.
+      label: What should the companion do?
+      description: The whole action from start to finish, how you know it succeeded, what happens if it is interrupted, and where the result goes.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives or compatibility notes
-      description: Include Minecraft/loader/mod versions and whether the behavior should work without Smart AI.
+      label: Versions and alternatives
+      description: Minecraft, loader and mod versions, and whether it should also work with Smart AI turned off.

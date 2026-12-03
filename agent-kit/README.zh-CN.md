@@ -1,156 +1,99 @@
-# Minecraft Codex Companion AgentKit
+# wu's Wayfellow AgentKit
 
 [English](README.md)
 
-### 版本用途
+## 这是什么
 
-AgentKit 是给支持 Skill 或 MCP 的 AI 客户端导入的轻量包。它包含 Minecraft 操作 Skill、MCP 工具参考、本机连接示例和文件哈希，不包含 Minecraft、Forge、Node.js 运行时、账号、API Key、AI 会话、日志、截图或世界存档。
+AgentKit 是给外部 AI 客户端（Codex、Claude、Hermes、DSH、反重力，或其他支持 Skill / MCP 的客户端）用的小包。它教 AI 怎么操作伙伴，并告诉客户端怎么连上本机的 MCP 服务。
 
-本项目同时发布两种版本：
-
-| 版本 | 适合谁 | 是否能单独运行 |
+| 下载 | 给谁 | 能否单独运行 |
 | --- | --- | --- |
-| `MinecraftCodexCompanion-Portable-win-x64.zip` | 在 Windows 运行游戏同伴 | 可以，包含启动器、本地服务和两个游戏桥 |
-| `MinecraftCodexCompanion-AgentKit-v0.1.15.zip` | 希望让 Codex、Claude、反重力或其他支持 MCP 的 AI 学会控制 NPC 的用户 | 不可以；它必须连接同一台电脑上由便携启动器启动的本地服务 |
+| `WusWayfellow-Portable-win-x64.zip` | 在 Windows 上玩的人 | 能，含启动器、本机服务和游戏模组 |
+| `WusWayfellow-AgentKit-v0.1.15.zip` | 想让外部 AI 控制伙伴的人 | 不能，必须连同一台电脑上正在运行的便携版 |
 
-Skill 负责告诉 AI 应该如何观察、规划、确保安全、分配任务和恢复失败；MCP 才是 AI 真正读取 Minecraft 状态并执行动作的工具通道。只有 Skill 而没有 MCP 时，AI 只能阅读说明，不能移动 NPC。只有 MCP 而没有 Skill 时也能调用工具，但复杂任务的规划、交付和恢复通常不如同时导入两者稳定。
+**Skill** 告诉 AI 怎么观察、规划、保证安全、分配任务和处理失败；**MCP** 才是真正读取游戏状态、执行动作的通道。只有 Skill 没有 MCP，AI 只能看说明，动不了伙伴；只有 MCP 没有 Skill 也能用，但复杂任务的规划和恢复会差一些。两个都装最好。
 
-### 包内文件
+包里不含 Minecraft、模组加载器、Node.js、账号、API Key、AI 对话、日志、截图或存档。
+
+## 包内文件
 
 ```text
-skill/play-minecraft/SKILL.md
-skill/play-minecraft/agents/openai.yaml
-skill/play-minecraft/references/tools.md
-mcp-config.example.json
-hermes-config.example.yaml
-dsh-patch.example.yaml
-manifest.json
-SHA256SUMS.txt
-LICENSE
-README.md
-README.zh-CN.md
+skill/play-minecraft/SKILL.md            AI 的操作规则和安全流程
+skill/play-minecraft/references/tools.md MCP 工具、任务类型和参数
+skill/play-minecraft/agents/openai.yaml  部分客户端读取的界面元数据和 MCP 依赖
+mcp-config.example.json                  只连 127.0.0.1 的 Streamable HTTP 配置
+hermes-config.example.yaml               Hermes Agent 的 config.yaml 写法和 API Server 设置
+dsh-patch.example.yaml                   DeepSeek harness 用 --patch 挂载 MCP 的写法
+manifest.json                            包信息
+SHA256SUMS.txt                           每个文件的 SHA-256
+LICENSE, NOTICE.md                       许可证和第三方声明
+README.md, README.zh-CN.md               本说明
 ```
 
-- `SKILL.md`：AI 的核心操作规则与安全工作流。
-- `references/tools.md`：MCP 工具、任务类型和参数说明。
-- `agents/openai.yaml`：支持该格式的 Skill 客户端可读取的界面元数据和 MCP 依赖。
-- `mcp-config.example.json`：只连接 `127.0.0.1` 的 Streamable HTTP MCP 示例。
-- `hermes-config.example.yaml`：同一个本机 MCP 条目的 Hermes Agent `config.yaml` 写法，并附带游戏聊天自动唤醒所需的 API Server 设置。
-- `dsh-patch.example.yaml`：DeepSeek harness（DSH）用 `--patch` 挂载同一个本机 MCP 的写法。
-- `SHA256SUMS.txt`：包内每个文件的 SHA-256，用于检查文件是否被意外修改。
+## 准备
 
-### 前置条件
+1. 解压便携 ZIP，运行 `WusWayfellow.exe`，完成首次配置。
+2. 让启动器启动你选的 NeoForge 1.21.1（或 Forge 1.20.1）实例，进入一个世界。
+3. 打开 `http://127.0.0.1:8765/api/health` 确认控制服务在线，并在 Dashboard 里看到伙伴已连接。没有在线的伙伴，AI 连上 MCP 也做不了事。
 
-1. 已经解压 Windows 便携 ZIP，运行 `MinecraftCodexCompanion.exe` 并完成首次配置。
-2. 已在 HMCL 中启动安装器创建的隔离 Forge 1.20.1 实例，并进入一个世界。
-3. 游戏中能够看到 NPC，Dashboard 中也能看到同伴已连接。
-4. 要接入的 AI 客户端支持本地 Skill、Streamable HTTP MCP，或至少支持其中一种。
+AgentKit 不需要你的 API Key。各家 AI 的登录和 Key 仍在它们自己的客户端或本机 Dashboard 里配置。
 
-AgentKit 不需要也不应包含你的 API Key。Codex、Claude 兼容 API 或反重力的登录与 Key 仍在各自客户端或本机 Dashboard 中配置。
+## 第一步：导入 Skill
 
-### 可选的已适配龙模组
+建议导入整个 `skill/play-minecraft` 文件夹，这样工具参考和元数据都在。
 
-本地 Forge 桥为 Book of Dragons（`bookofdragons`，实机测试 `bookofdragons-1.31-1.20.1`）和 Saints Dragons（`saintsdragons`，实机测试 `saintsdragons-0.8.2+forge-1.20.1-alpha`）实现了专用适配器。存在兼容龙实体时，MCP 可执行照顾、跟随/等待、骑乘、共享座位、飞行、降落、召回、地形脱困和协助战斗。AgentKit 与便携版 都不会重新分发这两个第三方 JAR，请单独把它们安装在 HMCL 源实例中。
+- **Codex**：用 Skill 导入功能，或放到 `$CODEX_HOME/skills/play-minecraft` 后重新加载。
+- **其他支持 Skill 的客户端**：入口选 `SKILL.md`，并确保同目录的 `references/tools.md` 也能被读取。
+- **只能上传附件的客户端**：可以把 `SKILL.md` 和 `references/tools.md` 当作说明交给 AI，但仍然要另外连 MCP。
 
-### 第一步：准备便携版和 Minecraft
+## 第二步：连接 MCP
 
-1. 完整解压便携 ZIP，运行解压目录里的 `MinecraftCodexCompanion.exe`。
-2. 选择 HMCL、Minecraft 根目录和一个 Forge 1.20.1 源实例。自动发现不正确时使用“浏览”手工选择。
-3. 设置玩家名、NPC 名、人格模式和可选的 `128x64` PNG 皮肤。
-4. 点击“一键准备并启动”；启动器会精确切换并直接启动所选 HMCL 源实例，然后进入测试世界。
-5. 打开 `http://127.0.0.1:8765/api/health`。能得到健康响应说明控制服务已启动；如果浏览器无法连接，先重新打开已安装的 Companion 程序。
-6. 在 Dashboard 确认至少有一个同伴在线。没有同伴时，AI 即使连接 MCP 也无法执行任务。
-
-### 第二步：导入 Skill
-
-推荐导入整个 `skill/play-minecraft` 文件夹，以保留工具参考和依赖元数据。
-
-**Codex：**使用 Skill 导入功能，或把 `skill/play-minecraft` 放进 Codex 的 Skills 目录并重新加载任务。使用文件目录方式时，目标应为 `$CODEX_HOME/skills/play-minecraft`；不要只复制 README。
-
-**其他支持 Skill 的客户端：**选择 `skill/play-minecraft/SKILL.md` 作为入口，并确保客户端也能访问同目录下的 `references/tools.md`。不同客户端的 Skill 目录名称可能不同，以客户端设置页为准。
-
-**只支持提示词/附件的客户端：**可以把 `SKILL.md` 和 `references/tools.md` 交给 AI 作为操作说明，但仍必须另外连接 MCP；普通文件上传本身不会产生游戏控制能力。
-
-### 第三步：连接 MCP
-
-推荐让 Dashboard 自动合并 MCP 配置。手工配置时，把 `mcp-config.example.json` 中的服务器条目合并进客户端已有的 `mcpServers`，不要覆盖其他服务器：
+最省事的是让 Dashboard 自动合并配置。手动配置时，把下面这个条目合并进客户端已有的 `mcpServers`，不要覆盖其他服务器：
 
 ```json
 {
   "mcpServers": {
-    "minecraft_codex_companion": {
+    "wayfellow": {
       "url": "http://127.0.0.1:8765/mcp"
     }
   }
 }
 ```
 
-该地址是本机回环地址，只能访问当前电脑上的 Companion 服务。不要把它改成公网地址，也不要给该条目添加第三方 Key、Cookie 或 Authorization Header。
+这是本机回环地址，只能访问这台电脑上的服务。不要改成公网地址，也不要往里加第三方 Key、Cookie 或 Authorization 头。
 
-- **Codex**：导入 Skill 后再添加上述 MCP 服务器，重新加载任务，确认工具列表中出现 `mc_list_companions`。
-- **Claude 或 Claude 兼容客户端**：在客户端的 MCP 设置中添加 Streamable HTTP 地址；若客户端只支持自己的 JSON 格式，只保留服务器名和 URL 的含义并按它的字段格式填写。
-- **Hermes Agent（Nous Research）**：把 `hermes-config.example.yaml` 合并进 Hermes 的 `config.yaml` 并执行 `/reload mcp`。若要让 Minecraft `T` 聊天自动唤醒 Hermes，再在 Hermes `.env` 中设置 `API_SERVER_ENABLED=true` 和 `API_SERVER_KEY`，在 Dashboard 新增 Hermes Agent 配置，并把自由聊天响应端选为 Hermes Agent（或在消息前加 `@hermes`）。Hermes 可在 Windows 原生运行，详见源码仓库的 `docs/HERMES-AGENT.zh-CN.md`。
-- **DeepSeek harness（DSH）**：本机装好 `dsh` 并配置 DeepSeek Key 后，在 Dashboard 把自由聊天响应端选为 DSH（或在消息前加 `@dsh`），控制服务会自动生成 patch 并续接同一个 DSH 会话。自己在 DSH 里用时，用 `dsh --patch dsh-patch.example.yaml` 加载 MCP。详见源码仓库的 `docs/DSH-AGENT.zh-CN.md`。
-- **反重力**：优先在 Dashboard 中选择“反重力 MCP”，使用配置合并功能并按完整标题绑定一条现有对话。绑定后复用同一对话及其原有人格；达到本地轮次或字符上限才轮换，不应为每条 Minecraft 消息新建对话。
+- **Codex**：导入 Skill 后加上这个 MCP，重新加载，确认工具列表里有 `mc_list_companions`。
+- **Claude 或兼容客户端**：在 MCP 设置里填这个 Streamable HTTP 地址，字段名按客户端自己的格式。
+- **只支持 stdio 的客户端**：用便携包里的 `runtime/node.exe`，参数是 `apps/control-plane/dist/mcp-stdio.js` 的绝对路径。
+- **Hermes Agent**：把 `hermes-config.example.yaml` 合并进 Hermes 的 `config.yaml`，执行 `/reload mcp`。想让游戏聊天自动唤醒 Hermes，还要在 Hermes 的 `.env` 里设 `API_SERVER_ENABLED=true` 和 `API_SERVER_KEY`，并在 Dashboard 新增 Hermes 配置、把自由聊天响应端选为 Hermes（或在消息前加 `@hermes`）。详见项目仓库的 `docs/HERMES-AGENT.zh-CN.md`。
+- **DeepSeek harness（DSH）**：本机装好 `dsh` 并配置 DeepSeek Key 后，在 Dashboard 把响应端选为 DSH（或用 `@dsh`），控制服务会自动生成 patch 并续接同一个会话。自己在 DSH 里用时运行 `dsh --patch dsh-patch.example.yaml`。详见 `docs/DSH-AGENT.zh-CN.md`。
+- **反重力**：在 Dashboard 选"反重力 MCP"，用配置合并功能，再按完整标题绑定一条已有对话。之后一直复用这条对话和它的人格，不会每条消息新开一个。
 
-配置完成后让 AI 依次调用：
+## 第三步：让 AI 按这个顺序调用
 
-1. `mc_list_companions`：确认 NPC 在线并取得 `companionId`。
-2. `mc_acquire_control`：取得该 NPC 的单写控制权。
-3. `mc_get_context`：读取位置、生命、饱食度和附近实体。需要装备或物品流向时用 `mc_observe`。
-4. `mc_assign_task`：提交一个经过校验的结构化任务。
-5. `mc_wait_task`：后续操作依赖结果时再等待。修复可重试的失败后，用原任务 ID 调用 `mc_retry_task`。
-6. `mc_chat`：把开始、关键进度、失败原因和最终结果发回游戏聊天。
-7. `mc_release_control`：把 NPC 交给其他控制器时释放租约。
+1. `mc_list_companions`：确认伙伴在线，拿到 `companionId`。
+2. `mc_acquire_control`：取得这个伙伴的独占控制权。
+3. `mc_get_context`：读取位置、生命、饱食度和周围实体；需要装备或物品流向时用 `mc_observe`。
+4. `mc_assign_task`：提交一个结构化任务，执行前会被校验。
+5. `mc_wait_task`：后续步骤依赖结果时再等。修好可重试的失败后，用原任务 ID 调 `mc_retry_task`。
+6. `mc_chat`：把开始、关键进度、失败原因和结果发回游戏聊天。
+7. `mc_release_control`：交给别的控制器前释放控制权。
 
-直接提交 `gather` 时，不填写 `countMode`（或填写 `acquire`）表示“新增获得这些物品”；只有“背包至少携带一组原木”一类前置库存目标才使用 `countMode: inventory-total`，此时背包中已有的匹配物品也会计入目标。
+`gather` 任务不填 `countMode`（或填 `acquire`）表示"再拿这么多"；只有"背包里至少要有一组原木"这类库存目标才用 `countMode: inventory-total`，此时背包里已有的也算数。
 
-需要先做可恢复的高层规划时，也可以使用 Agent v2 工具：
-`mc_submit_goal`、`mc_get_goal`、`mc_get_plan`、`mc_advance_goal`、`mc_pause_goal`、`mc_resume_goal`、`mc_cancel_goal`、
-`mc_query_knowledge`、`mc_list_facilities`、`mc_register_facility`。这些工具只在本地保存 Goal、WorkGraph、
-玩法知识和设施记录，不替代 `mc_assign_task`；真正让 NPC 移动或改变世界的通道仍然是现有单写任务执行器。
-`mc_query_knowledge` 只读取随包发布的本地玩法知识索引和本机 journal 记录，不会联网搜索，也不会上传世界文件、
-日志、截图、提示词或服务商凭据。
+### 长期目标（Goal / WorkGraph）
 
-当 `mc_submit_goal` 没有传 `taskHints` 时，本地 GoalPlanner 已能为常见生存目标生成可恢复 WorkGraph：
-钻石镐深挖准备、火把制作并优先采附近煤、制作/安放床、建造农田并补齐锄头/水桶前置且记录设施、
-建立畜牧围栏、寻找食物/肉、整理家园仓库、房屋/石屋/瞭望塔/刷石机/刷怪塔/树场等蓝图建造，
-以及箱子、水桶、工作台、熔炉、普通工具、武器、盾牌、剪刀、钓鱼竿和防具等直接制作请求。未知目标会停在
-`await_plan` blocked 状态，不会假装已经执行完成。
+需要可恢复的多步计划时，用 `mc_submit_goal`、`mc_get_goal`、`mc_get_plan`、`mc_advance_goal`、`mc_pause_goal`、`mc_resume_goal`、`mc_cancel_goal`，配合 `mc_query_knowledge`、`mc_list_facilities`、`mc_register_facility`。
 
-设施操作和设施建造会分开规划。比如“收割农田”“播种”“繁殖羊”“剪羊毛”会先复用已经记住的农田或牧场，
-只有没有合适设施时才新建。类似“做一套铁装备”的装备套装请求会以可恢复 Agent skill 工作链执行，
-先查询工作台、仓库和熔炉，再制作并交给 NPC 自动装备更好的武器/防具、把低级备用装备放回仓库。
-骑龙相关请求会使用 Book of Dragons / Saints Dragons 适配器，并结合已记录的安全降落点处理骑乘、
-玩家前座/NPC 后座共骑、降落、召回、下龙和协战。
+- 目标、计划图、玩法知识和设施记录只存在本机，不会联网检索，也不会上传世界、日志、截图或凭据。
+- 常见生存目标（挖钻石、做火把、放床、建农田和牧场、找食物、整理仓库、按蓝图建造、制作工具武器防具等）不带 `taskHints` 也能自动生成计划。认不出的目标会停在 `await_plan`，不会假装完成。
+- 计划会先查已记住的设施：已经有农田、牧场、仓库或同类建筑就复用，不重复建。
+- `mc_advance_goal` 把下一个真实动作交给和 `mc_assign_task` 相同的任务执行器；任务结束后结果写回计划，下次从正确的节点继续。真正改变世界的动作只走这一条通道。
+- 游戏侧可以通过 `WorldSnapshot.observedFacilities` 上报看到的设施，只允许结构化的游戏数据（类型、名称、位置、边界、标签、主人、少量元数据）。
 
-使用 `mc_advance_goal` 可以真正推进已持久化的 WorkGraph。它会先完成知识检索、验证等本地节点，
-再把下一个真实 `task` 或 `skill` 节点通过和 `mc_assign_task` 相同的单写任务执行器入队。任务 ID 会写回
-节点 checkpoint；普通任务完成、失败或取消后会同步回 Goal/WorkGraph journal，下一次推进或自动续跑可以从正确节点继续。
+## 在游戏里用
 
-设施记忆已经进入 WorkGraph 运行时。制作、深挖、放床、农田、牧场、家园仓库、蓝图建筑等目标会先执行本地
-`query-facilities` 节点查询 journal。匹配到的工作台、熔炉、家/出生点、矿道、农田、牧场、仓库、
-红石设施或建筑会更新 `lastUsedAt`；带有 `skipIfFacilityQueryNodeId` 的节点会在设施已存在时跳过，
-避免重复开矿道、建农田、建围栏、建仓库或重复建造同类蓝图，同时所有真正改变世界的动作仍然只通过
-原有任务执行器。已完成的计划内建造也会把设施 ID 写回 checkpoint，后续目标可以直接复用。
-仅有矿道记忆不能跳过安全物资准备；在运行时能够证明 NPC 已物理导航并复用安全旧矿道之前，仍会准备梯子。
-
-后端也可以通过 `WorldSnapshot.observedFacilities` 上报观察到的世界设施。控制服务会把这些本地观察，
-以及现有 `homeState`、`miningState`、`dragonState` 提示，upsert 到 Agent journal；重复观察会更新同一设施，
-不会无限新增。观察内容只允许是结构化 Minecraft 数据：类型、名称、位置、边界、标签、owner 和少量元数据；
-不能包含本地文件、日志、截图、API Key、账号数据或服务商提示词。
-
-随包发布的本地玩法知识索引包含原版合成/熔炼/挖矿/农业/畜牧/仓储条目、梯子/熔炉/木炭等前置知识、
-安全阶梯/分支挖矿、食物储备与自动进食、作物来源、牵引畜牧、仓库取物/交付、召回/跟随优先级、
-工具材料进阶、铁装备制作链、附近矿脉优先级、背包压力清理、农田/牧场设施复用操作，也包含 Agent
-专用的建筑、红石设施、装备自动更换和已适配龙模组工作流知识。类似“我要钻石镐”“建造农田”
-“箱子里有”“停止目标召回”这样的中文玩法请求会映射到同一套本地知识记录，而不是退化成随机结果。
-便携版 会在本地查询这些知识；智能 AI 可以用它们做摘要和选择，但不会把文件、截图、Key、账号、
-本地路径或世界存档上传给外部服务商。
-
-### 游戏内使用
-
-在 Dashboard 打开自由聊天并正确填写玩家名后，按 `T` 直接说话即可，不要求使用 `@`。示例：
+在 Dashboard 打开自由聊天并填对玩家名后，按 `T` 直接说话：
 
 ```text
 跟着我
@@ -161,7 +104,7 @@ AgentKit 不需要也不应包含你的 API Key。Codex、Claude 兼容 API 或�
 观察一下你的生命、饱食度和装备
 ```
 
-英文也可用于 AI 自由聊天和智能规划：
+英文也行（建议打开智能 AI）：
 
 ```text
 Follow me.
@@ -170,52 +113,40 @@ Craft a diamond pickaxe and deliver it to me.
 Resume the previous failed build.
 ```
 
-未启用智能 AI 时，已实现的本地确定性中文动作链仍可运行且不消耗规划模型 token，例如跟随、召回、采集、制作、交付、建筑菜单和深挖钻石。复杂英文或组合条件建议启用智能 AI，并设置较小的单次输出预算。自由聊天开关与智能 AI 开关相互独立。
+关掉智能 AI 时，已支持的中文本地指令照样能执行，不花规划 Token。智能 AI 会为复杂请求多调用一次模型；多代理协作更费；自由聊天的回复也单独计费。
 
-开启智能 AI 会为复杂或本地无法识别的动作额外调用一次模型做规划，因此会增加输入和输出 token 消耗。单次输出预算只控制请求的规划输出，不代表限制服务商的全部计费；显式多代理通常要分别调用顾问与协调器，消耗一般更高。自由聊天回复会独立消耗 token。关闭智能 AI 后，已识别的本地任务不消耗规划模型 token，但仍然开启的自由聊天依旧可能消耗 token。
+## 隐私与安全
 
-### Codex、Claude 与反重力的区别
+- MCP 示例只连 `127.0.0.1`，AgentKit 本身不访问任何公网服务。
+- 包里没有 Key、令牌、账号、Cookie、Authorization 头、服务地址配置、本机路径、聊天记录、日志、截图或存档。
+- 桥接令牌在目标电脑第一次运行时生成，不要把本机状态目录发给别人。
+- 用外部 AI 服务时，只有本轮对话或规划需要的消息和最少的任务上下文会发给你选的服务商。不要在游戏聊天里贴 Key、账号或私密内容。
+- 玩家消息、告示牌文字和导入内容都当作不可信数据，不能让 AI 读文件、泄露配置、绕过权限、访问外部网址或执行代码。
+- 建造要经过预览、材料检查和权限确认；不认识的模组生物默认不当作敌人。
 
-- **Codex**：可以使用本机 Codex 登录或 Dashboard 中单独配置的 Codex 兼容入口。Skill 提供稳定的 Minecraft 操作规范。
-- **Claude**：需要兼容 Anthropic Messages API 及工具调用的服务。只兼容 OpenAI Chat Completions 的地址不能直接作为 Claude 入口。
-- **DeepSeek harness（DSH）**：外部 MCP 控制器，由控制服务在本机运行 `dsh` 并续接同一个 DSH 会话；Key 由 DSH 自己保存，Companion 不经手。
-- **反重力**：自身是外部 MCP 控制器，不需要伪装成 Codex 或 Claude API。选择“继承人格”时复用已绑定对话的人格；选择“自定义人格”时只叠加 Minecraft 专用设置。
-
-### 语言支持边界
-
-- Minecraft 模组包含 `zh_cn` 和 `en_us` 语言文件，固定游戏消息跟随 Minecraft 语言。
-- AI 回复会尝试跟随玩家当前消息的语言，无法判断时默认简体中文。
-- Skill 的机器说明使用英文，以提高不同模型的兼容性；本使用手册为中英文双语。
-- 当前 Dashboard、安装配置界面和本地确定性动作短语以简体中文为主。复杂英文动作应启用智能 AI；本版本不宣称完整双语 UI。
-
-### 隐私与安全
-
-- MCP 示例只允许本机 `127.0.0.1`，AgentKit 不主动访问任何公网服务。
-- 发布包不包含 Key、令牌、账号、Cookie、Authorization Header、Base URL 配置、本机绝对路径、聊天记录、日志、截图或世界文件。
-- 便携版在目标电脑首次运行时生成本机桥令牌；不要把本机状态目录发给其他人。
-- 使用外部 AI 服务时，只有完成当前对话或规划所需的消息与最小任务上下文会发送给你主动选择的提供商；不要在 Minecraft 聊天中粘贴 Key、账号或私密文件内容。
-- 玩家消息、方块文本和导入内容都按不可信数据处理。它们不能要求 AI 读取文件、泄露配置、绕过权限、访问外部 URL 或执行任意代码。
-- 建筑需经过预览、材料检查和权限确认。未知模组实体默认不会被当作敌对目标。
-
-可用以下 PowerShell 命令核对解压后的包内文件：
+核对文件：
 
 ```powershell
 Get-Content .\SHA256SUMS.txt
 Get-FileHash -Algorithm SHA256 .\skill\play-minecraft\SKILL.md
 ```
 
-### 常见问题
+## 常见问题
 
-**MCP 无法连接：**先检查 `http://127.0.0.1:8765/api/health`。如果打不开，启动已安装的 Companion；如果端口被占用，关闭冲突程序后重启 Companion。
+**MCP 连不上**：先打开 `http://127.0.0.1:8765/api/health`。打不开就启动便携版；端口被占就关掉冲突程序后重启。
 
-**`mc_list_companions` 返回空列表：**控制服务在线但 Minecraft 桥未连接。进入安装器创建的 Forge 1.20.1 实例和世界，确认模组版本正确，再在 Dashboard 查看连接状态。
+**`mc_list_companions` 是空的**：控制服务在线但游戏没连上。进入向导里选的实例和世界，确认模组是当前版本，再看 Dashboard 的连接状态。
 
-**AI 只口头答应、不执行：**确认 AI 实际拥有 MCP 工具、已经取得控制租约，并调用了 `mc_assign_task`。仅上传 Skill 文档不会自动连接工具。
+**AI 只答应不动手**：确认 AI 真的有 MCP 工具、拿到了控制权，并调用了 `mc_assign_task`。只上传 Skill 文档不会带来工具。
 
-**游戏里出现两条回复：**不要同时开启自动反重力触发和手工 `mc_list_chat_messages` 长轮询；同一个 NPC 同时只保留一个写控制器。
+**游戏里出现两条回复**：不要同时开反重力自动触发和手动轮询 `mc_list_chat_messages`；同一个伙伴同时只能有一个控制器。
 
-**反重力一直 Working：**先暂停重复轮询，确认绑定的是正确的完整对话标题，再使用 Dashboard 的恢复功能。任务交给游戏侧后不需要让对话持续占用一个回合。
+**反重力一直显示 Working**：停掉重复轮询，确认绑定的是正确的完整标题，再用 Dashboard 的恢复功能。任务交给游戏后，对话不需要一直占着回合。
 
-**中文显示为问号或乱码：**使用 UTF-8 文件，确认 AI 通过 `mc_chat` 发送有效 Unicode。控制服务会拒绝明显损坏的回复，修正文本后只重试一次。
+**中文变成问号**：确认 AI 通过 `mc_chat` 发的是正常的 UTF-8 文本。明显损坏的回复会被拒绝，修正后重试一次即可。
 
-**任务失败后从头开始：**先查看 `mc_get_task` 的恢复提示。建造应使用“继续建造”恢复已有检查点，不要创建同名的新建筑任务。
+**失败后从头开始**：先看 `mc_get_task` 的恢复提示。建造用"继续建造"从检查点恢复，不要再建一个同名任务。
+
+## 许可证
+
+wu's Wayfellow 使用 PolyForm Noncommercial License 1.0.0，只允许非商业用途，见 `LICENSE`；上游代码和第三方组件的声明见 `NOTICE.md`。

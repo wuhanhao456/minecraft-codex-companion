@@ -5,4 +5,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'minecraft-codex-bridge-neoforge-1.21.1'
+rootProject.name = 'wayfellow-neoforge-1.21.1'

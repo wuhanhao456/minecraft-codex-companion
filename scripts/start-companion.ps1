@@ -21,7 +21,7 @@ try {
 
     $env:PORT = $Port.ToString()
     if ([string]::IsNullOrWhiteSpace([string]$env:MC_COMPANION_STATE_DIR)) {
-        $env:MC_COMPANION_STATE_DIR = Join-Path $env:LOCALAPPDATA "MinecraftCodexCompanion"
+        $env:MC_COMPANION_STATE_DIR = Join-Path $env:LOCALAPPDATA "WusWayfellow"
     }
     if ([string]::IsNullOrWhiteSpace([string]$env:MC_MCP_URL)) {
         $env:MC_MCP_URL = "http://127.0.0.1:$Port/mcp"
@@ -30,7 +30,7 @@ try {
     # Match the portable launcher without copying configuration or secrets
     # into the project. Only the parent directory is passed to the bridge.
     if ([string]::IsNullOrWhiteSpace([string]$env:MC_ANTIGRAVITY_HOME)) {
-        $launcherConfigPath = Join-Path $env:LOCALAPPDATA "MinecraftCodexCompanion\launcher-config.json"
+        $launcherConfigPath = Join-Path $env:LOCALAPPDATA "WusWayfellow\launcher-config.json"
         if (Test-Path -LiteralPath $launcherConfigPath -PathType Leaf) {
             $launcherConfig = Get-Content -LiteralPath $launcherConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
             $antigravityConfigPath = [string]$launcherConfig.antigravityConfigPath
@@ -63,7 +63,7 @@ try {
             $existing = $null
         }
         if ($null -ne $existing -and $existing.ok -and
-            $existing.service -eq "minecraft-codex-companion") {
+            $existing.service -eq "wayfellow") {
             [PSCustomObject]@{
                 Started = $false
                 AlreadyRunning = $true
@@ -98,7 +98,7 @@ try {
             }
         } while ($null -eq $health -and (Get-Date) -lt $deadline)
         if ($null -eq $health -or -not $health.ok -or
-            $health.service -ne "minecraft-codex-companion") {
+            $health.service -ne "wayfellow") {
             if (-not $process.HasExited) {
                 $process.Kill()
             }

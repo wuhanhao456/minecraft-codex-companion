@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_PROTOCOL_VERSION, actionSpecSchema, aiProviderDraftSchema, bridgeMessageSchema, buildPlanDraftSchema, buildPlanSchema, chatSettingsDraftSchema, declarativeSkillDraftSchema, declarativeSkillSchema, dragonStateSchema, facilityRecordSchema, goalRecordSchema, goalSpecSchema, liveFixtureRequestSchema, resourceReservationSchema, taskRecordSchema, taskSpecSchema, workGraphSchema, worldSnapshotSchema } from "./index.js";
+import { AGENT_PROTOCOL_VERSION, PROTOCOL_VERSION, actionSpecSchema, aiProviderDraftSchema, bridgeMessageSchema, buildPlanDraftSchema, buildPlanSchema, chatSettingsDraftSchema, declarativeSkillDraftSchema, declarativeSkillSchema, dragonStateSchema, facilityRecordSchema, goalRecordSchema, goalSpecSchema, liveFixtureRequestSchema, resourceReservationSchema, taskRecordSchema, taskSpecSchema, workGraphSchema, worldSnapshotSchema } from "./index.js";
 
 describe("protocol schemas", () => {
   it("accepts the explicit multi-agent free-chat target", () => {
@@ -122,7 +122,7 @@ describe("protocol schemas", () => {
     const goal = goalRecordSchema.parse({
       id: "00000000-0000-4000-8000-000000000201",
       worldId: "world-one",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       spec: {
         title: "Craft a diamond pickaxe",
         objective: "Prepare tools, mine diamonds, craft the pickaxe, and deliver it.",
@@ -518,7 +518,7 @@ describe("protocol schemas", () => {
     };
     expect(taskRecordSchema.parse({
       id: "00000000-0000-4000-8000-000000000064",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       spec: {
         kind: "macro",
         skillId: "life.gather-and-deliver",
@@ -535,7 +535,7 @@ describe("protocol schemas", () => {
     })).toMatchObject(progress);
     expect(bridgeMessageSchema.parse({
       type: "task-progress",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       taskId: "00000000-0000-4000-8000-000000000064",
       progress: 53 / 64,
       message: "已采集 53/64",
@@ -543,7 +543,7 @@ describe("protocol schemas", () => {
     })).toMatchObject(progress);
     expect(bridgeMessageSchema.parse({
       type: "task-result",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       taskId: "00000000-0000-4000-8000-000000000064",
       ok: true,
       message: "已采集 53/64",
@@ -551,7 +551,7 @@ describe("protocol schemas", () => {
     })).toMatchObject(progress);
     expect(() => bridgeMessageSchema.parse({
       type: "task-progress",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       taskId: "00000000-0000-4000-8000-000000000064",
       progress: 53 / 64,
       message: "invalid estimated count",
@@ -559,7 +559,7 @@ describe("protocol schemas", () => {
     })).toThrow();
     expect(bridgeMessageSchema.parse({
       type: "task-progress",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       taskId: "00000000-0000-4000-8000-000000000065",
       progress: 1,
       message: "outdoor build complete",
@@ -572,7 +572,7 @@ describe("protocol schemas", () => {
   it("accepts reliable bridge chat IDs while preserving legacy clients", () => {
     const base = {
       type: "chat" as const,
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "继续任务",
       at: "2026-08-15T00:00:00.000Z",
@@ -588,12 +588,12 @@ describe("protocol schemas", () => {
   it("accepts Forge chat display acknowledgements only with a delivery UUID", () => {
     expect(bridgeMessageSchema.parse({
       type: "chat-delivered",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       deliveryId: "00000000-0000-4000-8000-000000000002",
     })).toMatchObject({ deliveryId: "00000000-0000-4000-8000-000000000002" });
     expect(() => bridgeMessageSchema.parse({
       type: "chat-delivered",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       deliveryId: "not-a-uuid",
     })).toThrow();
   });
@@ -664,7 +664,7 @@ describe("protocol schemas", () => {
     };
     expect(taskRecordSchema.parse({
       id: "00000000-0000-4000-8000-000000000066",
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       spec: {
         kind: "macro",
         skillId: "build.crop-farm",
@@ -856,8 +856,8 @@ describe("protocol schemas", () => {
     })).toMatchObject({ penAnchor: { x: 18, y: 64, z: -6 } });
     expect(taskSpecSchema.parse({
       kind: "ranch",
-      fixtureTag: "CodexAcceptanceRanchAnimal",
-    })).toMatchObject({ fixtureTag: "CodexAcceptanceRanchAnimal" });
+      fixtureTag: "WayfellowAcceptanceRanchAnimal",
+    })).toMatchObject({ fixtureTag: "WayfellowAcceptanceRanchAnimal" });
     expect(() => taskSpecSchema.parse({ kind: "ranch", fixtureTag: "bad tag; kill @e" })).toThrow();
     expect(() => taskSpecSchema.parse({ kind: "ranch", animalType: "minecraft:wolf" })).toThrow();
   });
@@ -1231,5 +1231,98 @@ describe("protocol schemas", () => {
       createdAt: "2026-08-02T00:00:00.000Z",
       updatedAt: "2026-08-02T00:00:00.000Z",
     }).manifest.permissions).toMatchObject({ network: "none", fileAccess: "none", systemCommands: false });
+  });
+
+  describe("companion key marks and in-game settings", () => {
+    const base = {
+      sequence: 1,
+      capturedAt: "2026-12-01T00:00:00.000Z",
+      worldId: "w",
+      dimension: "minecraft:overworld",
+      position: { x: 0, y: 64, z: 0 },
+      ownerPosition: { x: 0, y: 64, z: 0 },
+      ownerDistance: 0,
+      yaw: 0,
+      pitch: 0,
+      health: 20,
+      maxHealth: 20,
+      food: 20,
+      air: 300,
+      gameMode: "survival",
+      timeOfDay: 0,
+      weather: "clear",
+      inventory: [],
+      nearbyEntities: [],
+      status: "ready",
+    };
+    const chest = {
+      id: "m1",
+      index: 1,
+      kind: "block",
+      label: "箱子",
+      typeId: "minecraft:chest",
+      dimension: "minecraft:overworld",
+      position: { x: 10.5, y: 64, z: 3.5 },
+      blockPosition: { x: 10, y: 64, z: 3 },
+      face: "up",
+      markedAt: "2026-12-01T00:00:00.000Z",
+      facts: ["容器：64 个物品"],
+      details: { block: "minecraft:chest" },
+    };
+
+    it("keeps valid marks in snapshots and drops a malformed list instead of rejecting the snapshot", () => {
+      const parsed = worldSnapshotSchema.parse({ ...base, markedTargets: [chest] });
+      expect(parsed.markedTargets?.[0]).toMatchObject({ index: 1, present: true, blockPosition: { x: 10, y: 64, z: 3 } });
+      const broken = worldSnapshotSchema.parse({ ...base, markedTargets: [{ ...chest, kind: "fluid" }] });
+      expect(broken.markedTargets).toBeUndefined();
+      expect(worldSnapshotSchema.parse(base).markedTargets).toBeUndefined();
+    });
+
+    it("parses mark events and settings requests as bridge messages", () => {
+      const mark = bridgeMessageSchema.parse({
+        type: "mark-event",
+        companionId: "c",
+        messageId: "10000000-0000-4000-8000-000000000001",
+        action: "add",
+        playerName: "Crow",
+        target: chest,
+        at: "2026-12-01T00:00:00.000Z",
+      });
+      expect(mark).toMatchObject({ type: "mark-event", notify: false, remaining: 0 });
+      expect(bridgeMessageSchema.parse({
+        type: "settings-request",
+        companionId: "c",
+        requestId: "r1",
+        action: "set",
+        patch: { "chat.freeChatEnabled": true, "autonomy.idleSeconds": 120, "x.list": ["a"] },
+      })).toMatchObject({ action: "set" });
+      expect(() => bridgeMessageSchema.parse({
+        type: "settings-request",
+        companionId: "c",
+        requestId: "r1",
+        action: "set",
+        patch: { nested: { no: true } },
+      })).toThrow();
+    });
+
+    it("accepts hello messages with and without announced features", () => {
+      const hello = {
+        type: "hello",
+        protocolVersion: PROTOCOL_VERSION,
+        token: "0123456789abcdef0123",
+        companion: {
+          id: "c",
+          name: "Codex",
+          backend: "neoforge-1.21.1",
+          gameVersion: "1.21.1",
+          loader: "NeoForge",
+          bridgeVersion: "0.1.0",
+          capabilities: ["chat"],
+          snapshot: base,
+        },
+      };
+      expect(bridgeMessageSchema.parse(hello)).not.toHaveProperty("features");
+      expect(bridgeMessageSchema.parse({ ...hello, features: ["settings", "marks"] })).toMatchObject({ features: ["settings", "marks"] });
+    });
   });
 });

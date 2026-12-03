@@ -53,7 +53,7 @@ function Invoke-CloneCase(
         libraries = $libraries
     } | ConvertTo-Json -Depth 10)
     Write-TestFile -Path (Join-Path $sourcePath "mods\base-mod.jar") -Content "base mod"
-    Write-TestFile -Path (Join-Path $sourcePath "mods\minecraft_codex_bridge-old.jar") -Content "old bridge"
+    Write-TestFile -Path (Join-Path $sourcePath "mods\wayfellow-old.jar") -Content "old bridge"
     Write-TestFile -Path (Join-Path $sourcePath "mods\baritone-old.jar") -Content "old baritone"
     Write-TestFile -Path (Join-Path $sourcePath "config\base.json") -Content "{}"
     Write-TestFile -Path (Join-Path $sourcePath "defaultconfigs\loader-server.toml") -Content "fixture=true"
@@ -85,7 +85,7 @@ function Invoke-CloneCase(
     Assert-True (Test-Path -LiteralPath $targetPath -PathType Container) "$ExpectedLoader target instance was not created"
     Assert-True (Test-Path -LiteralPath (Join-Path $targetPath "mods\base-mod.jar")) "$ExpectedLoader base mod was not copied"
     Assert-True (Test-Path -LiteralPath (Join-Path $targetPath "mods\$BridgeName")) "$ExpectedLoader bridge mod was not installed"
-    Assert-True (-not (Test-Path -LiteralPath (Join-Path $targetPath "mods\minecraft_codex_bridge-old.jar"))) "$ExpectedLoader old bridge was copied"
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $targetPath "mods\wayfellow-old.jar"))) "$ExpectedLoader old bridge was copied"
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $targetPath "mods\baritone-old.jar"))) "$ExpectedLoader old Baritone was copied"
     if ($InstallBaritone) {
         Assert-True (Test-Path -LiteralPath (Join-Path $targetPath "mods\baritone-forge-1.20.1.jar")) "Forge Baritone was not installed"
@@ -102,8 +102,8 @@ function Invoke-CloneCase(
     Assert-True ($version.jar -eq $targetVersion) "$ExpectedLoader version JSON jar was not renamed"
 
     $token = (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $stateDirectory "bridge-token.txt")).Trim()
-    $bridgeConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $targetPath "config\minecraft-codex-companion.json") | ConvertFrom-Json
-    $expectedCompanionId = if ($ExpectedLoader -eq "neoforge") { "codex-neoforge" } else { "codex-forge" }
+    $bridgeConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $targetPath "config\wayfellow.json") | ConvertFrom-Json
+    $expectedCompanionId = if ($ExpectedLoader -eq "neoforge") { "wayfellow-neoforge" } else { "wayfellow-forge" }
     Assert-True ($token.Length -eq 64) "bridge token is not 256-bit hex"
     Assert-True ($bridgeConfig.token -eq $token) "$ExpectedLoader server and mod token files disagree"
     Assert-True ($bridgeConfig.companionId -eq $expectedCompanionId) "$ExpectedLoader companion id is incorrect"
@@ -118,7 +118,7 @@ function Invoke-CloneCase(
 }
 
 Write-TestFile -Path $launcher -Content "fixture launcher"
-Invoke-CloneCase -SourceVersion "Fixture_Forge_1.20.1" -ExpectedLoader "forge" -BridgeName "minecraft_codex_bridge-forge-1.20.1-0.1.0.jar" -InstallBaritone $true
-Invoke-CloneCase -SourceVersion "Fixture_1.21.1-NeoForge" -ExpectedLoader "neoforge" -BridgeName "minecraft_codex_bridge-neoforge-1.21.1-0.3.0.jar" -InstallBaritone $false
+Invoke-CloneCase -SourceVersion "Fixture_Forge_1.20.1" -ExpectedLoader "forge" -BridgeName "wayfellow-forge-1.20.1-0.1.0.jar" -InstallBaritone $true
+Invoke-CloneCase -SourceVersion "Fixture_1.21.1-NeoForge" -ExpectedLoader "neoforge" -BridgeName "wayfellow-neoforge-1.21.1-0.3.0.jar" -InstallBaritone $false
 
 Write-Output "HMCL Forge and NeoForge clone installer integration tests passed: $testRoot"

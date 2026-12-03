@@ -33,7 +33,7 @@ if ($marker.targetVersion -ne $TargetVersion -or $marker.loader -ne "forge") {
 
 $normalizedCompanionName = $CompanionName.Trim()
 $updateCompanionName = -not [string]::IsNullOrWhiteSpace($normalizedCompanionName)
-$bridgeConfigPath = Join-Path $instancePath "config\minecraft-codex-companion.json"
+$bridgeConfigPath = Join-Path $instancePath "config\wayfellow.json"
 $bridgeConfig = $null
 if ($updateCompanionName) {
     if ($normalizedCompanionName.Length -gt 64 -or
@@ -48,7 +48,7 @@ if ($updateCompanionName) {
 
 if (-not $BridgeJar) {
     $libs = Join-Path $projectRoot "mods\forge-1.20.1\build\libs"
-    $candidate = Get-ChildItem -LiteralPath $libs -Filter "minecraft_codex_bridge-forge-1.20.1-*.jar" -File -ErrorAction SilentlyContinue |
+    $candidate = Get-ChildItem -LiteralPath $libs -Filter "wayfellow-forge-1.20.1-*.jar" -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notmatch "-(sources|javadoc)\.jar$" } |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
@@ -59,7 +59,7 @@ if (-not $BridgeJar) {
 }
 $sourceJar = (Resolve-Path -LiteralPath $BridgeJar).Path
 $sourceInfo = Get-Item -LiteralPath $sourceJar
-if ($sourceInfo.Name -notlike "minecraft_codex_bridge-forge-1.20.1-*.jar") {
+if ($sourceInfo.Name -notlike "wayfellow-forge-1.20.1-*.jar") {
     throw "Unexpected Forge bridge filename: $($sourceInfo.Name)"
 }
 
@@ -69,11 +69,11 @@ try {
     $entryNames = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
     foreach ($required in @(
         "META-INF/mods.toml",
-        "cn/codex/minecraftbridge/forge/CodexNpcEntity.class",
-        "cn/codex/minecraftbridge/forge/FollowResilienceLiveFixture.class",
-        "cn/codex/minecraftbridge/forge/NoCheatExpeditionLiveFixture.class",
-        "cn/codex/minecraftbridge/forge/ResourcePriorityLiveFixture.class",
-        "assets/minecraft_codex_bridge/textures/entity/codex_catgirl.png"
+        "io/github/wuhanhao456/wayfellow/forge/WayfellowNpcEntity.class",
+        "io/github/wuhanhao456/wayfellow/forge/FollowResilienceLiveFixture.class",
+        "io/github/wuhanhao456/wayfellow/forge/NoCheatExpeditionLiveFixture.class",
+        "io/github/wuhanhao456/wayfellow/forge/ResourcePriorityLiveFixture.class",
+        "assets/wayfellow/textures/entity/wayfellow_catgirl.png"
     )) {
         if ($entryNames -notcontains $required) {
             throw "Bridge JAR is missing required NPC content: $required"
@@ -91,10 +91,10 @@ if ($running) {
 
 $modsPath = Join-Path $instancePath "mods"
 New-Item -ItemType Directory -Path $modsPath -Force | Out-Null
-$oldJars = @(Get-ChildItem -LiteralPath $modsPath -Filter "minecraft_codex_bridge-*.jar" -File -ErrorAction SilentlyContinue)
+$oldJars = @(Get-ChildItem -LiteralPath $modsPath -Filter "wayfellow-*.jar" -File -ErrorAction SilentlyContinue)
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $backupPath = Join-Path $instancePath "bridge-backups\$timestamp"
-$temporaryJar = Join-Path $modsPath (".codex-bridge-" + [Guid]::NewGuid().ToString("N") + ".tmp")
+$temporaryJar = Join-Path $modsPath (".wayfellow-" + [Guid]::NewGuid().ToString("N") + ".tmp")
 $temporaryConfig = Join-Path (Split-Path -Parent $bridgeConfigPath) (".codex-config-" + [Guid]::NewGuid().ToString("N") + ".tmp")
 $destinationJar = Join-Path $modsPath $sourceInfo.Name
 $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $sourceJar).Hash
@@ -117,7 +117,7 @@ try {
         New-Item -ItemType Directory -Path $backupPath -Force | Out-Null
     }
     if ($updateCompanionName) {
-        $configBackup = Join-Path $backupPath "minecraft-codex-companion.json"
+        $configBackup = Join-Path $backupPath "wayfellow.json"
         Copy-Item -LiteralPath $bridgeConfigPath -Destination $configBackup
     }
     if ($oldJars.Count -gt 0) {

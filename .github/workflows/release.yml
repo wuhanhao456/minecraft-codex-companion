@@ -209,10 +209,10 @@ jobs:
             if ($files.Count -ne 1) { throw "Expected one $Filter in $Directory, found $($files.Count)" }
             Copy-Item -LiteralPath $files[0].FullName -Destination $out
           }
-          Copy-One 'build/portable' 'MinecraftCodexCompanion-Portable-win-x64.zip'
-          Copy-One 'build/agent-kit' "MinecraftCodexCompanion-AgentKit-v$env:VERSION.zip"
-          Copy-One 'mods/neoforge-1.21.1/build/libs' 'minecraft_codex_bridge-neoforge-1.21.1-*.jar'
-          Copy-One 'mods/forge-1.20.1/build/libs' 'minecraft_codex_bridge-forge-1.20.1-*.jar'
+          Copy-One 'build/portable' 'WusWayfellow-Portable-win-x64.zip'
+          Copy-One 'build/agent-kit' "WusWayfellow-AgentKit-v$env:VERSION.zip"
+          Copy-One 'mods/neoforge-1.21.1/build/libs' 'wayfellow-neoforge-1.21.1-*.jar'
+          Copy-One 'mods/forge-1.20.1/build/libs' 'wayfellow-forge-1.20.1-*.jar'
           Get-ChildItem $out | Format-Table Name, Length
 
       - name: Hash release assets
@@ -263,7 +263,7 @@ jobs:
             echo
             echo "Built by GitHub Actions from commit $SHA."
             echo
-            echo "On Windows x64, extract the complete Portable ZIP and open MinecraftCodexCompanion.exe inside it."
+            echo "On Windows x64, extract the complete Portable ZIP and open WusWayfellow.exe inside it."
             echo "The ZIP bundles Node.js, the local control service, Dashboard and both game bridges."
             echo "Verify the ZIP against SHA256SUMS.txt before extracting."
           } > ../notes.md

@@ -250,8 +250,8 @@ describe("ControlService", () => {
   it("rejects a conflicting controller lease", () => {
     const service = new ControlService();
     service.registerBackend(new SimulatorBackend());
-    service.acquireLease("codex-sim", "codex");
-    expect(() => service.acquireLease("codex-sim", "antigravity")).toThrow(/codex/);
+    service.acquireLease("wayfellow-sim", "codex");
+    expect(() => service.acquireLease("wayfellow-sim", "antigravity")).toThrow(/codex/);
   });
 
   it("exposes exact child progress for a macro without treating parent progress as an item count", async () => {
@@ -311,7 +311,7 @@ describe("ControlService", () => {
   it("runs a queued task to completion", async () => {
     const service = new ControlService();
     service.registerBackend(new SimulatorBackend());
-    const task = service.assignTask("codex-sim", { kind: "follow", player: "PlayerOne", distance: 3, requestedBy: "test" }, "test");
+    const task = service.assignTask("wayfellow-sim", { kind: "follow", player: "PlayerOne", distance: 3, requestedBy: "test" }, "test");
     await new Promise((resolve) => setTimeout(resolve, 2300));
     expect(service.getTask(task.id).status).toBe("succeeded");
   }, 5000);
@@ -579,7 +579,7 @@ describe("ControlService", () => {
         terminalMessages.push(String(event.data.message));
       }
     });
-    const task = service.assignTask("codex-sim", {
+    const task = service.assignTask("wayfellow-sim", {
       kind: "follow",
       player: "PlayerOne",
       distance: 3,
@@ -595,7 +595,7 @@ describe("ControlService", () => {
     const service = new ControlService();
     const backend = new RecoveringBackend();
     service.registerBackend(backend);
-    const task = service.assignTask("codex-sim", {
+    const task = service.assignTask("wayfellow-sim", {
       kind: "follow",
       player: "PlayerOne",
       distance: 3,
@@ -604,13 +604,13 @@ describe("ControlService", () => {
     const options = { interactionId: "mc-chat-42", phase: "start" as const };
 
     await service.sendChat(
-      "codex-sim",
+      "wayfellow-sim",
       "遵命，我去执行。",
       "antigravity-autoplay",
       options,
     );
     await service.sendChat(
-      "codex-sim",
+      "wayfellow-sim",
       `任务 ${task.id} 已经开始。`,
       "antigravity-autoplay",
       options,
@@ -633,7 +633,7 @@ describe("ControlService", () => {
         terminalMessages.push(String(event.data.message));
       }
     });
-    const task = service.assignTask("codex-sim", {
+    const task = service.assignTask("wayfellow-sim", {
       kind: "follow",
       player: "PlayerOne",
       distance: 3,
@@ -649,20 +649,20 @@ describe("ControlService", () => {
     const service = new ControlService();
     const backend = new ConcurrentPendingBackend();
     service.registerBackend(backend);
-    const first = service.assignTask("codex-sim", {
+    const first = service.assignTask("wayfellow-sim", {
       kind: "gather",
       itemId: "#minecraft:logs",
       count: 16,
       requestedBy: "test",
     }, "antigravity-autoplay");
-    const second = service.assignTask("codex-sim", {
+    const second = service.assignTask("wayfellow-sim", {
       kind: "combat",
       targetType: "hostile",
       maxDistance: 24,
       requestedBy: "test",
     }, "test");
 
-    expect(service.getCompanion("codex-sim").activeTaskId).toBe(second.id);
+    expect(service.getCompanion("wayfellow-sim").activeTaskId).toBe(second.id);
     service.cancelTask(first.id, "切换任务");
     for (let attempt = 0; attempt < 50 && backend.sentChat.length === 0; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -676,7 +676,7 @@ describe("ControlService", () => {
     try {
       const first = new ControlService({ stateDirectory });
       first.registerBackend(new ConcurrentPendingBackend());
-      const task = first.assignTask("codex-sim", {
+      const task = first.assignTask("wayfellow-sim", {
         kind: "macro",
         skillId: "life.gather-and-deliver",
         arguments: { itemId: "#minecraft:logs", count: 8, player: "PlayerOne" },
@@ -794,7 +794,7 @@ describe("ControlService", () => {
   it("expands a declarative macro into validated backend tasks", async () => {
     const service = new ControlService();
     service.registerBackend(new SimulatorBackend());
-    const task = service.assignTask("codex-sim", {
+    const task = service.assignTask("wayfellow-sim", {
       kind: "macro",
       skillId: "combat.guard-owner",
       arguments: { player: "PlayerOne", radius: 10 },
@@ -1763,14 +1763,14 @@ describe("ControlService", () => {
       ],
     });
 
-    expect(() => service.assignTask("codex-sim", {
+    expect(() => service.assignTask("wayfellow-sim", {
       kind: "build",
       planId: plan.id,
       requestedBy: "test",
     }, "test")).toThrow(/尚未确认/);
 
     service.confirmBuild(plan.id);
-    const task = service.assignTask("codex-sim", {
+    const task = service.assignTask("wayfellow-sim", {
       kind: "build",
       planId: plan.id,
       requestedBy: "test",
@@ -1796,13 +1796,13 @@ describe("ControlService", () => {
     });
 
     const accepted = await service.recordIncomingChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "陪我探索",
       at: "2026-07-31T12:00:00.000Z",
     }, true);
     const rejected = await service.recordIncomingChat({
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "Alex",
       message: "接管 NPC",
       at: "2026-07-31T12:00:01.000Z",
@@ -1818,7 +1818,7 @@ describe("ControlService", () => {
     const interactionId = service.beginAiDecision({
       sequence: 1,
       at: "2026-08-14T00:00:00.000Z",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "你刚刚在干嘛呢",
     });
@@ -1841,7 +1841,7 @@ describe("ControlService", () => {
     const interactionId = service.beginAiDecision({
       sequence: 2,
       at: "2026-08-16T00:00:00.000Z",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "给我做一把钻石镐",
     });
@@ -1896,7 +1896,7 @@ describe("ControlService", () => {
     const interactionId = service.beginAiDecision({
       sequence: 23,
       at: "2026-08-18T08:30:00.000Z",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "照料屋外农田，找不到旧农田就在屋外新建并记录，不要在房屋里种田",
     });
@@ -2022,7 +2022,7 @@ describe("ControlService", () => {
     const interactionId = service.beginAiDecision({
       sequence: 2,
       at: "2026-08-15T00:00:00.000Z",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       sender: "PlayerOne",
       message: "test request body must not be copied into diagnostics",
     });
@@ -2035,7 +2035,7 @@ describe("ControlService", () => {
 
     expect(service.events.recent(1)[0]).toMatchObject({
       type: "system",
-      companionId: "codex-sim",
+      companionId: "wayfellow-sim",
       message: "智能 AI 决策提交失败",
       data: {
         interactionId,

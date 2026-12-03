@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 if (-not $Archive) {
-    $Archive = Join-Path $projectRoot "build\portable\MinecraftCodexCompanion-Portable-win-x64.zip"
+    $Archive = Join-Path $projectRoot "build\portable\WusWayfellow-Portable-win-x64.zip"
 }
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("mc codex portable test-" + [Guid]::NewGuid().ToString("N"))
@@ -34,7 +34,7 @@ function Remove-TestTreeWithRetry([string]$Path) {
 }
 
 function Get-BoundedProcessInfo(
-    [string[]]$Names = @('MinecraftCodexCompanion', 'MinecraftCodexClient', 'MinecraftCodexPicker', 'node'),
+    [string[]]$Names = @('WusWayfellow', 'WusWayfellowClient', 'WusWayfellowPicker', 'node'),
     [int]$ProcessId = 0
 ) {
     $processes = if ($ProcessId -gt 0) {
@@ -97,7 +97,7 @@ function Wait-ForHealth([int]$Port, [System.Diagnostics.Process]$Process, [strin
         }
         try {
             $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 1
-            if ($health.ok -and $health.service -eq 'minecraft-codex-companion') { return $health }
+            if ($health.ok -and $health.service -eq 'wayfellow') { return $health }
         } catch {}
         Start-Sleep -Milliseconds 200
     }
@@ -117,13 +117,13 @@ try {
     New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $testRoot)
-    $packageRoot = Join-Path $testRoot "MinecraftCodexCompanion-Portable"
-    $launcherExe = Join-Path $packageRoot "MinecraftCodexCompanion.exe"
+    $packageRoot = Join-Path $testRoot "WusWayfellow-Portable"
+    $launcherExe = Join-Path $packageRoot "WusWayfellow.exe"
     $runtimeNode = Join-Path $packageRoot "runtime\node.exe"
-    $nativeClient = Join-Path $packageRoot "runtime\MinecraftCodexClient.exe"
-    $nativePicker = Join-Path $packageRoot "runtime\MinecraftCodexPicker.exe"
-    $nativeHmclLauncher = Join-Path $packageRoot "runtime\MinecraftCodexHmclLauncher.exe"
-    $windowFocusAgent = Join-Path $packageRoot "runtime\MinecraftCodexWindowFocusAgent.jar"
+    $nativeClient = Join-Path $packageRoot "runtime\WusWayfellowClient.exe"
+    $nativePicker = Join-Path $packageRoot "runtime\WusWayfellowPicker.exe"
+    $nativeHmclLauncher = Join-Path $packageRoot "runtime\WusWayfellowHmclLauncher.exe"
+    $windowFocusAgent = Join-Path $packageRoot "runtime\WusWayfellowWindowFocusAgent.jar"
     $packagedLauncherPage = Get-Content `
         -LiteralPath (Join-Path $packageRoot "apps\portable-launcher\ui\index.html") `
         -Raw `
@@ -200,7 +200,7 @@ try {
     $endpoint = Get-Content -Raw -Encoding UTF8 -LiteralPath $endpointFile | ConvertFrom-Json
     $page = Invoke-WebRequest -UseBasicParsing -Uri $endpoint.url -TimeoutSec 5
     Assert-True ($page.StatusCode -eq 200) "portable launcher page did not return HTTP 200"
-    Assert-True ($page.Content.Contains('Minecraft Codex Companion')) "portable launcher page is not the expected app"
+    Assert-True ($page.Content.Contains('wu''s Wayfellow')) "portable launcher page is not the expected app"
     Assert-True ($page.Content.Contains('id="persona-fields"')) "portable launcher page is missing persona settings"
     Assert-True ($page.Content.Contains('id="companionName"')) "portable launcher page is missing the NPC name field"
     Assert-True ($page.Content.Contains('data-action="choose-skin"')) "portable launcher page is missing the NPC skin picker"
@@ -228,8 +228,8 @@ try {
         $pickerDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $pickerInfo = $null
         while ([DateTime]::UtcNow -lt $pickerDeadline -and -not $pickerInfo) {
-            $pickerInfo = Get-BoundedProcessInfo -Names @('MinecraftCodexPicker') | Where-Object {
-                $_.Name -eq 'MinecraftCodexPicker.exe' -and
+            $pickerInfo = Get-BoundedProcessInfo -Names @('WusWayfellowPicker') | Where-Object {
+                $_.Name -eq 'WusWayfellowPicker.exe' -and
                 $_.ExecutablePath -and
                 $_.ExecutablePath.Equals($nativePicker, [System.StringComparison]::OrdinalIgnoreCase)
             } | Select-Object -First 1
@@ -346,11 +346,11 @@ public static class PortablePickerAutomation
     Assert-True (Test-Path -LiteralPath (Join-Path $target "screenshots\private.png")) "portable launcher changed source screenshots"
     Assert-True (Test-Path -LiteralPath (Join-Path $stateDirectory "bridge-token.txt")) "target-local bridge token was not generated"
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $packageRoot "bridge-token.txt"))) "bridge token was written into the portable package"
-    $bridgeSettings = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $target "config\minecraft-codex-companion.json") | ConvertFrom-Json
+    $bridgeSettings = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $target "config\wayfellow.json") | ConvertFrom-Json
     Assert-True ($bridgeSettings.name -eq 'Luna') "NPC name was not applied to the Forge bridge"
     Assert-True ($bridgeSettings.npcMaterialMode -eq 'survival') "NPC material mode did not default to survival"
-    Assert-True ($bridgeSettings.npcSkinPath -eq 'config/minecraft-codex-companion-skin.png') "custom skin path was not applied to the Forge bridge"
-    Assert-True (Test-Path -LiteralPath (Join-Path $target "config\minecraft-codex-companion-skin.png")) "custom NPC skin was not copied into the source instance"
+    Assert-True ($bridgeSettings.npcSkinPath -eq 'config/wayfellow-skin.png') "custom skin path was not applied to the Forge bridge"
+    Assert-True (Test-Path -LiteralPath (Join-Path $target "config\wayfellow-skin.png")) "custom NPC skin was not copied into the source instance"
     $skinPreview = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + '/api/skin-preview') -Headers $headers
     Assert-True ($skinPreview.StatusCode -eq 200 -and $skinPreview.RawContentLength -gt 0) "custom NPC skin preview is unavailable"
 
@@ -374,8 +374,8 @@ public static class PortablePickerAutomation
         $clientDeadline = [DateTime]::UtcNow.AddSeconds(15)
         $clientInfo = $null
         while ([DateTime]::UtcNow -lt $clientDeadline -and -not $clientInfo) {
-            $clientInfo = Get-BoundedProcessInfo -Names @('MinecraftCodexClient') | Where-Object {
-                $_.Name -eq 'MinecraftCodexClient.exe' -and
+            $clientInfo = Get-BoundedProcessInfo -Names @('WusWayfellowClient') | Where-Object {
+                $_.Name -eq 'WusWayfellowClient.exe' -and
                 $_.ExecutablePath -and
                 $_.ExecutablePath.Equals($nativeClient, [System.StringComparison]::OrdinalIgnoreCase)
             } | Select-Object -First 1
@@ -399,7 +399,7 @@ public static class PortablePickerAutomation
             if (-not $clientWindow) { Start-Sleep -Milliseconds 150 }
         }
         Assert-True ($null -ne $clientWindow) "native desktop client did not expose a usable window"
-        Assert-True ($clientWindow.Current.Name -eq 'Minecraft Codex Companion') "native desktop client window title is incorrect"
+        Assert-True ($clientWindow.Current.Name -eq 'wu''s Wayfellow') "native desktop client window title is incorrect"
         $clientWindowPattern = $clientWindow.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
         $clientWindowPattern.Close()
         $desktopLauncherProcess.WaitForExit(10000) | Out-Null
@@ -453,7 +453,7 @@ public static class PortablePickerAutomation
     if ($pickerProcessId) {
         $pickerInfo = Get-BoundedProcessInfo -ProcessId $pickerProcessId | Where-Object {
             $_.ProcessId -eq $pickerProcessId -and
-            $_.Name -eq 'MinecraftCodexPicker.exe' -and
+            $_.Name -eq 'WusWayfellowPicker.exe' -and
             $_.ExecutablePath -and
             $_.ExecutablePath.StartsWith($testRoot, [System.StringComparison]::OrdinalIgnoreCase)
         }
@@ -462,7 +462,7 @@ public static class PortablePickerAutomation
     if ($clientProcessId) {
         $clientInfo = Get-BoundedProcessInfo -ProcessId $clientProcessId | Where-Object {
             $_.ProcessId -eq $clientProcessId -and
-            $_.Name -eq 'MinecraftCodexClient.exe' -and
+            $_.Name -eq 'WusWayfellowClient.exe' -and
             $_.ExecutablePath -and
             $_.ExecutablePath.StartsWith($testRoot, [System.StringComparison]::OrdinalIgnoreCase)
         }

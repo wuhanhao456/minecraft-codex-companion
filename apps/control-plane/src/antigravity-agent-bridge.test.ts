@@ -129,7 +129,7 @@ describe("AntigravityAgentBridge", () => {
     const home = path.join(root, "home");
     await mkdir(home, { recursive: true });
     await writeFile(path.join(home, "mcp_config.json"), JSON.stringify({
-      mcpServers: { minecraft_codex_companion: { command: "node", args: ["mcp-stdio.js"] } },
+      mcpServers: { wayfellow: { command: "node", args: ["mcp-stdio.js"] } },
     }));
     await writeFile(path.join(root, "antigravity-session.json"), JSON.stringify({
       version: 1, conversationId: CONVERSATION_ID, projectId: "outside-of-project",
@@ -171,7 +171,7 @@ describe("AntigravityAgentBridge", () => {
   it("rediscovers immediately after a refused connection without losing the fixed session", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "mc-antigravity-refused-"));
     await writeFile(path.join(root, "mcp_config.json"), JSON.stringify({
-      mcpServers: { minecraft_codex_companion: { command: "node", args: ["mcp-stdio.js"] } },
+      mcpServers: { wayfellow: { command: "node", args: ["mcp-stdio.js"] } },
     }));
     const session = {
       version: 1, conversationId: CONVERSATION_ID, projectId: "outside-of-project",
@@ -190,7 +190,7 @@ describe("AntigravityAgentBridge", () => {
       runConnectApi: async (endpoint, method) => {
         if (endpoint.webAddress.endsWith(":51212")) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
         return method === "GetMcpServerStates" ? JSON.stringify({ states: [{
-          spec: { serverName: "minecraft_codex_companion" }, status: "MCP_SERVER_STATUS_READY",
+          spec: { serverName: "wayfellow" }, status: "MCP_SERVER_STATUS_READY",
           tools: [{ name: "mc_chat" }, { name: "mc_submit_ai_decision" }],
         }] }) : "{}";
       },
@@ -421,7 +421,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "陪我聊聊天",
     }, {
@@ -452,7 +452,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 2,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "做一个本地未识别的动作",
     }, { persona, actionMode: "stable", tokenBudget: 384 });
@@ -467,7 +467,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 3,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "智能判断一下",
     }, { persona, actionMode: "smart", tokenBudget: 768 }, {
@@ -502,7 +502,7 @@ Local: https://127.0.0.1:57422/
     expect(smartPrompt).toContain("mc_recipe_lookup");
     expect(smartPrompt).toContain("玩家：");
     const autonomousPrompt = externalAgentPrompt(
-      { sequence: 9, at: new Date().toISOString(), companionId: "codex-forge", sender: "PlayerOne", message: "[自主模式] 现在空闲" },
+      { sequence: 9, at: new Date().toISOString(), companionId: "wayfellow-forge", sender: "PlayerOne", message: "[自主模式] 现在空闲" },
       { persona, actionMode: "smart", tokenBudget: 768 },
       {
         interactionId: "mc-ai-auto-9",
@@ -512,10 +512,10 @@ Local: https://127.0.0.1:57422/
     expect(autonomousPrompt).toContain("自主游玩调度");
     expect(autonomousPrompt).toContain("打败末影龙");
     expect(autonomousPrompt).not.toContain("玩家：");
-    await bridge.trigger({ sequence: 4, at: new Date().toISOString(), companionId: "codex-forge", sender: "PlayerOne", message: "游戏事件通知" },
+    await bridge.trigger({ sequence: 4, at: new Date().toISOString(), companionId: "wayfellow-forge", sender: "PlayerOne", message: "游戏事件通知" },
       { persona, actionMode: "stable", tokenBudget: 512 }, {
         interactionId: "mc-event-test-4",
-        gameEvents: [{ type: "game-event", companionId: "codex-forge", messageId: CONVERSATION_ID, kind: "death", playerName: "PlayerOne", message: "PlayerOne 摔死了", at: new Date().toISOString() }],
+        gameEvents: [{ type: "game-event", companionId: "wayfellow-forge", messageId: CONVERSATION_ID, kind: "death", playerName: "PlayerOne", message: "PlayerOne 摔死了", at: new Date().toISOString() }],
       });
     const eventPrompt = (runner.mock.calls.filter((call) => (call[0] as string[])[0] === "send-message").at(-1)?.[0] as string[]).at(-1)!;
     expect(eventPrompt).toContain("不是玩家指令");
@@ -562,7 +562,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "自然地和我打个招呼，不要限定你的措辞",
     }, {
@@ -630,14 +630,14 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "第一条消息",
     }, persona);
     await bridge.trigger({
       sequence: 2,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "达到上限后发送的消息",
     }, persona);
@@ -711,7 +711,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "continue the same conversation",
     }, { mode: "inherit", displayName: "", personality: "", speakingStyle: "", memoryNotes: "" });
@@ -775,7 +775,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "retry this message in the next conversation",
     }, { mode: "inherit", displayName: "", personality: "", speakingStyle: "", memoryNotes: "" });
@@ -866,7 +866,7 @@ Local: https://127.0.0.1:57422/
     };
     await writeFile(path.join(home, "mcp_config.json"), `${JSON.stringify({
       mcpServers: {
-        minecraft_codex_companion: mcpEntry,
+        wayfellow: mcpEntry,
       },
     })}\n`, "utf8");
     const mcpConfigFingerprint = createHash("sha256").update(JSON.stringify({
@@ -918,7 +918,7 @@ Local: https://127.0.0.1:57422/
     const message = {
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "refresh the local Minecraft MCP",
     };
@@ -959,7 +959,7 @@ Local: https://127.0.0.1:57422/
     await writeFile(path.join(home, "bin", "agentapi.bat"), `"${executable}" agentapi %*\n`, "utf8");
     await writeFile(path.join(home, "mcp_config.json"), `${JSON.stringify({
       mcpServers: {
-        minecraft_codex_companion: {
+        wayfellow: {
           command: "node",
           args: ["mcp-stdio.js"],
           env: { MC_COMPANION_URL: "http://127.0.0.1:8765" },
@@ -998,7 +998,7 @@ Local: https://127.0.0.1:57422/
     await expect(bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "在吗",
     }, {
@@ -1026,7 +1026,7 @@ Local: https://127.0.0.1:57422/
     const configPath = path.join(home, "mcp_config.json");
     const writeMcpConfig = async (command: string) => writeFile(configPath, `${JSON.stringify({
       mcpServers: {
-        minecraft_codex_companion: {
+        wayfellow: {
           command,
           args: ["mcp-stdio.js"],
           env: { MC_COMPANION_URL: "http://127.0.0.1:8766" },
@@ -1051,7 +1051,7 @@ Local: https://127.0.0.1:57422/
     const connectRunner = vi.fn(async (_endpoint, method: string, _payload: object) => {
       if (method === "GetMcpServerStates") return JSON.stringify({
         states: [{
-          spec: { serverName: "minecraft_codex_companion" },
+          spec: { serverName: "wayfellow" },
           status: "MCP_SERVER_STATUS_READY",
           tools: [{ name: "mc_chat" }, { name: "mc_submit_ai_decision" }],
           toolErrors: [],
@@ -1072,7 +1072,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "在吗",
     }, {
@@ -1086,7 +1086,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 2,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "配置不变",
     }, {
@@ -1101,7 +1101,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 3,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "配置已变化",
     }, {
@@ -1128,10 +1128,10 @@ Local: https://127.0.0.1:57422/
     expect(connectRunner.mock.calls
       .filter((call) => call[1] === "ToggleMcpServer")
       .map((call) => call[2])).toEqual([
-      { serverName: "minecraft_codex_companion", enabled: false },
-      { serverName: "minecraft_codex_companion", enabled: true },
-      { serverName: "minecraft_codex_companion", enabled: false },
-      { serverName: "minecraft_codex_companion", enabled: true },
+      { serverName: "wayfellow", enabled: false },
+      { serverName: "wayfellow", enabled: true },
+      { serverName: "wayfellow", enabled: false },
+      { serverName: "wayfellow", enabled: true },
     ]);
   });
 
@@ -1148,7 +1148,7 @@ Local: https://127.0.0.1:57422/
     await writeFile(path.join(home, "bin", "agentapi.bat"), `"${executable}" agentapi %*\n`, "utf8");
     await writeFile(configPath, `${JSON.stringify({
       mcpServers: {
-        minecraft_codex_companion: {
+        wayfellow: {
           command: "node",
           args: ["mcp-stdio.js"],
           env: { MC_COMPANION_URL: "http://127.0.0.1:8765" },
@@ -1203,7 +1203,7 @@ Local: https://127.0.0.1:57422/
     await writeFile(path.join(home, "bin", "agentapi.bat"), `"${executable}" agentapi %*\n`, "utf8");
     await writeFile(configPath, `${JSON.stringify({
       mcpServers: {
-        minecraft_codex_companion: {
+        wayfellow: {
           command: "node",
           args: ["mcp-stdio.js"],
           env: { MC_COMPANION_URL: "http://127.0.0.1:8765" },
@@ -1247,7 +1247,7 @@ Local: https://127.0.0.1:57422/
         return JSON.stringify({
           isLoading: false,
           states: [{
-            spec: { serverName: "minecraft_codex_companion" },
+            spec: { serverName: "wayfellow" },
             status: "MCP_SERVER_STATUS_READY",
             tools: [{ name: "mc_chat" }, { name: "mc_submit_ai_decision" }],
             toolErrors: [],
@@ -1270,7 +1270,7 @@ Local: https://127.0.0.1:57422/
     await bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "MCP 正在加载时仍发送一条消息",
     }, {
@@ -1295,7 +1295,7 @@ Local: https://127.0.0.1:57422/
     await mkdir(stateDirectory, { recursive: true });
     await writeFile(path.join(home, "mcp_config.json"), `${JSON.stringify({
       mcpServers: {
-        minecraft_codex_companion: {
+        wayfellow: {
           command: "node",
           args: ["mcp-stdio.js"],
           env: { MC_COMPANION_URL: "http://127.0.0.1:8765" },
@@ -1366,7 +1366,7 @@ Local: https://127.0.0.1:57422/
     const message = {
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "use the isolated Minecraft project",
     };
@@ -1384,7 +1384,7 @@ Local: https://127.0.0.1:57422/
       settings: Record<string, unknown>;
     };
     expect(project.id).toMatch(/^[0-9a-f-]{36}$/u);
-    expect(project.name).toBe("Minecraft Companion Runtime");
+    expect(project.name).toBe("Wayfellow Runtime");
     expect(project.isWorkspaceOnly).toBe(true);
     expect(project.archived).toBe(false);
     expect(project.projectResources.resources).toHaveLength(1);
@@ -1471,7 +1471,7 @@ Local: https://127.0.0.1:57422/
     const message = {
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "PlayerOne",
       message: "在吗",
     };
@@ -1536,7 +1536,7 @@ Local: https://127.0.0.1:57422/
     await expect(bridge.trigger({
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "Player",
       message: "在吗",
     }, {
@@ -1585,7 +1585,7 @@ Local: https://127.0.0.1:57422/
     const message = {
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "Player",
       message: "第一条",
     };
@@ -1645,7 +1645,7 @@ Local: https://127.0.0.1:57422/
     const message = {
       sequence: 1,
       at: new Date().toISOString(),
-      companionId: "codex-forge",
+      companionId: "wayfellow-forge",
       sender: "Player",
       message: "卡住的第一条",
     };

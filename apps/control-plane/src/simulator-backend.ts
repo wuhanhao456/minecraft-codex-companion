@@ -55,7 +55,7 @@ export class SimulatorBackend implements CompanionBackend {
     { id: "minecraft:oak_log", displayName: "橡木原木", count: 8, slot: 2 },
   ];
 
-  constructor(id = "codex-sim", name = "Codex") {
+  constructor(id = "wayfellow-sim", name = "Codex") {
     this.id = id;
     this.#name = name;
   }

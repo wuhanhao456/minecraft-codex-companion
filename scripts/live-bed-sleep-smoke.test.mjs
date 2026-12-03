@@ -38,19 +38,19 @@ test("T-chat mode selects only the newly created bed macro for this companion", 
   const existing = new Set(["old-bed"]);
   assert.equal(isNewBedChatTask({
     id: "new-bed",
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     spec: { kind: "macro", skillId: "life.craft-and-place-bed" },
-  }, "codex-forge", existing), true);
+  }, "wayfellow-forge", existing), true);
   assert.equal(isNewBedChatTask({
     id: "old-bed",
-    companionId: "codex-forge",
+    companionId: "wayfellow-forge",
     spec: { kind: "macro", skillId: "life.craft-and-place-bed" },
-  }, "codex-forge", existing), false);
+  }, "wayfellow-forge", existing), false);
   assert.equal(isNewBedChatTask({
     id: "new-bed",
     companionId: "other",
     spec: { kind: "macro", skillId: "life.craft-and-place-bed" },
-  }, "codex-forge", existing), false);
+  }, "wayfellow-forge", existing), false);
 });
 
 test("bed sleep smoke assigns the built-in bed macro and an ordinary sleep task", () => {

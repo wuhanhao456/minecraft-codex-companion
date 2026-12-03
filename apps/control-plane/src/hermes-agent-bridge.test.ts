@@ -36,7 +36,7 @@ function message(sequence: number, text = "帮我砍 8 个原木"): ChatMessage 
   return {
     sequence,
     at: new Date("2026-11-30T12:00:00.000Z").toISOString(),
-    companionId: "codex-neoforge",
+    companionId: "wayfellow-neoforge",
     sender: "PlayerOne",
     message: text,
   };
@@ -354,7 +354,7 @@ describe("Hermes chat commands and config", () => {
       stdioScript: "C:\\Companion\\dist\\mcp-stdio.js",
     });
     expect(yaml).toContain("mcp_servers:");
-    expect(yaml).toContain("  minecraft_codex_companion:");
+    expect(yaml).toContain("  wayfellow:");
     expect(yaml).toContain("url: \"http://127.0.0.1:8765/mcp\"");
     expect(yaml).toContain("include: [\"mc_*\"]");
     expect(yaml).toContain("\"C:\\\\Program Files\\\\nodejs\\\\node.exe\"");

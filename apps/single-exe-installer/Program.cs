@@ -13,20 +13,20 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace MinecraftCodexCompanion.SingleExeInstaller
+namespace WusWayfellow.SingleExeInstaller
 {
     internal static class Program
     {
-        private const string ProductDirectoryName = "MinecraftCodexCompanion";
+        private const string ProductDirectoryName = "WusWayfellow";
         private const string ApplicationDirectoryName = "Application";
         private const string ReleasesDirectoryName = "releases";
         private const string CurrentFileName = "current.json";
         private const string ReleaseMarkerName = ".minecraft-codex-release.json";
-        private const string TargetExecutableName = "MinecraftCodexCompanion.exe";
+        private const string TargetExecutableName = "WusWayfellow.exe";
         private const int ReleaseIdLength = 24;
-        private const string PayloadIndexResource = "MinecraftCodexCompanion.SingleExe.PayloadIndex";
-        private const string PayloadArchiveResource = "MinecraftCodexCompanion.SingleExe.PayloadArchive";
-        private const string InstallerMutexName = "Local\\MinecraftCodexCompanion.SingleExeInstaller";
+        private const string PayloadIndexResource = "WusWayfellow.SingleExe.PayloadIndex";
+        private const string PayloadArchiveResource = "WusWayfellow.SingleExe.PayloadArchive";
+        private const string InstallerMutexName = "Local\\WusWayfellow.SingleExeInstaller";
 
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
 
@@ -113,7 +113,7 @@ namespace MinecraftCodexCompanion.SingleExeInstaller
                         }
                     });
                     worker.IsBackground = true;
-                    worker.Name = "Minecraft Codex Companion installer";
+                    worker.Name = "wu's Wayfellow installer";
                     worker.Start();
                 };
 
@@ -1038,8 +1038,8 @@ namespace MinecraftCodexCompanion.SingleExeInstaller
                 return;
             }
             MessageBox.Show(
-                "Minecraft Codex Companion 安装失败 / Installation failed:\r\n\r\n" + error.Message,
-                "Minecraft Codex Companion",
+                "wu's Wayfellow 安装失败 / Installation failed:\r\n\r\n" + error.Message,
+                "wu's Wayfellow",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
@@ -1049,7 +1049,7 @@ namespace MinecraftCodexCompanion.SingleExeInstaller
     {
         public ProgressWindow()
         {
-            Text = "Minecraft Codex Companion";
+            Text = "wu's Wayfellow";
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Width = 500;
             Height = 150;
@@ -1065,7 +1065,7 @@ namespace MinecraftCodexCompanion.SingleExeInstaller
             message.Top = 22;
             message.Width = 435;
             message.Height = 38;
-            message.Text = "正在校验并安装 Minecraft Codex Companion...\r\nVerifying and installing Minecraft Codex Companion...";
+            message.Text = "正在校验并安装 wu's Wayfellow...\r\nVerifying and installing wu's Wayfellow...";
             Controls.Add(message);
 
             ProgressBar progress = new ProgressBar();

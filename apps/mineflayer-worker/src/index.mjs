@@ -25,7 +25,7 @@ let shuttingDown = false;
 function profilesFolder(botConfig) {
   if (botConfig.profilesFolder) return path.resolve(botConfig.profilesFolder, botConfig.id);
   const base = process.env.LOCALAPPDATA ?? process.cwd();
-  return path.join(base, "MinecraftCodexCompanion", "mineflayer-auth", botConfig.id);
+  return path.join(base, "WusWayfellow", "mineflayer-auth", botConfig.id);
 }
 
 function startBot(botConfig) {
@@ -73,7 +73,7 @@ async function shutdown(signal) {
   console.log(`Mineflayer workers stopping (${signal})`);
   for (const { bot, session } of live.values()) {
     session.close();
-    try { bot.quit("Minecraft Codex Companion stopped"); } catch { /* already closed */ }
+    try { bot.quit("wu's Wayfellow stopped"); } catch { /* already closed */ }
   }
   live.clear();
   setTimeout(() => process.exit(0), 500).unref();

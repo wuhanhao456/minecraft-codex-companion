@@ -66,7 +66,7 @@
 
 ## 服务器设置
 
-专用服务器的 `config/minecraft-codex-companion-server.json` 新增：
+专用服务器的 `config/wayfellow-server.json` 新增：
 
 ```json
 {

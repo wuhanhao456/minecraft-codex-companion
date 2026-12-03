@@ -392,7 +392,7 @@ export class ProviderAwareCodexClient {
     this.#codexFactory = options.codexFactory ?? ((codexOptions) => new Codex(codexOptions));
     this.#fetch = options.fetchImpl ?? fetch;
     this.advisorWorkingDirectory = options.advisorWorkingDirectory
-      ?? path.join(os.tmpdir(), "minecraft-codex-companion-advisor");
+      ?? path.join(os.tmpdir(), "wayfellow-advisor");
   }
 
   async prepareAdvisorWorkingDirectory(): Promise<void> {
@@ -621,7 +621,7 @@ export class ProviderAwareCodexClient {
       ...ISOLATED_CODEX_CONFIG,
       mcp_servers: toolPolicy === "minecraft"
         ? {
-            minecraft_codex_companion: {
+            wayfellow: {
               url: this.#mcpUrl,
               startup_timeout_sec: 10,
               tool_timeout_sec: 300,

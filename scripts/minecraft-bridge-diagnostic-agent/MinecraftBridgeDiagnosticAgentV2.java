@@ -49,7 +49,7 @@ public final class MinecraftBridgeDiagnosticAgentV2 {
             statusPath = validateStatusPath(argument);
             Class<?> eventsClass = findLoadedClass(
                 instrumentation,
-                "cn.codex.minecraftbridge.client.ClientBridgeEvents"
+                "io.github.wuhanhao456.wayfellow.client.ClientBridgeEvents"
             );
             if (eventsClass != null) {
                 state.put("eventsClassLoaded", "true");

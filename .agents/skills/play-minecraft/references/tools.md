@@ -1,4 +1,4 @@
-# Minecraft Companion Tool Reference
+# Wayfellow Tool Reference
 
 ## Tools
 

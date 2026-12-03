@@ -238,7 +238,7 @@ describe("ProviderAwareCodexClient", () => {
     expect(fake.threads[0]?.options?.sandboxMode).toBe("read-only");
     expect(fake.threads[0]?.options?.networkAccessEnabled).toBe(false);
     expect(optionsSeen[0]?.config).toMatchObject({
-      mcp_servers: { minecraft_codex_companion: { url: "http://127.0.0.1:8765/mcp" } },
+      mcp_servers: { wayfellow: { url: "http://127.0.0.1:8765/mcp" } },
       features: {
         browser_use: false,
         shell_tool: false,
@@ -365,7 +365,7 @@ describe("ProviderAwareCodexClient", () => {
           type: "tool_use",
           id: "tool-1",
           name: "mc_observe",
-          input: { companionId: "codex-sim" },
+          input: { companionId: "wayfellow-sim" },
         }],
         stop_reason: "tool_use",
       }), { status: 200, headers: { "content-type": "application/json" } }))
@@ -514,7 +514,7 @@ describe("ProviderAwareCodexClient", () => {
     expect(JSON.stringify(optionsSeen[1]?.config)).not.toContain("127.0.0.1:8765");
     expect(JSON.stringify(optionsSeen[2]?.config)).not.toContain("127.0.0.1:8765");
     expect(optionsSeen[3]?.config).toMatchObject({
-      mcp_servers: { minecraft_codex_companion: { url: "http://127.0.0.1:8765/mcp" } },
+      mcp_servers: { wayfellow: { url: "http://127.0.0.1:8765/mcp" } },
     });
     expect(fake.threads[0]?.options?.workingDirectory).not.toBe(process.cwd());
     expect(fake.threads[1]?.options?.workingDirectory).toBe(fake.threads[0]?.options?.workingDirectory);
