@@ -1,6 +1,6 @@
 # 配方与物品获取查询（NeoForge 1.21.1）
 
-AI（Codex、Claude、Antigravity、Hermes 等 MCP 客户端）可以向正在运行的游戏查询“某个物品怎么做、有什么用、从哪里掉落”，并让控制面展开成合成树。整合包里 KubeJS 或数据包改过的配方也会被正确读到。
+连上 MCP 的 AI 可以向正在运行的游戏查询“某个物品怎么做、有什么用、从哪里掉落”，并让控制面展开成合成树。整合包里 KubeJS 或数据包改过的配方也会被正确读到。
 
 ## MCP 工具
 
@@ -32,7 +32,6 @@ AI（Codex、Claude、Antigravity、Hermes 等 MCP 客户端）可以向正在�
 - 只能通过全局战利品修改器（例如 LootJS）在运行时加入的掉落，在静态扫描里看不到。
 - `removed` 统计里也包含因为某个模组未安装、条件不满足而没有加载的配方。
 - 部分模组配方的 `getResultItem` 返回空（例如 Mekanism）。这时会依次尝试 `getOutputDefinition`、`getRollableResults` 等常见方法来读取产物；仍然读不到时，以 JEI/EMI 的数据为准。
-- Forge 1.20.1 版本的桥接会明确回复 `RECIPE_QUERY_UNSUPPORTED`（该版本只做缺陷修复）。
 
 ## 离线构建
 

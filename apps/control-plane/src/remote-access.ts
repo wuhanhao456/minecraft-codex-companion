@@ -363,10 +363,10 @@ export function remoteConnectionGuide(options: {
     `   "serverUrl": "${wsScheme}://${host}:${options.port}/bridge",`,
     `   "token": "${options.bridgeToken}",`,
     "",
-    "2. 在游戏电脑的浏览器打开 Dashboard（链接里带令牌，打开一次后会记住 30 天）：",
+    "2. 在游戏电脑的浏览器打开控制面板（链接里带令牌，打开一次后会记住 30 天）：",
     `   ${base}/?access_token=${encodeURIComponent(options.remoteToken)}`,
     "",
-    "3. 游戏电脑上的 MCP 客户端（可选）：",
+    "3. 其他电脑上的 AI 用这个 MCP 地址：",
     `   地址 ${base}/mcp`,
     `   请求头 Authorization: Bearer ${options.remoteToken}`,
   ];

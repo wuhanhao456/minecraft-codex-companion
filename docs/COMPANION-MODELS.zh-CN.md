@@ -1,6 +1,6 @@
 # 伙伴人物模型（基岩版 / YSM）
 
-NeoForge 1.21.1 版的伙伴 NPC 可以换成自己的人物模型。支持基岩版实体模型和 Yes Steve Model（YSM）的文件夹 / 压缩包格式，联机时其他玩家看到的也是同一个模型。Forge 1.20.1 不支持这个功能。
+NeoForge 1.21.1 版的伙伴 NPC 可以换成自己的人物模型。支持基岩版实体模型和 Yes Steve Model（YSM）的文件夹 / 压缩包格式，联机时其他玩家看到的也是同一个模型。
 
 ## 支持哪些格式
 
@@ -16,12 +16,12 @@ NeoForge 1.21.1 版的伙伴 NPC 可以换成自己的人物模型。支持基�
 ## 怎么用
 
 1. 把模型文件夹或 `.zip` 放进游戏目录的 `config/wayfellow/models/`。
-2. 进入世界后输入客户端命令：
+2. AI 设定自己时会用 `mc_list_models` 看到这些模型，自己挑一个；以后可以随时换。你也可以在游戏里用客户端命令手动换：
    - `/companionmodel list`：查看当前模型和可用模型；
    - `/companionmodel use <名称>`：换成该模型（名称就是文件夹名或 zip 文件名，可 Tab 补全）；
    - `/companionmodel default`：恢复默认猫娘外观；
    - `/companionmodel reload`：改了模型文件后重新打包。
-3. 也可以直接在 `config/wayfellow.json` 里写 `"npcModel": "<名称>"`，留空就是默认外观。命令只改这一项，不会覆盖启动器写入的其他设置。
+3. 也可以直接在 `config/wayfellow.json` 里写 `"npcModel": "<名称>"`，留空就是默认外观。命令只改这一项。AI 下次重新设定时可能会换成别的模型。
 
 模型改动（文件夹里任一文件的修改时间变化）会在几秒内自动重新打包并同步。
 

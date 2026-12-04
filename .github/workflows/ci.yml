@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - 'portable-docs/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/pull_request_template.md'
       - 'LICENSE'
@@ -14,7 +13,6 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - 'portable-docs/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/pull_request_template.md'
       - 'LICENSE'
@@ -42,43 +40,7 @@ env:
 
 jobs:
   node:
-    name: Node (typecheck, build, tests)
-    # The repository's npm test script includes PowerShell tests and Windows
-    # path handling, so it runs where users run the product.
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        shell: bash
-        run: |
-          sed -i "$NPM_REGISTRY_REWRITE" package-lock.json
-          npm ci --no-audit --no-fund
-          git checkout -- package-lock.json
-
-      - name: Check release version is consistent
-        run: npm run version:check
-
-      - name: Build
-        run: npm run build
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Test
-        run: npm test
-
-  node-linux:
-    name: Node on Ubuntu (control plane, MCP, dashboard)
-    # Covers running the control plane, MCP server, dashboard and the Hermes/DSH
-    # bridges on Linux. The Windows portable launcher and PowerShell tests stay
-    # on the Windows job above.
+    name: Node (control program, MCP, dashboard)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -101,14 +63,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test
-        run: npm run test:linux
+      - name: Check release version is consistent
+        run: npm run version:check
 
-      - name: Offline smoke tests (MCP, Hermes, DSH)
-        run: |
-          npm run smoke:offline
-          npm run smoke:hermes
-          npm run smoke:dsh
+      - name: Test
+        run: npm test
 
   neoforge:
     name: NeoForge 1.21.1 bridge (build + unit tests)

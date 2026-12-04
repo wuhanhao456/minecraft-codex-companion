@@ -5,15 +5,15 @@
 </p>
 
 <p align="center">
-  <strong>An AI fellow traveller for your Minecraft world, one that actually does the work.</strong><br>
-  NeoForge 1.21.1 · local MCP · Codex / Claude / Hermes / DSH / Antigravity
+  <strong>A Minecraft companion driven by your own AI.</strong><br>
+  NeoForge 1.21.1 · one generic MCP endpoint · any MCP-capable AI
 </p>
 
 <p align="center">
   <a href="https://github.com/wuhanhao456/wus-wayfellow/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/wuhanhao456/wus-wayfellow?display_name=tag&amp;sort=semver"></a>
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-8a2be2"></a>
   <img alt="NeoForge 1.21.1" src="https://img.shields.io/badge/NeoForge-1.21.1-e07b39">
-  <img alt="Local MCP" src="https://img.shields.io/badge/MCP-local--first-6f42c1">
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6f42c1">
 </p>
 
 <p align="center">
@@ -23,130 +23,98 @@
   · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-wu's Wayfellow puts a companion NPC into your world. It has its own health, hunger, inventory and equipment. You talk to it in normal Minecraft chat, and it goes off to chop trees, mine, craft, build, fight and cast spells, then hands you the result in person.
+wu's Wayfellow puts one companion NPC into your world. It has health, hunger, an inventory and equipment. It chops trees, mines, crafts, farms, fights, casts spells, builds from blueprints and hands you the results in person.
 
-The companion's hands and feet are a game-side executor, not a keyboard-and-mouse macro. The AI only interprets what you said, plans, and works out what to do after a failure. Every action is checked again in the game for permissions, recipes and safety before it runs. All services run on your own computer and listen on loopback by default.
+Its brain is your own AI. The control program exposes **one MCP endpoint**, and every MCP-capable AI uses the same config: no per-vendor setup. Once connected, the AI names itself, writes its own personality and picks a look, then waits for you to talk in game while it plans tasks and finds blueprints to build on its own.
 
 ## What it does
 
 | Situation | What the companion does |
 | --- | --- |
-| Talking | Press `T` and speak; it answers with the persona you set |
-| Working | Gathers, crafts, smelts, farms, fishes, sorts chests, builds and fights, then delivers items physically |
-| Multi-step goals | Makes the missing tool, places the missing workstation, fetches the missing material, and keeps going until done |
-| Interruptions | Pauses to fight or protect you, then resumes; work survives game and control-service restarts |
+| Chat | Press `T` in game and talk; the AI answers in game in its own voice |
+| Work | Gather, craft, smelt, farm, ranch, fish, sort chests and fight, delivering real items |
+| Building | The AI searches blueprints, picks one and a site, and builds it. Reads Create schematics, Litematica, WorldEdit and structure-block files |
+| Interruptions | Pauses for fights and resumes afterwards, also across game or control-program restarts |
 | Modpacks | Iron's Spells and Ars Nouveau casting, Sophisticated Storage/Backpacks, Create 6 logistics, claim-mod permissions |
-| Recipes | Answers "how do I make this, where does it come from" from JEI and the server's recipe data |
-| Custom look | Uses a Bedrock or YSM character model that other players on the server also see |
-| Autonomy | Picks its own next step toward a long-term goal when idle, and replans after a failed task |
-| Multiplayer | Every player on a dedicated server can have their own companion, within limits the server owner sets |
-
-## Download
-
-From [Releases](https://github.com/wuhanhao456/wus-wayfellow/releases):
-
-- **`WusWayfellow-Portable-win-x64.zip`**: the Windows portable app with launcher, Node.js runtime, control service, Dashboard and game bridges. Extract it completely and run `WusWayfellow.exe`.
-- **`WusWayfellow-AgentKit-*.zip`**: Skill and MCP configuration templates for an external AI agent.
-- **`wayfellow-neoforge-1.21.1-*.jar`**: the NeoForge 1.21.1 mod, for manual installs on clients and servers.
-- `wayfellow-forge-1.20.1-*.jar`: the older Forge 1.20.1 mod, maintained but no longer getting new features.
-- `SHA256SUMS.txt`: checksums for every file.
-
-The portable app is Windows-only. To run the control service, MCP and Dashboard from source on Ubuntu, see [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) (Chinese). To run the game on Windows with the control service and AI on another machine on the LAN, see [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md) (Chinese).
+| Recipes | Reads the running game's recipes, including KubeJS and datapack changes |
+| Looks | The AI can choose one of the Bedrock or YSM character models you add |
 
 ## Quick start
 
-1. Download the portable ZIP, check its SHA-256, extract it and run `WusWayfellow.exe`.
-2. In the setup screen, pick HMCL and a NeoForge 1.21.1 instance, then set your player name, the companion's name and its persona. For a custom character model, see [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md). In game, **Alt + G** opens the companion settings screen and holding **G** marks a block or entity for the AI to look at; see [docs/COMPANION-KEY.zh-CN.md](docs/COMPANION-KEY.zh-CN.md).
-3. Let the launcher install the mod into that instance and start the game. Use a throwaway world the first time.
-4. Open the Dashboard, pick an AI (below) and decide whether to turn on free chat and Smart AI. Back in the game, press `T` and talk.
+You need NeoForge 1.21.1, Node.js 24+ and an AI that speaks MCP.
 
-The launcher only looks in a few fixed places (Desktop, Downloads, `%APPDATA%`) for HMCL, `.minecraft` and the Antigravity configuration. It never scans whole drives or reads account files, and every guess can be replaced with Browse.
+1. Download `wayfellow-neoforge-1.21.1-*.jar` from [Releases](https://github.com/wuhanhao456/wus-wayfellow/releases) into the game's `mods` folder.
+2. Run the control program:
+   ```bash
+   git clone https://github.com/wuhanhao456/wus-wayfellow.git
+   cd wus-wayfellow
+   npm ci
+   npm start
+   ```
+3. Open the dashboard at <http://127.0.0.1:8765>. The "连接 AI" card shows one generic MCP config; paste it into your AI's MCP settings:
+   ```json
+   { "mcpServers": { "wayfellow": { "type": "http", "url": "http://127.0.0.1:8765/mcp" } } }
+   ```
+   For AIs that only support stdio servers, the card also shows an `npx mcp-remote …` command.
+4. Put the bridge address and token from the dashboard into the game's `config/wayfellow.json` (the mod creates it on first run), or press **Alt + G** in game and enter them in settings. The token is required; the address can stay as it is on the same computer.
+5. Tell your AI to go play Minecraft with you. It names itself first, then waits for your chat.
 
-## Choosing an AI
+Game and AI on different machines: [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md). Running as a service on Ubuntu: [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md).
 
-| Entry | Good for | Notes |
-| --- | --- | --- |
-| Codex | People already using Codex | Reuses the local Codex login, or a Codex-compatible API profile |
-| Claude | Any Anthropic Messages API-compatible service | Gateways such as DeepSeek or Kimi go here if they speak that API |
-| Antigravity | Letting an existing Antigravity conversation drive the companion | Binds one fixed conversation; game chat is forwarded to it |
-| Hermes Agent | Nous Research Hermes users | [docs/HERMES-AGENT.zh-CN.md](docs/HERMES-AGENT.zh-CN.md) |
-| DeepSeek harness (DSH) | DeepSeek agents run through `dsh` | [docs/DSH-AGENT.zh-CN.md](docs/DSH-AGENT.zh-CN.md) |
+## How the AI hears in-game chat
 
-API keys stay in the local state directory, encrypted with DPAPI on Windows and with an owner-only key file on Linux. The Dashboard never sends plaintext keys back to the browser.
-
-To avoid token costs, turn Smart AI off. Common commands (follow, recall, gather, deliver, craft, the build menu, mining for diamonds) are then handled by local parsers without calling a model. Free chat is a separate switch and still uses the model when it is on. Smart AI adds one planning call for complex requests; providers usually bill both the input and the output of that call.
-
-## Using it from an external agent
-
-Point the agent at `http://127.0.0.1:8765/mcp` (Streamable HTTP). For stdio-only agents, run the ZIP's `runtime/node.exe` with the absolute path to `apps/control-plane/dist/mcp-stdio.js`. Both talk to the running local app.
-
-Start with `mc_get_context` to find the companion and read its surroundings. Use the same explicit `owner` for the controller lease and for actions. `mc_list_goals` recovers an existing objective, `mc_wait_task` waits for a result you depend on, and `mc_retry_task` retries the same task ID after you fix a retryable failure. The AgentKit guide has the details: [agent-kit/README.md](agent-kit/README.md).
+- **AIs that loop on their own** (most agents) call `mc_wait_events`, which long-polls for chat and game events. Nothing to configure.
+- **AIs that only act when messaged** (for example an agent gateway with an OpenAI-compatible API, such as Hermes): enter its address under "聊天时叫醒 AI" in the dashboard. Each player message is then sent to it once.
 
 ## Documentation
 
-Most in-depth guides are written in Chinese.
+The guides are in Simplified Chinese.
 
 | Topic | Document |
 | --- | --- |
-| Full user guide (chat, commands, home, building, multiplayer, troubleshooting) | [docs/USER-GUIDE.zh-CN.md](docs/USER-GUIDE.zh-CN.md) |
-| Autonomy and replanning | [docs/AUTONOMY.zh-CN.md](docs/AUTONOMY.zh-CN.md) |
+| User guide (connecting, chat, blueprints, troubleshooting) | [docs/USER-GUIDE.zh-CN.md](docs/USER-GUIDE.zh-CN.md) |
+| Blueprints the AI can find and build | [docs/BLUEPRINTS.zh-CN.md](docs/BLUEPRINTS.zh-CN.md) |
+| Companion key and marks | [docs/COMPANION-KEY.zh-CN.md](docs/COMPANION-KEY.zh-CN.md) |
+| Character models | [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md) |
 | Magic mods and Sophisticated Storage | [docs/MAGIC-AND-SOPHISTICATED.zh-CN.md](docs/MAGIC-AND-SOPHISTICATED.zh-CN.md) |
 | Modpack compatibility | [docs/MODPACK-COMPAT.zh-CN.md](docs/MODPACK-COMPAT.zh-CN.md) |
-| Recipe and acquisition queries | [docs/RECIPE-QUERIES.zh-CN.md](docs/RECIPE-QUERIES.zh-CN.md) |
-| Companion character models | [docs/COMPANION-MODELS.zh-CN.md](docs/COMPANION-MODELS.zh-CN.md) |
-| Built-in skills and build templates | [docs/BUILTIN-SKILLS-AND-BUILDS.md](docs/BUILTIN-SKILLS-AND-BUILDS.md) |
-| External agents (AgentKit) | [agent-kit/README.md](agent-kit/README.md) |
-| Ubuntu / Linux | [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) |
-| Remote mode (game and control service on two machines) | [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md) |
-| Live acceptance procedure | [docs/LIVE-ACCEPTANCE.md](docs/LIVE-ACCEPTANCE.md) |
-| Packaging and releases | [docs/SINGLE-EXE-PACKAGING.md](docs/SINGLE-EXE-PACKAGING.md), [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md) |
+| Recipe queries | [docs/RECIPE-QUERIES.zh-CN.md](docs/RECIPE-QUERIES.zh-CN.md) |
+| Storage sorting rules | [docs/STORAGE-ORGANIZATION.zh-CN.md](docs/STORAGE-ORGANIZATION.zh-CN.md) |
+| Ubuntu / Linux service | [docs/LINUX.zh-CN.md](docs/LINUX.zh-CN.md) |
+| Remote mode | [docs/REMOTE.zh-CN.md](docs/REMOTE.zh-CN.md) |
+| CI and releases | [docs/RELEASING.zh-CN.md](docs/RELEASING.zh-CN.md) |
 
 ## Building from source
 
-Node.js 24+ is required. The NeoForge mod needs Java 21; the Forge 1.20.1 mod needs Java 17.
+Node.js 24+; the mod needs Java 21.
 
-```powershell
-npm install
-npm run build
-npm run build:neoforge
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-companion.ps1 -SkipBuild -OpenDashboard
-```
-
-Default addresses: Dashboard `http://127.0.0.1:8765`, MCP `http://127.0.0.1:8765/mcp`, game bridge `ws://127.0.0.1:8765/bridge`. Local state (bridge token, encrypted AI settings, skills, build plans, task journal) lives in `%LOCALAPPDATA%\WusWayfellow`, or `~/.local/share/WusWayfellow` on Linux.
-
-```powershell
+```bash
+npm ci
+npm run build        # protocol, control program, dashboard
 npm test
-npm run typecheck
-npm run release:single-exe
-npm run release:agent-kit
+npm run build:mod    # mod JAR in mods/neoforge-1.21.1/build/libs
 ```
 
-Release builds check package integrity and run local privacy scans. Published files must not contain API keys, endpoint profiles, bridge tokens, local state, account files, conversations, worlds, logs, screenshots or build-machine paths.
-
-## Repository layout
+Defaults: dashboard `http://127.0.0.1:8765`, MCP `http://127.0.0.1:8765/mcp`, game bridge `ws://127.0.0.1:8765/bridge`. Change the port with `PORT`. Local state (bridge token, companion profile, imported blueprints, task log) lives in `%LOCALAPPDATA%\WusWayfellow`, or `~/.local/share/WusWayfellow` on Linux.
 
 | Path | Contents |
 | --- | --- |
-| `apps/control-plane` | Control service: HTTP API, WebSocket game bridge, MCP server, AI drivers |
-| `apps/dashboard` | Web dashboard |
-| `apps/portable-launcher` | Windows portable launcher and setup |
-| `apps/single-exe-installer` | Single-file installer |
-| `apps/mineflayer-worker` | Optional headless protocol bots (up to three) |
+| `apps/control-plane` | Control program: HTTP API, game bridge, MCP server, blueprint library |
+| `apps/dashboard` | Dashboard |
 | `packages/protocol` | Shared message schemas |
-| `mods/neoforge-1.21.1` | NeoForge 1.21.1 mod (main line) |
-| `mods/forge-1.20.1` | Forge 1.20.1 mod (maintenance) |
-| `agent-kit`, `.agents/skills` | Skill and configuration templates for external agents |
+| `mods/neoforge-1.21.1` | NeoForge 1.21.1 mod |
+| `.agents/skills/play-minecraft` | Short play guide for AIs that load skills |
 
 ## License
 
-wu's Wayfellow is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, including personal use, study, research, hobby projects and use by noncommercial organizations, as long as you pass on the license and its `Required Notice` lines. Commercial use needs separate permission from the author.
+[PolyForm Noncommercial License 1.0.0](LICENSE): free for personal, study, research, hobby and non-profit use, including modification and redistribution, as long as the license and its `Required Notice` line come along. Commercial use needs separate permission from the author.
 
-The project began as a fork of an MIT-licensed project by Hakurei. Code from that project is still used under the MIT License, and its copyright notice is kept in [NOTICE.md](NOTICE.md) and [LICENSES/MIT-Hakurei.txt](LICENSES/MIT-Hakurei.txt). The bundled Baritone JAR is LGPL-3.0 and the cat textures are CC0; see [NOTICE.md](NOTICE.md).
+The project started as a fork of an MIT-licensed project by Hakurei. Code from upstream stays available under MIT; the original notice is kept in [NOTICE.md](NOTICE.md) and [LICENSES/MIT-Hakurei.txt](LICENSES/MIT-Hakurei.txt).
 
-Minecraft is a trademark of Mojang, Codex of OpenAI and Claude of Anthropic. This project is not affiliated with any of them.
+Minecraft is a trademark of Mojang. This project is not affiliated with Mojang or any AI vendor.
 
 ## Feedback
 
-- Report bugs and request features with the [issue forms](https://github.com/wuhanhao456/wus-wayfellow/issues/new/choose).
-- Read [CONTRIBUTING.md](CONTRIBUTING.md) before sending changes.
-- Report security problems privately as described in [SECURITY.md](SECURITY.md).
+- Bugs and ideas: [issue forms](https://github.com/wuhanhao456/wus-wayfellow/issues/new/choose).
+- Before contributing, read [CONTRIBUTING.md](CONTRIBUTING.md).
+- Report security issues privately as described in [SECURITY.md](SECURITY.md).

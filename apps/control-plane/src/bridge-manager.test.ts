@@ -380,11 +380,11 @@ describe("BridgeManager", () => {
 
     const commandPromise = nextJson(socket);
     let settled = false;
-    const delivery = service.say("反重力 T 连接通过", "test").then(() => {
+    const delivery = service.say("聊天连接通过", "test").then(() => {
       settled = true;
     });
     const command = await commandPromise;
-    expect(command).toMatchObject({ type: "chat", message: "反重力 T 连接通过" });
+    expect(command).toMatchObject({ type: "chat", message: "聊天连接通过" });
     expect(command.deliveryId).toMatch(/^[0-9a-f-]{36}$/u);
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(settled).toBe(false);
