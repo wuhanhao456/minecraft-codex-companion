@@ -159,12 +159,60 @@ describe("ControlService", () => {
     expect(service.recordIncomingChat({ companionId: "wayfellow", sender: "Stranger", message: "hi" }).fromOwner).toBe(false);
   });
 
-  it("counts agent speech but not dashboard messages", async () => {
+  it("counts only agent speech for wake deduplication", async () => {
     const { service, backend } = connected();
     await service.say("你好", "agent");
     await service.say("测试", "dashboard");
-    expect(backend.said).toEqual(["你好", "测试"]);
+    await service.say("收到", "chat-command");
+    await service.say("唤醒", "wake");
+    expect(backend.said).toEqual(["你好", "测试", "收到", "唤醒"]);
     expect(service.agentSpeechCount()).toBe(1);
+  });
+
+  it("cancels queued tasks before in-flight tasks in cancelAllTasks", async () => {
+    const { service, backend } = connected();
+    const first = service.assignTask({ kind: "follow", player: "Steve", distance: 3, requestedBy: "agent" });
+    const second = service.assignTask({ kind: "follow", player: "Alex", distance: 3, requestedBy: "agent" });
+    await until(() => backend.pending.has(first.id));
+    expect(service.getTask(second.id).status).toBe("queued");
+
+    const cancelled = service.cancelAllTasks("玩家打断");
+    expect(cancelled.map((t) => t.id).sort()).toEqual([first.id, second.id].sort());
+    expect(service.getTask(first.id).status).toBe("cancelled");
+    expect(service.getTask(second.id).status).toBe("cancelled");
+    expect(backend.pending.has(second.id)).toBe(false);
+  });
+
+  it("tracks active event waiters and ignores zero-wait or aborted polls", async () => {
+    const { service } = connected();
+    expect(service.eventListenerStatus()).toMatchObject({ polling: false, activeWaiters: 0, lastPollAt: null });
+
+    await service.waitEvents(service.inboxSequence(), 0);
+    expect(service.eventListenerStatus()).toMatchObject({ polling: false, activeWaiters: 0, lastPollAt: null });
+
+    const abort = new AbortController();
+    const pending = service.waitEvents(service.inboxSequence(), 5, abort.signal);
+    expect(service.eventListenerStatus()).toMatchObject({ polling: true, activeWaiters: 1 });
+    abort.abort();
+    await expect(pending).resolves.toEqual([]);
+    expect(service.eventListenerStatus()).toMatchObject({ polling: false, activeWaiters: 0, lastPollAt: null });
+  });
+
+  it("applies incomingChatHandler metadata synchronously before inbox listeners wake", async () => {
+    const { service } = connected();
+    service.setIncomingChatHandler(() => ({
+      metadata: { addressed: true, triggered: true, handledLocally: true, localAction: "gather" },
+    }));
+    const after = service.inboxSequence();
+    const waiting = service.waitEvents(after, 5);
+    service.recordIncomingChat({ companionId: "wayfellow", sender: "Player", message: "@Wayfellow 挖矿" });
+    const items = await waiting;
+    expect(items[0]).toMatchObject({
+      addressed: true,
+      triggered: true,
+      handledLocally: true,
+      localAction: "gather",
+    });
   });
 
   it("lets the agent set the profile, persists it and pushes it to the game", async () => {

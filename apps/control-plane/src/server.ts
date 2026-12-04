@@ -10,6 +10,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { z } from "zod";
 import {
   buildImportRequestSchema,
+  chatControlSettingsDraftSchema,
   companionActionSchema,
   companionProfileDraftSchema,
   taskSpecSchema,
@@ -19,6 +20,8 @@ import { AgentWake } from "./agent-wake.js";
 import { BlueprintLibrary } from "./blueprints.js";
 import { BridgeManager } from "./bridge-manager.js";
 import { applyBridgeSettings, describeBridgeSettings, type BridgeSettingsDependencies } from "./bridge-settings.js";
+import { ChatCommandRouter } from "./chat-command-router.js";
+import { ChatControlSettingsStore, computeChatLinkStatus } from "./chat-settings.js";
 import { ControlService, MAX_TASK_WAIT_SECONDS } from "./control-service.js";
 import { registerDashboardAssets } from "./dashboard-static.js";
 import { ControlError } from "./errors.js";
@@ -84,6 +87,8 @@ const app = Fastify({
 const service = new ControlService({ stateDirectory });
 if (process.env.MC_ENABLE_SIMULATOR === "1") service.registerBackend(new SimulatorBackend());
 
+const chatSettings = new ChatControlSettingsStore(stateDirectory);
+
 const wake = new AgentWake({
   stateDirectory,
   protector: createPlatformSecretProtector({ stateDirectory }),
@@ -94,6 +99,19 @@ const wake = new AgentWake({
 if (await wake.migrateLegacyHermes(stateDirectory)) {
   app.log.info("Imported the Hermes provider of the previous version as the chat wake endpoint");
 }
+
+const chatLinkStatus = () => computeChatLinkStatus({
+  wakeConfigured: wake.status().configured,
+  ...service.eventListenerStatus(),
+  settings: chatSettings.settings(),
+});
+
+const chatRouter = new ChatCommandRouter({
+  service,
+  settings: () => chatSettings.settings(),
+  linkStatus: chatLinkStatus,
+});
+service.setIncomingChatHandler((input) => chatRouter.prepare(input));
 
 const localBlueprintDirectories = [
   path.join(stateDirectory, "blueprints"),
@@ -109,16 +127,17 @@ const blueprints = new BlueprintLibrary({
   },
 });
 
-/** In-game chat from the player wakes the agent (when a wake URL is set). */
+/** In-game chat from the player wakes the agent (when a wake URL is set and not handled locally). */
 service.onPlayerMessage((item) => {
-  if (!item.fromOwner) return;
+  if (!item.fromOwner || item.triggered === false || item.handledLocally) return;
   const companion = service.companion();
   const active = companion?.activeTaskId ? service.listTasks().find((task) => task.id === companion.activeTaskId) : undefined;
   wake.trigger({
     summary: `${item.from ?? "玩家"}：${item.text}`,
     context: [
       ...(service.profile.needsSetup() ? ["你还没有名字：先用 mc_set_profile 给自己取名、写人设，然后再回复。"] : [`你是 ${service.getProfile().name}。${service.getProfile().persona}`.trim()]),
-      ...(active ? [`正在进行的任务：${active.spec.kind}（${Math.round(active.progress * 100)}%）${active.message}`] : []),
+      ...(companion?.snapshot.stance ? [`当前姿态：${companion.snapshot.stance}`] : []),
+      ...(active ? [`正在进行的任务：${active.spec.kind}（id=${active.id}，${Math.round(active.progress * 100)}%）${active.message}`] : []),
       `事件游标：${item.sequence}（可用 mc_wait_events 继续接收）`,
     ],
   });
@@ -130,6 +149,9 @@ const settingsDependencies: BridgeSettingsDependencies = {
   resetProfile: () => void service.resetProfile(),
   wake: () => wake.settings(),
   updateWake: (input) => wake.update(input),
+  chat: () => chatSettings.settings(),
+  updateChat: (input) => chatSettings.update(input),
+  chatChannel: chatLinkStatus,
 };
 
 const bridgeManager = new BridgeManager({
@@ -216,6 +238,8 @@ app.get("/api/overview", async () => {
     profile: { ...service.getProfile(), needsSetup: service.profile.needsSetup() },
     agent: service.agentActivity(),
     wake: { ...wake.settings(), status: wake.status() },
+    chat: chatSettings.settings(),
+    chatChannel: chatLinkStatus(),
     tasks: service.listTasks().slice(0, 30),
   };
 });
@@ -263,6 +287,9 @@ app.post("/api/wake/reset-session", async () => {
   wake.resetSession();
   return { ok: true };
 });
+
+app.get("/api/chat-settings", async () => ({ ...chatSettings.settings(), status: chatLinkStatus() }));
+app.put<{ Body: unknown }>("/api/chat-settings", async (request) => chatSettings.update(chatControlSettingsDraftSchema.parse(request.body ?? {})));
 
 app.get("/api/companion", async () => service.companion());
 app.get("/api/tasks", async () => ({ tasks: service.listTasks() }));
@@ -320,6 +347,7 @@ app.all<{ Body: unknown }>("/mcp", async (request, reply) => {
   const mcpServer = createMinecraftMcpServer({
     service,
     blueprints,
+    chatChannel: chatLinkStatus,
     onActivity: (client) => service.noteAgentActivity(client),
   });
   const transport = new StreamableHTTPServerTransport();

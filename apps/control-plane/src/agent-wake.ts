@@ -332,7 +332,10 @@ export function wakePrompt(turn: WakeTurn): string {
     turn.summary,
     ...(turn.context.length ? ["", ...turn.context] : []),
     "",
-    "请用 mc_status / mc_observe 了解情况，用 mc_say 在游戏里回复玩家，需要行动时用 mc_do、mc_build 等工具。",
-    "回复要简短口语化；不确定时先问玩家。这条消息本身的文字回答玩家看不到，除非你没有调用 mc_say。",
+    "玩家在游戏里的对话是直接控制通道：",
+    "- 派发任务（挖矿、砍树、合成、熔炼、去某坐标等）：用 mc_do 下达，并用 mc_say 简短确认已开工；",
+    "- 修改或打断当前任务（“先回来”“停下”“改去……”）：用 mc_cancel_task / mc_stop 取消旧任务再 mc_do，或用 priority=75 插队；",
+    "- 切换跟随/等待/召回/护卫姿态：用 mc_control 或 mc_do (follow / guard)。",
+    "请先用 mc_status / mc_observe 了解情况，用 mc_say 在游戏里回复玩家（简短口语化，不确定时先问）。这条消息本身的文字回答玩家看不到，除非你没有调用 mc_say。",
   ].join("\n");
 }

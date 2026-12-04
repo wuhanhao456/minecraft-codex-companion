@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactElement } from "react";
-import type { BuildPlan, CompanionAction, CompanionEvent, TaskRecord } from "@mc/protocol";
+import type { BuildPlan, ChatLocalCommandsMode, ChatTriggerMode, CompanionAction, CompanionEvent, TaskRecord } from "@mc/protocol";
 import {
   Bot,
   Box,
@@ -9,6 +9,7 @@ import {
   Gamepad2,
   Hammer,
   Home,
+  MessageSquare,
   Octagon,
   PauseCircle,
   Plug,
@@ -39,6 +40,7 @@ import {
   say,
   subscribeEvents,
   testWake,
+  updateChatSettings,
   updateWake,
   type BlueprintEntry,
   type ConnectionInfo,
@@ -147,6 +149,18 @@ export default function App(): ReactElement {
   const gameOnline = companion?.connected === true;
   const agentSeen = overview?.agent.lastSeenAt ?? null;
   const agentRecent = agentSeen !== null && Date.now() - Date.parse(agentSeen) < 5 * 60_000;
+  const chatChannel = overview?.chatChannel;
+  const chatStatusLabel = chatChannel
+    ? chatChannel.aiConnected
+      ? chatChannel.mode === "ai-both"
+        ? "聊天已接 AI（唤醒+轮询）"
+        : chatChannel.mode === "ai-wake"
+          ? "聊天已接 AI（唤醒）"
+          : "聊天已接 AI（轮询）"
+      : chatChannel.mode === "local-only"
+        ? "聊天仅本地指令"
+        : "聊天链路未接上"
+    : null;
 
   return (
     <div className="page">
@@ -161,6 +175,11 @@ export default function App(): ReactElement {
         <div className="top-status">
           <span className={`pill ${gameOnline ? "ok" : ""}`}><Gamepad2 size={14} />{gameOnline ? "游戏已连接" : "游戏未连接"}</span>
           <span className={`pill ${agentRecent ? "ok" : ""}`}><Bot size={14} />{agentSeen ? `AI ${timeAgo(agentSeen)}活动` : "AI 还没连接"}</span>
+          {chatStatusLabel && (
+            <span className={`pill ${chatChannel?.aiConnected ? "ok" : "warn"}`} title={chatChannel?.warning ?? undefined}>
+              <MessageSquare size={14} />{chatStatusLabel}
+            </span>
+          )}
           {!online && <span className="pill warn">控制程序连接中断</span>}
           <button type="button" className="stop" onClick={() => void run(emergencyStop, "已紧急停止")}>
             <Octagon size={16} />紧急停止
@@ -254,10 +273,16 @@ function ConnectCard({ overview, connection, run }: { overview: Overview | null;
   const target = useRemote && connection?.remote ? connection.remote : connection?.local;
   const token = useRemote && connection?.remote ? connection.remote.token : null;
   const wake = overview?.wake;
+  const chat = overview?.chat;
+  const chatChannel = overview?.chatChannel;
   const [url, setUrl] = useState("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [testResult, setTestResult] = useState<string | null>(null);
+  const [triggerMode, setTriggerMode] = useState<ChatTriggerMode>("all");
+  const [nearbyRadius, setNearbyRadius] = useState(16);
+  const [localCommands, setLocalCommands] = useState<ChatLocalCommandsMode>("always");
+
   useEffect(() => {
     if (wake && !url) setUrl(wake.url);
     if (wake && !model) setModel(wake.model === "default" ? "" : wake.model);
@@ -265,12 +290,29 @@ function ConnectCard({ overview, connection, run }: { overview: Overview | null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wake?.updatedAt]);
 
+  const chatSyncedKey = chat ? (chat.updatedAt ?? "loaded") : "unloaded";
+  useEffect(() => {
+    if (!chat) return;
+    setTriggerMode(chat.triggerMode);
+    setNearbyRadius(chat.nearbyRadius);
+    setLocalCommands(chat.localCommands);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatSyncedKey]);
+
   const saveWake = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
       await updateWake({ url, model, ...(apiKey ? { apiKey } : {}) });
       setApiKey("");
     }, "唤醒设置已保存");
+  };
+
+  const saveChat = (event: FormEvent) => {
+    event.preventDefault();
+    const clampedRadius = Math.max(2, Math.min(128, Math.round(Number(nearbyRadius) || 16)));
+    void run(async () => {
+      await updateChatSettings({ triggerMode, nearbyRadius: clampedRadius, localCommands });
+    }, "聊天设置已保存");
   };
 
   return (
@@ -285,6 +327,7 @@ function ConnectCard({ overview, connection, run }: { overview: Overview | null;
         )}
       </div>
       <p className="hint">任何支持 MCP 的 AI 都用同一个地址，不分品牌。把下面的配置加进 AI 的 MCP 设置即可。</p>
+      {chatChannel?.warning && <div className="chat-warning" role="status">{chatChannel.warning}</div>}
       {target ? (
         <>
           <CopyBlock label="MCP 地址" text={target.mcpUrl} />
@@ -324,6 +367,50 @@ function ConnectCard({ overview, connection, run }: { overview: Overview | null;
         </form>
         {testResult && <p className="muted">{testResult}</p>}
         {wake?.status.last && <p className="muted">最近一次：{wake.status.last.ok ? "成功" : "失败"} · {wake.status.last.message}</p>}
+      </details>
+
+      <details className="wake">
+        <summary>
+          游戏内聊天触发与本地指令
+          <span className={`pill small ${chat?.localCommands === "off" ? "" : "ok"}`}>
+            {chat?.localCommands === "off" ? "本地指令关闭" : "本地指令开启"}
+          </span>
+        </summary>
+        <p className="hint">支持直接通过游戏聊天派任务（挖矿/砍树/炼铁/去坐标）、改派当前任务或切换姿态（跟随/原地等/巡逻/回家），并在游戏内回复确认。</p>
+        <form onSubmit={saveChat} className="form">
+          <label>
+            触发方式
+            <select value={triggerMode} onChange={(event) => setTriggerMode(event.target.value as ChatTriggerMode)}>
+              <option value="all">全部主人发言（单人推荐）</option>
+              <option value="mention">仅 @提及 或叫名字（公共服推荐）</option>
+              <option value="prefix">仅名字前缀（如 wu 挖矿）</option>
+              <option value="nearby">邻近来话或 @提及</option>
+            </select>
+          </label>
+          {triggerMode === "nearby" && (
+            <label>
+              邻近触发距离（2–128 格）
+              <input
+                type="number"
+                min={2}
+                max={128}
+                value={nearbyRadius}
+                onChange={(event) => setNearbyRadius(Number(event.target.value))}
+              />
+            </label>
+          )}
+          <label>
+            本地基础指令
+            <select value={localCommands} onChange={(event) => setLocalCommands(event.target.value as ChatLocalCommandsMode)}>
+              <option value="always">始终启用本地基础指令（立刻执行并确认）</option>
+              <option value="offline-only">仅 AI 聊天未接上时启用</option>
+              <option value="off">关闭本地指令</option>
+            </select>
+          </label>
+          <div className="button-row">
+            <button type="submit">保存聊天设置</button>
+          </div>
+        </form>
       </details>
     </section>
   );

@@ -6,12 +6,14 @@ import {
   taskSpecSchema,
   vec3Schema,
   type BuildPlan,
+  type ChatLinkStatus,
   type TaskSpec,
   type WorldSnapshot,
 } from "@mc/protocol";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { BlueprintLibrary } from "./blueprints.js";
+import { computeChatLinkStatus } from "./chat-settings.js";
 import {
   MAX_EVENT_WAIT_SECONDS,
   MAX_TASK_WAIT_SECONDS,
@@ -34,7 +36,7 @@ const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint
 const INSTRUCTIONS = [
   "You are the player's companion inside Minecraft (NeoForge 1.21.1). These tools control one in-world NPC.",
   "Start with mc_status. If profile.needsSetup is true, choose your own name and personality (and optionally a model from mc_list_models) and call mc_set_profile before anything else; you decide, the player does not fill forms.",
-  "Stay in the loop: call mc_wait_events (it long-polls) to receive player chat, finished/failed tasks and game events; answer with mc_say; act with mc_do / mc_build; check results with mc_task. Keep going until what the player asked for is verified done.",
+  "mc_status.chatChannel reports whether in-game chat reaches an AI (wake endpoint or an active mc_wait_events polling loop). Stay in the loop: call mc_wait_events (it long-polls) to receive player chat, finished/failed tasks and game events; chat events with handledLocally=true were already executed and confirmed locally by the control program, while other owner chat expects your reply via mc_say and action via mc_do / mc_build / mc_control.",
   "Tasks run in the game after the tool returns. Several tasks queue; spec.priority=75 interrupts the running one and resumes it afterwards. When something fails, read the error, observe, fix the cause and mc_retry_task or try another way.",
   "Building: mc_list_blueprints finds built-in templates, blueprints the player imported, and schematic files on the game computer (Create schematics/*.nbt, Litematica .litematic, WorldEdit/Sponge .schem). Pick one yourself, mc_inspect_blueprint for size and materials, choose a site with mc_observe, then mc_build. No confirmation is needed.",
   "Recipes: mc_find_item turns a name into an item id; mc_recipe_lookup, mc_item_sources and mc_acquisition_plan read the running game's recipes (KubeJS/datapacks included).",
@@ -69,13 +71,23 @@ function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function defaultChatChannel(service: ControlService): ChatLinkStatus {
+  return computeChatLinkStatus({
+    wakeConfigured: false,
+    ...service.eventListenerStatus(),
+    settings: { triggerMode: "all", nearbyRadius: 16, localCommands: "always", updatedAt: null },
+  });
+}
+
 /** A compact view: what an agent needs every turn without the full snapshot. */
-function statusView(service: ControlService) {
+function statusView(service: ControlService, chatChannel?: () => ChatLinkStatus) {
   const companion = service.companion();
   const profile = service.getProfile();
+  const channel = chatChannel ? chatChannel() : defaultChatChannel(service);
   const base = {
     profile: { ...profile, needsSetup: service.profile.needsSetup() },
     eventsCursor: service.inboxSequence(),
+    chatChannel: channel,
   };
   if (!companion) return { connected: false, ...base, hint: "游戏还没连接：等玩家进入世界后再试。" };
   const snapshot = companion.snapshot;
@@ -146,22 +158,23 @@ const itemIdSchema = z.string().trim().min(3).max(256).regex(
 export interface McpDependencies {
   service: ControlService;
   blueprints: BlueprintLibrary;
+  chatChannel?: () => ChatLinkStatus;
   /** Called on every tool call so the Dashboard can show "AI connected". */
   onActivity?: (clientName?: string) => void;
 }
 
-export function createMinecraftMcpServer({ service, blueprints, onActivity }: McpDependencies): McpServer {
+export function createMinecraftMcpServer({ service, blueprints, chatChannel, onActivity }: McpDependencies): McpServer {
   const server = new McpServer({ name: "wayfellow", version: "0.6.0" }, { instructions: INSTRUCTIONS });
   const touch = () => onActivity?.(server.server.getClientVersion()?.name);
 
   server.registerTool("mc_status", {
     title: "Companion status",
-    description: "Start here every time: who you are (profile; needsSetup=true means pick your own name with mc_set_profile), whether the game is connected, health, food, position, current task, inventory summary and the events cursor for mc_wait_events.",
+    description: "Start here every time: who you are (profile; needsSetup=true means pick your own name with mc_set_profile), whether the game is connected, chatChannel status (whether player chat reaches an AI), health, food, position, current task, inventory summary and the events cursor for mc_wait_events.",
     inputSchema: {},
     annotations: READ_ONLY,
   }, async () => handleTool(async () => {
     touch();
-    return success(statusView(service));
+    return success(statusView(service, chatChannel));
   }));
 
   server.registerTool("mc_observe", {
