@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wuhanhao456/wus-wayfellow/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/wuhanhao456/wus-wayfellow?display_name=tag&amp;sort=semver"></a>
+
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-8a2be2"></a>
   <img alt="NeoForge 1.21.1" src="https://img.shields.io/badge/NeoForge-1.21.1-e07b39">
   <img alt="MCP" src="https://img.shields.io/badge/MCP-Streamable%20HTTP-6f42c1">
