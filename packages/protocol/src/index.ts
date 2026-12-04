@@ -327,9 +327,12 @@ const taskBase = {
 
 export const MIN_NAVIGATION_ARRIVAL_TOLERANCE = 0.5;
 
+/** Largest item count one task may ask for (gather, store, retrieve, deliver, drop). */
+export const MAX_ITEM_COUNT = 16_384;
+
 export const taskSpecSchema = z.discriminatedUnion("kind", [
-  z.object({ ...taskBase, kind: z.literal("follow"), player: playerReferenceSchema, distance: z.number().min(1).max(16).default(3) }),
-  z.object({ ...taskBase, kind: z.literal("guard"), player: playerReferenceSchema, radius: z.number().min(2).max(64).default(12) }),
+  z.object({ ...taskBase, kind: z.literal("follow"), player: playerReferenceSchema, distance: z.number().min(1).max(32).default(3) }),
+  z.object({ ...taskBase, kind: z.literal("guard"), player: playerReferenceSchema, radius: z.number().min(2).max(128).default(12) }),
   z.object({
     ...taskBase,
     kind: z.literal("move"),
@@ -348,7 +351,7 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     ...taskBase,
     kind: z.literal("gather"),
     itemId: resourceSelectorSchema,
-    count: z.number().int().min(1).max(4096),
+    count: z.number().int().min(1).max(MAX_ITEM_COUNT),
     countMode: z.enum(["acquire", "inventory-total"]).optional(),
     movement: z.enum(["auto", "walk"]).optional(),
   }),
@@ -356,11 +359,11 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     ...taskBase,
     kind: z.literal("craft"),
     itemId: resourceLocationSchema,
-    count: z.number().int().min(1).max(256),
+    count: z.number().int().min(1).max(4096),
     deliverTo: playerReferenceSchema.optional(),
     placeAtHome: z.boolean().optional(),
   }),
-  z.object({ ...taskBase, kind: z.literal("smelt"), itemId: resourceLocationSchema, count: z.number().int().min(1).max(256) }),
+  z.object({ ...taskBase, kind: z.literal("smelt"), itemId: resourceLocationSchema, count: z.number().int().min(1).max(4096) }),
   z.object({
     ...taskBase,
     kind: z.literal("farm"),
@@ -374,15 +377,15 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     // following farm step and must not be replaced by an older facility record.
     lockPlacementAnchor: z.boolean().optional(),
   }),
-  z.object({ ...taskBase, kind: z.literal("store"), itemId: resourceSelectorSchema.optional(), count: z.number().int().min(1).max(4096).optional() }),
-  z.object({ ...taskBase, kind: z.literal("retrieve"), itemId: resourceSelectorSchema, count: z.number().int().min(1).max(4096) }),
-  z.object({ ...taskBase, kind: z.literal("organize-storage"), radius: z.number().int().min(8).max(64).default(24) }),
-  z.object({ ...taskBase, kind: z.literal("deliver"), itemId: resourceSelectorSchema, count: z.number().int().min(1).max(4096), player: playerReferenceSchema }),
+  z.object({ ...taskBase, kind: z.literal("store"), itemId: resourceSelectorSchema.optional(), count: z.number().int().min(1).max(MAX_ITEM_COUNT).optional() }),
+  z.object({ ...taskBase, kind: z.literal("retrieve"), itemId: resourceSelectorSchema, count: z.number().int().min(1).max(MAX_ITEM_COUNT) }),
+  z.object({ ...taskBase, kind: z.literal("organize-storage"), radius: z.number().int().min(8).max(96).default(24) }),
+  z.object({ ...taskBase, kind: z.literal("deliver"), itemId: resourceSelectorSchema, count: z.number().int().min(1).max(MAX_ITEM_COUNT), player: playerReferenceSchema }),
   z.object({ ...taskBase, kind: z.literal("eat"), itemId: resourceSelectorSchema.optional(), count: z.number().int().min(1).max(64).default(1) }),
   z.object({
     ...taskBase,
     kind: z.literal("provision-food"),
-    count: z.number().int().min(1).max(64).default(8),
+    count: z.number().int().min(1).max(256).default(8),
     source: z.enum(["auto", "forage", "hunt"]).default("auto"),
     foodCategory: z.enum(["any", "meat", "plant"]).default("any"),
     destination: z.enum(["backpack", "player", "home-storage"]).default("backpack"),
@@ -402,10 +405,10 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     penAnchor: vec3Schema.optional(),
     fixtureTag: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,47}$/).optional(),
   }),
-  z.object({ ...taskBase, kind: z.literal("drop"), itemId: resourceSelectorSchema, count: z.number().int().min(1).max(4096), player: playerReferenceSchema.optional() }),
-  z.object({ ...taskBase, kind: z.literal("fish"), count: z.number().int().min(1).max(64).default(1), radius: z.number().int().min(4).max(64).default(24) }),
-  z.object({ ...taskBase, kind: z.literal("sleep"), radius: z.number().int().min(4).max(64).default(32) }),
-  z.object({ ...taskBase, kind: z.literal("explore"), radius: z.number().min(8).max(2048), direction: z.enum(["north", "south", "east", "west", "any"]).default("any") }),
+  z.object({ ...taskBase, kind: z.literal("drop"), itemId: resourceSelectorSchema, count: z.number().int().min(1).max(MAX_ITEM_COUNT), player: playerReferenceSchema.optional() }),
+  z.object({ ...taskBase, kind: z.literal("fish"), count: z.number().int().min(1).max(256).default(1), radius: z.number().int().min(4).max(96).default(24) }),
+  z.object({ ...taskBase, kind: z.literal("sleep"), radius: z.number().int().min(4).max(96).default(32) }),
+  z.object({ ...taskBase, kind: z.literal("explore"), radius: z.number().min(8).max(8192), direction: z.enum(["north", "south", "east", "west", "any"]).default("any") }),
   z.object({
     ...taskBase,
     kind: z.literal("combat"),
@@ -656,7 +659,7 @@ export type Companion = z.infer<typeof companionSchema>;
 export const companionProfileSchema = z.object({
   name: z.string().trim().min(1).max(32),
   /** Who the companion is and how it talks, written by the agent. */
-  persona: z.string().trim().max(1_000).default(""),
+  persona: z.string().trim().max(4_000).default(""),
   /** Model folder name under config/wayfellow/models; empty = default look. */
   model: z.string().trim().max(128).default(""),
   /** "agent" once an AI agent set it; "default" before that. */
@@ -667,7 +670,7 @@ export type CompanionProfile = z.infer<typeof companionProfileSchema>;
 
 export const companionProfileDraftSchema = z.object({
   name: z.string().trim().min(1).max(32).optional(),
-  persona: z.string().trim().max(1_000).optional(),
+  persona: z.string().trim().max(4_000).optional(),
   model: z.string().trim().max(128).optional(),
 });
 export type CompanionProfileDraft = z.infer<typeof companionProfileDraftSchema>;
@@ -834,7 +837,7 @@ export type GameEvent = z.infer<typeof gameEventSchema>;
 // a large modpack can never produce an unbounded bridge message.
 // ---------------------------------------------------------------------------
 
-export const RECIPE_QUERY_MAX_LIMIT = 50;
+export const RECIPE_QUERY_MAX_LIMIT = 100;
 
 export const recipeQuerySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status") }).strict(),

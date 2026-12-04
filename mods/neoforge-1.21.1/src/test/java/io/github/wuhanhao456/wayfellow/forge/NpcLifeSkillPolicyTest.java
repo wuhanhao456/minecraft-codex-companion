@@ -19,7 +19,7 @@ final class NpcLifeSkillPolicyTest {
     void clampsFishingCatchCount() {
         assertEquals(1, NpcLifeSkillPolicy.clampFishingCatches(0));
         assertEquals(12, NpcLifeSkillPolicy.clampFishingCatches(12));
-        assertEquals(64, NpcLifeSkillPolicy.clampFishingCatches(500));
+        assertEquals(256, NpcLifeSkillPolicy.clampFishingCatches(500));
     }
 
     @Test

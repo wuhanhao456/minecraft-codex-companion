@@ -10,7 +10,7 @@ import java.util.Locale;
 final class NpcLifeSkillPolicy {
     static final int MIN_FISHING_WAIT_TICKS = 20 * 8;
     static final int MAX_FISHING_WAIT_TICKS = 20 * 24;
-    static final int MAX_FISHING_CATCHES = 64;
+    static final int MAX_FISHING_CATCHES = 256;
     static final int MIN_SINGLE_PLAYER_REST_TICKS = 20 * 5;
     static final int SLEEP_PROGRESS_INTERVAL_TICKS = 20 * 10;
     static final int MAX_SLEEP_TICKS = 20 * 90;

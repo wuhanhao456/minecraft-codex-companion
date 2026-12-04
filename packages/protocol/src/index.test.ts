@@ -254,7 +254,8 @@ describe("protocol schemas", () => {
   });
 
   it("limits destructive task quantities", () => {
-    expect(() => taskSpecSchema.parse({ kind: "gather", itemId: "minecraft:stone", count: 5000 })).toThrow();
+    expect(taskSpecSchema.parse({ kind: "gather", itemId: "minecraft:stone", count: 16_384 })).toMatchObject({ count: 16_384 });
+    expect(() => taskSpecSchema.parse({ kind: "gather", itemId: "minecraft:stone", count: 16_385 })).toThrow();
   });
 
   it("accepts a locked remote farm anchor across the full outdoor scan radius", () => {
@@ -467,7 +468,7 @@ describe("protocol schemas", () => {
       foodCategory: "any",
       destination: "backpack",
     });
-    expect(() => taskSpecSchema.parse({ kind: "provision-food", count: 65 })).toThrow();
+    expect(() => taskSpecSchema.parse({ kind: "provision-food", count: 257 })).toThrow();
     expect(() => taskSpecSchema.parse({ kind: "provision-food", source: "unsafe" })).toThrow();
     expect(taskSpecSchema.parse({
       kind: "provision-food",

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Companion, TaskRecord } from "@mc/protocol";
 import {
   activeTaskSummary,
-  dragonSummary,
   equipmentSummary,
   foodSummary,
   inventorySummary,
@@ -13,14 +12,13 @@ import {
 } from "./npc-status.js";
 
 const baseCompanion = {
-  id: "wayfellow-forge",
+  id: "wayfellow",
   name: "Aster",
-  backend: "forge-1.20.1",
-  gameVersion: "1.20.1",
-  loader: "forge",
+  backend: "neoforge-1.21.1",
+  gameVersion: "1.21.1",
+  loader: "NeoForge",
   capabilities: [],
   connected: true,
-  leaseOwner: null,
   activeTaskId: null,
   snapshot: {
     sequence: 1,
@@ -74,80 +72,22 @@ describe("NPC status presentation", () => {
     expect(foodSummary(snapshot)).toBe("9 / 20 · 饱和 1.5 · 自动进食中");
   });
 
-  it("gracefully handles snapshots that do not expose dragon fields", () => {
-    expect(dragonSummary(baseCompanion.snapshot)).toBe("暂无数据");
+  it("summarizes a companion without optional fields", () => {
     expect(npcStatusView(baseCompanion, [])).toMatchObject({
       health: "12 / 20",
       food: "9 / 20",
       mode: "生存",
       inventory: ["橡木原木 ×8"],
-      dragon: "暂无数据",
       activeTask: "暂无任务",
     });
   });
 
-  it("presents future dragon and equipment extensions without requiring the protocol first", () => {
+  it("reads explicit equipment extensions", () => {
     const snapshot = {
       ...baseCompanion.snapshot,
       equipment: { chest: { displayName: "钻石胸甲" }, off_hand: "盾牌" },
-      dragonState: {
-        modId: "saintsdragons" as const,
-        entityId: "00000000-0000-0000-0000-000000000001",
-        name: "风暴",
-        mounted: true,
-        ownedByPlayer: true,
-        flying: true,
-        health: 42,
-        maxHealth: 50,
-      },
     };
     expect(equipmentSummary(snapshot)).toEqual(["胸甲：钻石胸甲", "副手：盾牌"]);
-    expect(dragonSummary(snapshot)).toBe("风暴 · NPC 骑乘中 · 生命 42/50");
-  });
-
-  it("shows shared dragon seat readiness and missing saddle diagnostics", () => {
-    const ready = {
-      ...baseCompanion.snapshot,
-      dragonState: {
-        modId: "bookofdragons" as const,
-        entityId: "00000000-0000-0000-0000-000000000002",
-        name: "白霜",
-        mounted: false,
-        ownedByPlayer: true,
-        flying: false,
-        saddled: true,
-        seatLocked: false,
-        playerRideReady: true,
-        sharedRideEnabled: true,
-      },
-    };
-    expect(dragonSummary(ready)).toBe("白霜 · 主人可骑 · 与 NPC 共享");
-
-    const missingSaddle = {
-      ...ready,
-      dragonState: { ...ready.dragonState, saddled: false, playerRideReady: false },
-    };
-    expect(dragonSummary(missingSaddle)).toBe("白霜 · 缺少鞍 · 与 NPC 共享");
-
-    const ownerMounted = {
-      ...ready,
-      dragonState: { ...ready.dragonState, playerMounted: true },
-    };
-    expect(dragonSummary(ownerMounted)).toBe("白霜 · 主人骑乘中 · 主人可骑 · 与 NPC 共享");
-
-    const coRiding = {
-      ...ready,
-      dragonState: {
-        ...ready.dragonState,
-        mounted: true,
-        playerMounted: true,
-        coRiding: true,
-        autopilot: true,
-        playerInputLocked: true,
-        controlMode: "npc-autopilot" as const,
-      },
-    };
-    expect(dragonSummary(coRiding)).toBe("白霜 · 主人与 NPC 同骑 · 主人可骑 · 与 NPC 共享 · NPC 自动驾驶");
   });
 
   it("finds the selected companion active task", () => {

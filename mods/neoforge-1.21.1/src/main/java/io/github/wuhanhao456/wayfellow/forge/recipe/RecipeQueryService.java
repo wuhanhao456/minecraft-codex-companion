@@ -49,7 +49,7 @@ import java.util.function.Consumer;
  */
 public final class RecipeQueryService {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final int MAX_LIMIT = 50;
+    private static final int MAX_LIMIT = 100;
     /** Keep bridge messages well below the 1 MiB packet and WebSocket limits. */
     private static final int RESPONSE_CHAR_BUDGET = 600_000;
     /** Status scans parse at most this many recipe files to count modifications. */

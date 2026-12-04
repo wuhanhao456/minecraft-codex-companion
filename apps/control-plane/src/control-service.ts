@@ -43,7 +43,7 @@ interface RuntimeCompanion {
   registeredAt: number;
 }
 
-export const MAX_TASK_WAIT_SECONDS = 25;
+export const MAX_TASK_WAIT_SECONDS = 50;
 export const MAX_EVENT_WAIT_SECONDS = 50;
 
 const TASK_CAPABILITIES: Partial<Record<TaskSpec["kind"], Capability>> = {
@@ -121,7 +121,7 @@ export interface InboxItem {
   taskStatus?: TaskRecord["status"];
 }
 
-const MAX_INBOX = 300;
+const MAX_INBOX = 500;
 
 export interface AgentActivity {
   lastSeenAt: string | null;
@@ -326,7 +326,7 @@ export class ControlService {
 
   /** Items after `afterSequence`; waits up to `waitSeconds` for the first new one. */
   async waitEvents(afterSequence: number, waitSeconds: number, signal?: AbortSignal): Promise<InboxItem[]> {
-    const pick = () => this.#inbox.filter((item) => item.sequence > afterSequence).slice(0, 50).map((item) => ({ ...item }));
+    const pick = () => this.#inbox.filter((item) => item.sequence > afterSequence).slice(0, 100).map((item) => ({ ...item }));
     const ready = pick();
     if (ready.length > 0 || waitSeconds <= 0) return ready;
     return new Promise<InboxItem[]>((resolve) => {

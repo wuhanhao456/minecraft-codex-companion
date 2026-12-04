@@ -96,7 +96,7 @@ function statusView(service: ControlService) {
     weather: snapshot.weather,
     activeTask: active ? { id: active.id, kind: active.spec.kind, progress: active.progress, message: active.message } : null,
     queuedTasks: queued,
-    inventory: snapshot.inventory.slice(0, 64).map((item) => `${item.id}×${item.count}`),
+    inventory: snapshot.inventory.map((item) => `${item.id}×${item.count}`),
     markedTargets: snapshot.markedTargets ?? [],
     capabilities: companion.capabilities,
   };
@@ -117,8 +117,8 @@ function missingMaterials(plan: BuildPlan, snapshot: WorldSnapshot | null): Reco
 function layerMap(plan: BuildPlan, y: number): { y: number; legend: Record<string, string>; rows: string[] } {
   const symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   const legend = new Map<string, string>();
-  const width = Math.min(plan.size.x, 96);
-  const depth = Math.min(plan.size.z, 96);
+  const width = Math.min(plan.size.x, 128);
+  const depth = Math.min(plan.size.z, 128);
   const grid = Array.from({ length: depth }, () => Array.from({ length: width }, () => "."));
   const minX = Math.min(...plan.blocks.map((block) => block.position.x));
   const minY = Math.min(...plan.blocks.map((block) => block.position.y));
@@ -203,10 +203,10 @@ export function createMinecraftMcpServer({ service, blueprints, onActivity }: Mc
 
   server.registerTool("mc_set_profile", {
     title: "Set your name, personality and look",
-    description: "Choose who the companion is: a name shown above the NPC in game (max 32), a personality / speaking style you will keep (max 1000), and optionally a model folder name from mc_list_models (empty = default look). Call when mc_status says needsSetup, or when the player asks you to change.",
+    description: "Choose who the companion is: a name shown above the NPC in game (max 32), a personality / speaking style you will keep (max 4000), and optionally a model folder name from mc_list_models (empty = default look). Call when mc_status says needsSetup, or when the player asks you to change.",
     inputSchema: {
       name: z.string().trim().min(1).max(32).optional(),
-      persona: z.string().trim().max(1_000).optional(),
+      persona: z.string().trim().max(4_000).optional(),
       model: z.string().trim().max(128).optional(),
     },
     annotations: MUTATING,
@@ -253,7 +253,7 @@ export function createMinecraftMcpServer({ service, blueprints, onActivity }: Mc
   }, async ({ taskId, waitSeconds }, { signal }) => handleTool(async () => {
     touch();
     if (!taskId) {
-      return success({ tasks: service.listTasks().slice(0, 20).map((task) => taskRecordSchema.parse(task)) });
+      return success({ tasks: service.listTasks().slice(0, 50).map((task) => taskRecordSchema.parse(task)) });
     }
     const task = await service.waitForTask(taskId, waitSeconds, signal);
     return success({ task, timedOut: !isTerminalTask(task) });

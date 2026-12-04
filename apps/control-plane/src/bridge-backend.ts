@@ -77,7 +77,7 @@ interface PendingFileRead {
 }
 
 const FILE_REQUEST_TIMEOUT_MS = 20_000;
-const MAX_PENDING_FILE_REQUESTS = 8;
+const MAX_PENDING_FILE_REQUESTS = 16;
 
 interface PendingRecipeQuery {
   resolve(result: RecipeQueryResult): void;

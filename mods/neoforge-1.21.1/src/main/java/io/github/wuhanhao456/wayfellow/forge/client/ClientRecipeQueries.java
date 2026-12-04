@@ -106,7 +106,7 @@ public final class ClientRecipeQueries {
 
     private static JsonObject findItems(JsonObject query) {
         String text = query.has("query") ? query.get("query").getAsString() : "";
-        int limit = Math.max(1, Math.min(50, query.has("limit") ? query.get("limit").getAsInt() : 20));
+        int limit = Math.max(1, Math.min(100, query.has("limit") ? query.get("limit").getAsInt() : 20));
         record Match(Item item, String id, String name, int score) {
         }
         List<Match> matches = new ArrayList<>();

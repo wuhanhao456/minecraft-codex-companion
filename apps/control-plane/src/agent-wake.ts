@@ -19,8 +19,8 @@ import { redactSensitiveText } from "./security.js";
 
 const FILE_NAME = "agent-wake.json";
 const DEFAULT_MODEL = "default";
-const TURN_TIMEOUT_MS = 180_000;
-const MAX_QUEUED_TURNS = 8;
+const TURN_TIMEOUT_MS = 600_000;
+const MAX_QUEUED_TURNS = 16;
 
 const storedSchema = z.object({
   version: z.literal(1),
