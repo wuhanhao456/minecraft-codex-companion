@@ -42,11 +42,11 @@ function hello(token = TOKEN) {
     protocolVersion: PROTOCOL_VERSION,
     token,
     companion: {
-      id: "wayfellow-forge",
-      name: "Codex",
-      backend: "forge-1.20.1" as const,
-      gameVersion: "1.20.1",
-      loader: "Forge 47.4.21",
+      id: "wayfellow",
+      name: "Wayfellow",
+      backend: "neoforge-1.21.1" as const,
+      gameVersion: "1.21.1",
+      loader: "NeoForge 21.1.182",
       bridgeVersion: "0.2.3",
       capabilities: ["chat", "observe", "move", "follow", "combat", "gather", "farm", "storage"] as const,
       snapshot: snapshot(),
@@ -64,7 +64,6 @@ function helloNeoforge(token = TOKEN) {
       gameVersion: "1.21.1",
       loader: "NeoForge 21.1.182",
       bridgeVersion: "0.1.0",
-      embodiment: "remote-player" as const,
       snapshot: { ...snapshot(), worldId: "neoforge-test-world" },
     },
   };
@@ -91,6 +90,11 @@ function nextJson(socket: WebSocket): Promise<Record<string, unknown>> {
     socket.once("error", onError);
     socket.once("message", onMessage);
   });
+}
+
+function companionsOf(service: ControlService) {
+  const companion = service.companion();
+  return companion ? [companion] : [];
 }
 
 describe("BridgeManager", () => {
@@ -121,17 +125,15 @@ describe("BridgeManager", () => {
 
   it("routes authenticated game events separately from player T chat", async () => {
     const service = new ControlService();
-    const onChat = vi.fn();
     const onGameEvent = vi.fn();
-    const manager = new BridgeManager({ service, token: TOKEN, onChat, onGameEvent });
+    const manager = new BridgeManager({ service, token: TOKEN, onGameEvent });
     const socket = await connect(manager);
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
-    const event = { type: "game-event", companionId: "wayfellow-forge", messageId: "10000000-0000-4000-8000-000000000001", kind: "death", playerName: "Crow", message: "Crow 摔死了", at: new Date().toISOString() };
+    await waitFor(() => companionsOf(service).length === 1);
+    const event = { type: "game-event", companionId: "wayfellow", messageId: "10000000-0000-4000-8000-000000000001", kind: "death", playerName: "Crow", message: "Crow 摔死了", at: new Date().toISOString() };
     socket.send(JSON.stringify(event));
     await waitFor(() => onGameEvent.mock.calls.length === 1);
     expect(onGameEvent).toHaveBeenCalledWith(event);
-    expect(onChat).not.toHaveBeenCalled();
     expect(manager.readiness().connections[0]!.incomingChatCount).toBe(0);
     const closed = once(socket, "close");
     socket.send(JSON.stringify({ ...event, companionId: "someone-else" }));
@@ -148,7 +150,7 @@ describe("BridgeManager", () => {
 
     const [code] = await closed;
     expect(code).toBe(1008);
-    expect(service.listCompanions()).toEqual([]);
+    expect(companionsOf(service)).toEqual([]);
   });
 
   it("closes a remote bridge that never says hello", async () => {
@@ -163,27 +165,27 @@ describe("BridgeManager", () => {
     const manager = new BridgeManager({ service, token: TOKEN });
     const healthy = await connect(manager, { keepAliveMs: 40 });
     healthy.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().some((companion) => companion.connected));
+    await waitFor(() => companionsOf(service).some((companion) => companion.connected));
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(healthy.readyState).toBe(WebSocket.OPEN);
-    expect(service.listCompanions().find((companion) => companion.id === "wayfellow-forge")?.connected).toBe(true);
+    expect(companionsOf(service).find((companion) => companion.id === "wayfellow")?.connected).toBe(true);
 
     const silent = await connect(manager, { keepAliveMs: 40 }, { autoPong: false });
     silent.send(JSON.stringify(helloNeoforge()));
-    await waitFor(() => service.listCompanions().some((companion) => companion.id === "wayfellow-neoforge" && companion.connected));
+    await waitFor(() => companionsOf(service).some((companion) => companion.id === "wayfellow-neoforge" && companion.connected));
     await once(silent, "close");
-    await waitFor(() => service.listCompanions().find((companion) => companion.id === "wayfellow-neoforge")?.connected === false);
+    // The silent bridge is gone; the healthy one is the companion again.
+    await waitFor(() => service.companion()?.id === "wayfellow" && service.companion()?.connected === true);
   });
 
   it("runs a Forge task through the authenticated WebSocket", async () => {
     const service = new ControlService();
-    const onChat = vi.fn();
-    const socket = await connect(new BridgeManager({ service, token: TOKEN, onChat }));
+    const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
-    const task = service.assignTask("wayfellow-forge", {
+    const task = service.assignTask({
       kind: "follow",
       player: "PlayerOne",
       distance: 3,
@@ -195,7 +197,7 @@ describe("BridgeManager", () => {
 
     const progress: BridgeMessage = {
       type: "task-progress",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: task.id,
       progress: 0.5,
       message: "正在接近 PlayerOne",
@@ -205,23 +207,29 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "snapshot",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       snapshot: snapshot(2),
     } satisfies BridgeMessage));
-    await waitFor(() => service.getSnapshot("wayfellow-forge").sequence === 2);
+    await waitFor(() => service.snapshot().sequence === 2);
 
     socket.send(JSON.stringify({
       type: "chat",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       sender: "PlayerOne",
-      message: "Codex，跟我来",
+      message: "伙伴，跟我来",
       at: new Date().toISOString(),
     } satisfies BridgeMessage));
-    await waitFor(() => onChat.mock.calls.length === 1);
+    let chats: Awaited<ReturnType<ControlService["waitEvents"]>> = [];
+    for (let attempt = 0; attempt < 100 && chats.length === 0; attempt += 1) {
+      chats = (await service.waitEvents(0, 0)).filter((item) => item.kind === "chat");
+      if (chats.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(chats[0]).toMatchObject({ from: "PlayerOne" });
+    expect(chats[0]?.text).toContain("跟我来");
 
     socket.send(JSON.stringify({
       type: "task-result",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: task.id,
       ok: true,
       message: "已跟随 PlayerOne",
@@ -232,17 +240,17 @@ describe("BridgeManager", () => {
     const closed = once(socket, "close");
     socket.close();
     await closed;
-    await waitFor(() => !service.getCompanion("wayfellow-forge").connected);
+    await waitFor(() => !service.requireCompanion().connected);
   });
 
   it("reconciles death and respawn task phases from authoritative NPC snapshots", async () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
-    const task = service.assignTask("wayfellow-forge", {
+    const task = service.assignTask({
       kind: "gather",
       itemId: "minecraft:oak_log",
       count: 4,
@@ -252,7 +260,7 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "snapshot",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       snapshot: {
         ...snapshot(2),
         clientUiState: "death",
@@ -275,7 +283,7 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "snapshot",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       snapshot: {
         ...snapshot(3),
         clientUiState: "gameplay",
@@ -296,10 +304,10 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
-    service.assignTask("wayfellow-forge", {
+    service.assignTask({
       kind: "move",
       target: { x: 30, y: 70, z: -12 },
       requestedBy: "test",
@@ -315,11 +323,11 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
     let settled = false;
-    const recall = service.controlCompanion("wayfellow-forge", "recall").then((companion) => {
+    const recall = service.controlCompanion("recall").then((companion) => {
       settled = true;
       return companion;
     });
@@ -327,16 +335,16 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "snapshot",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       snapshot: { ...snapshot(2), ownerDistance: 20 },
     } satisfies BridgeMessage));
-    await waitFor(() => service.getSnapshot("wayfellow-forge").sequence === 2);
+    await waitFor(() => service.snapshot().sequence === 2);
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(settled).toBe(false);
 
     socket.send(JSON.stringify({
       type: "snapshot",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       snapshot: { ...snapshot(3), ownerDistance: 1.5, stance: "follow" },
     } satisfies BridgeMessage));
 
@@ -344,32 +352,20 @@ describe("BridgeManager", () => {
     expect(companion.snapshot).toMatchObject({ sequence: 3, ownerDistance: 1.5 });
   });
 
-  it("rejects deterministic NPC controls for a NeoForge remote player", async () => {
-    const service = new ControlService();
-    const socket = await connect(new BridgeManager({ service, token: TOKEN }));
-    socket.send(JSON.stringify(helloNeoforge()));
-    await waitFor(() => service.listCompanions().length === 1);
-
-    await expect(service.controlCompanion("wayfellow-neoforge", "stay")).rejects.toMatchObject({
-      code: "NPC_CONTROL_UNSUPPORTED",
-      statusCode: 422,
-    });
-  });
-
   it("stops connected companions even when a historical bridge is disconnected", async () => {
     const service = new ControlService();
     const manager = new BridgeManager({ service, token: TOKEN });
     const forge = await connect(manager);
     forge.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
     const closed = once(forge, "close");
     forge.close();
     await closed;
-    await waitFor(() => !service.getCompanion("wayfellow-forge").connected);
+    await waitFor(() => !service.requireCompanion().connected);
 
     const neo = await connect(manager);
     neo.send(JSON.stringify(helloNeoforge()));
-    await waitFor(() => service.listCompanions().length === 2);
+    await waitFor(() => service.companion()?.id === "wayfellow-neoforge" && service.companion()?.connected === true);
     const commandPromise = nextJson(neo);
 
     await expect(service.emergencyStop(false)).resolves.toBeUndefined();
@@ -380,11 +376,11 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
     let settled = false;
-    const delivery = service.sendChat("wayfellow-forge", "反重力 T 连接通过", "test").then(() => {
+    const delivery = service.say("反重力 T 连接通过", "test").then(() => {
       settled = true;
     });
     const command = await commandPromise;
@@ -395,7 +391,7 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "chat-delivered",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       deliveryId: command.deliveryId,
     }));
     await delivery;
@@ -407,11 +403,11 @@ describe("BridgeManager", () => {
     const manager = new BridgeManager({ service, token: TOKEN });
     const socket = await connect(manager);
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
     vi.useFakeTimers();
 
     const commandPromise = nextJson(socket);
-    const delivery = service.sendChat("wayfellow-forge", "延迟确认的聊天回复", "test");
+    const delivery = service.say("延迟确认的聊天回复", "test");
     const command = await commandPromise;
     await vi.advanceTimersByTimeAsync(8_001);
     await expect(delivery).resolves.toBeUndefined();
@@ -422,7 +418,7 @@ describe("BridgeManager", () => {
     vi.useRealTimers();
     await new Promise<void>((resolve, reject) => socket.send(JSON.stringify({
       type: "chat-delivered",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       deliveryId: command.deliveryId,
     }), (error) => error ? reject(error) : resolve()));
     await waitFor(() => manager.readiness().connections[0]?.deliveredChatCount === 1);
@@ -435,11 +431,11 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(helloNeoforge()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
     let settled = false;
-    const delivery = service.sendChat("wayfellow-neoforge", "NeoForge T 回复已显示", "test").then(() => {
+    const delivery = service.say("NeoForge T 回复已显示", "test").then(() => {
       settled = true;
     });
     const command = await commandPromise;
@@ -459,17 +455,11 @@ describe("BridgeManager", () => {
 
   it("verifies a T round trip only after one connection receives chat and acknowledges its reply", async () => {
     const service = new ControlService();
-    const manager = new BridgeManager({
-      service,
-      token: TOKEN,
-      onChat: async (message) => {
-        await service.sendChat(message.companionId, "bridge telemetry reply", "test");
-        return true;
-      },
-    });
+    const manager = new BridgeManager({ service, token: TOKEN });
+    service.onPlayerMessage(() => void service.say("bridge telemetry reply", "test"));
     const socket = await connect(manager);
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     expect(manager.readiness()).toMatchObject({
       connectedCompanions: 1,
@@ -480,7 +470,7 @@ describe("BridgeManager", () => {
     const commandPromise = nextJson(socket);
     socket.send(JSON.stringify({
       type: "chat",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       messageId: "11111111-1111-4111-8111-111111111111",
       sender: "PlayerOne",
       message: "private T telemetry fixture",
@@ -495,7 +485,7 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "chat-delivered",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       deliveryId: command.deliveryId,
     }));
     await waitFor(() => manager.readiness().tRoundTripVerified);
@@ -527,10 +517,10 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(socket);
-    const task = service.assignTask("wayfellow-forge", {
+    const task = service.assignTask({
       kind: "farm",
       cropId: "minecraft:wheat",
       action: "harvest",
@@ -541,7 +531,7 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "task-result",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: task.id,
       ok: false,
       message: "指定范围内没有可执行的农务目标",
@@ -565,18 +555,18 @@ describe("BridgeManager", () => {
       const service = new ControlService();
       const socket = await connect(new BridgeManager({ service, token: TOKEN }));
       socket.send(JSON.stringify(hello()));
-      await waitFor(() => service.listCompanions().length === 1);
-      expect(service.getCompanion("wayfellow-forge").connected).toBe(true);
+      await waitFor(() => companionsOf(service).length === 1);
+      expect(service.requireCompanion().connected).toBe(true);
 
       now.mockReturnValue(1_031_000);
-      expect(service.getCompanion("wayfellow-forge").connected).toBe(false);
+      expect(service.requireCompanion().connected).toBe(false);
 
       socket.send(JSON.stringify({
         type: "heartbeat",
-        companionId: "wayfellow-forge",
+        companionId: "wayfellow",
         at: new Date().toISOString(),
       } satisfies BridgeMessage));
-      await waitFor(() => service.getCompanion("wayfellow-forge").connected);
+      await waitFor(() => service.requireCompanion().connected);
     } finally {
       now.mockRestore();
     }
@@ -586,10 +576,10 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const gatherCommandPromise = nextJson(socket);
-    const gather = service.assignTask("wayfellow-forge", {
+    const gather = service.assignTask({
       kind: "gather",
       itemId: "#minecraft:logs",
       count: 16,
@@ -600,7 +590,7 @@ describe("BridgeManager", () => {
     expect((gatherCommand.task as { id: string }).id).toBe(gather.id);
 
     const combatCommandPromise = nextJson(socket);
-    const combat = service.assignTask("wayfellow-forge", {
+    const combat = service.assignTask({
       kind: "combat",
       targetType: "minecraft:zombie",
       maxDistance: 32,
@@ -612,7 +602,7 @@ describe("BridgeManager", () => {
 
     socket.send(JSON.stringify({
       type: "task-progress",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: gather.id,
       progress: 0.25,
       message: "paused for combat",
@@ -623,7 +613,7 @@ describe("BridgeManager", () => {
     } satisfies BridgeMessage));
     socket.send(JSON.stringify({
       type: "task-progress",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: combat.id,
       progress: 0.5,
       message: "attacking",
@@ -636,18 +626,18 @@ describe("BridgeManager", () => {
       retainedCount: 4,
     });
     expect(service.getTask(combat.id).status).toBe("running");
-    expect(service.getCompanion("wayfellow-forge").activeTaskId).toBe(combat.id);
+    expect(service.requireCompanion().activeTaskId).toBe(combat.id);
 
     socket.send(JSON.stringify({
       type: "task-result",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: combat.id,
       ok: true,
       message: "combat complete",
     } satisfies BridgeMessage));
     socket.send(JSON.stringify({
       type: "task-progress",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: gather.id,
       progress: 0.25,
       message: "gather resumed",
@@ -655,11 +645,11 @@ describe("BridgeManager", () => {
     } satisfies BridgeMessage));
     await waitFor(() => service.getTask(combat.id).status === "succeeded");
     await waitFor(() => service.getTask(gather.id).status === "running");
-    expect(service.getCompanion("wayfellow-forge").activeTaskId).toBe(gather.id);
+    expect(service.requireCompanion().activeTaskId).toBe(gather.id);
 
     socket.send(JSON.stringify({
       type: "task-result",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: gather.id,
       ok: true,
       message: "gather complete",
@@ -681,10 +671,10 @@ describe("BridgeManager", () => {
     const manager = new BridgeManager({ service, token: TOKEN });
     const first = await connect(manager);
     first.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const commandPromise = nextJson(first);
-    const task = service.assignTask("wayfellow-forge", {
+    const task = service.assignTask({
       kind: "gather",
       itemId: "#minecraft:logs",
       count: 16,
@@ -695,7 +685,7 @@ describe("BridgeManager", () => {
     const closed = once(first, "close");
     first.close();
     await closed;
-    await waitFor(() => !service.getCompanion("wayfellow-forge").connected);
+    await waitFor(() => !service.requireCompanion().connected);
     expect(service.getTask(task.id).status).toBe("running");
 
     const second = await connect(manager);
@@ -708,12 +698,12 @@ describe("BridgeManager", () => {
       progress: 0,
     }];
     second.send(JSON.stringify(reconnectHello));
-    await waitFor(() => service.getCompanion("wayfellow-forge").connected);
+    await waitFor(() => service.requireCompanion().connected);
     expect(service.getTask(task.id).status).toBe("running");
 
     second.send(JSON.stringify({
       type: "task-result",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: task.id,
       ok: true,
       message: "断线期间完成，重连后补发",
@@ -727,10 +717,10 @@ describe("BridgeManager", () => {
     const manager = new BridgeManager({ service, token: TOKEN });
     const first = await connect(manager);
     first.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const firstCommand = nextJson(first);
-    const task = service.assignTask("wayfellow-forge", {
+    const task = service.assignTask({
       kind: "gather",
       itemId: "minecraft:diamond",
       count: 3,
@@ -741,7 +731,7 @@ describe("BridgeManager", () => {
     const closed = once(first, "close");
     first.close();
     await closed;
-    await waitFor(() => !service.getCompanion("wayfellow-forge").connected);
+    await waitFor(() => !service.requireCompanion().connected);
 
     const second = await connect(manager);
     const replay = nextJson(second);
@@ -757,7 +747,7 @@ describe("BridgeManager", () => {
 
     second.send(JSON.stringify({
       type: "task-result",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       taskId: task.id,
       ok: true,
       message: "已用原任务 ID 恢复并完成",
@@ -770,10 +760,10 @@ describe("BridgeManager", () => {
     const manager = new BridgeManager({ service, token: TOKEN });
     const first = await connect(manager);
     first.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
 
     const runPromise = nextJson(first);
-    const task = service.assignTask("wayfellow-forge", {
+    const task = service.assignTask({
       kind: "gather",
       itemId: "#minecraft:logs",
       count: 16,
@@ -784,7 +774,7 @@ describe("BridgeManager", () => {
     const closed = once(first, "close");
     first.close();
     await closed;
-    await waitFor(() => !service.getCompanion("wayfellow-forge").connected);
+    await waitFor(() => !service.requireCompanion().connected);
     service.cancelTask(task.id, "玩家要求停止采集");
     expect(service.getTask(task.id).status).toBe("cancelled");
 
@@ -797,71 +787,6 @@ describe("BridgeManager", () => {
       taskId: task.id,
       reason: "玩家要求停止采集",
     });
-  });
-
-  it("resumes a multi-step Forge task after a full control-service restart", async () => {
-    const stateDirectory = await mkdtemp(path.join(os.tmpdir(), "mc-bridge-restart-"));
-    try {
-      const firstService = new ControlService({ stateDirectory });
-      const first = await connect(new BridgeManager({ service: firstService, token: TOKEN }));
-      first.send(JSON.stringify(hello()));
-      await waitFor(() => firstService.listCompanions().length === 1);
-
-      const gatherCommandPromise = nextJson(first);
-      const task = firstService.assignTask("wayfellow-forge", {
-        kind: "macro",
-        skillId: "life.gather-and-deliver",
-        arguments: { itemId: "#minecraft:logs", count: 8, player: "PlayerOne" },
-        requestedBy: "test",
-      }, "antigravity-autoplay");
-      const gatherCommand = await gatherCommandPromise;
-      expect((gatherCommand.task as { id: string }).id).toBe(task.id);
-      expect((gatherCommand.task as { spec: { kind: string } }).spec.kind).toBe("gather");
-
-      const closed = once(first, "close");
-      first.close();
-      await closed;
-
-      const secondService = new ControlService({ stateDirectory });
-      const second = await connect(new BridgeManager({ service: secondService, token: TOKEN }));
-      const reconnectHello = hello();
-      reconnectHello.companion.snapshot.taskQueue = [{
-        id: task.id,
-        kind: "gather",
-        phase: "active",
-        priority: 50,
-        progress: 0.5,
-      }];
-      second.send(JSON.stringify(reconnectHello));
-      await waitFor(() => secondService.listCompanions().length === 1);
-
-      const deliverCommandPromise = nextJson(second);
-      second.send(JSON.stringify({
-        type: "task-result",
-        companionId: "wayfellow-forge",
-        taskId: task.id,
-        ok: true,
-        message: "已采集 8 个原木",
-      } satisfies BridgeMessage));
-      const deliverCommand = await deliverCommandPromise;
-      expect((deliverCommand.task as { id: string }).id).toBe(task.id);
-      expect((deliverCommand.task as { spec: { kind: string } }).spec.kind).toBe("deliver");
-
-      const terminalChatPromise = nextJson(second);
-      second.send(JSON.stringify({
-        type: "task-result",
-        companionId: "wayfellow-forge",
-        taskId: task.id,
-        ok: true,
-        message: "已把 8 个原木丢给 PlayerOne",
-      } satisfies BridgeMessage));
-      const terminalChat = await terminalChatPromise;
-      await waitFor(() => secondService.getTask(task.id).status === "succeeded");
-      expect(terminalChat).toMatchObject({ type: "chat" });
-      expect(String(terminalChat.message)).toMatch(/^任务完成：/u);
-    } finally {
-      await rm(stateDirectory, { recursive: true, force: true });
-    }
   });
 
   it("announces shared features and answers in-game settings requests on the same connection", async () => {
@@ -899,7 +824,7 @@ describe("BridgeManager", () => {
     const service = new ControlService();
     const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(helloNeoforge()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
     const response = nextJson(socket);
     socket.send(JSON.stringify({ type: "settings-request", companionId: "wayfellow-neoforge", requestId: "r-2", action: "get" }));
     expect(await response).toMatchObject({ type: "settings-response", requestId: "r-2", ok: false });
@@ -907,10 +832,11 @@ describe("BridgeManager", () => {
 
   it("closes a client that sends another companion's identity", async () => {
     const service = new ControlService();
-    const onChat = vi.fn();
-    const socket = await connect(new BridgeManager({ service, token: TOKEN, onChat }));
+    const onMessage = vi.fn();
+    service.onPlayerMessage(onMessage);
+    const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
     const closed = once(socket, "close");
 
     socket.send(JSON.stringify({
@@ -923,46 +849,29 @@ describe("BridgeManager", () => {
 
     const [code] = await closed;
     expect(code).toBe(1008);
-    expect(onChat).not.toHaveBeenCalled();
+    expect(onMessage).not.toHaveBeenCalled();
   });
 
-  it("records unhandled target-player chat in the Antigravity inbox", async () => {
+  it("puts player chat in the agent inbox and wakes listeners", async () => {
     const service = new ControlService();
-    await service.updateChatSettings({
-      freeChatEnabled: true,
-      playerName: "PlayerOne",
-      target: "antigravity-mcp",
-      persona: {
-        mode: "inherit",
-        displayName: "",
-        personality: "",
-        speakingStyle: "",
-        memoryNotes: "",
-      },
-    });
-    const onChat = vi.fn().mockResolvedValue(false);
-    const socket = await connect(new BridgeManager({ service, token: TOKEN, onChat }));
+    const onMessage = vi.fn();
+    service.onPlayerMessage(onMessage);
+    const socket = await connect(new BridgeManager({ service, token: TOKEN }));
     socket.send(JSON.stringify(hello()));
-    await waitFor(() => service.listCompanions().length === 1);
+    await waitFor(() => companionsOf(service).length === 1);
     const at = "2026-07-31T08:30:00.000Z";
 
     socket.send(JSON.stringify({
       type: "chat",
-      companionId: "wayfellow-forge",
+      companionId: "wayfellow",
       sender: "PlayerOne",
-      message: "反重力，陪我聊聊天",
+      message: "陪我聊聊天",
       at,
     } satisfies BridgeMessage));
 
-    await waitFor(() => service.listChatMessages().length === 1);
-    expect(onChat).toHaveBeenCalledOnce();
-    expect(service.listChatMessages()).toEqual([{
-      sequence: 1,
-      at,
-      companionId: "wayfellow-forge",
-      sender: "PlayerOne",
-      message: "反重力，陪我聊聊天",
-    }]);
+    await waitFor(() => onMessage.mock.calls.length === 1);
+    const events = await service.waitEvents(0, 0);
+    expect(events.at(-1)).toMatchObject({ kind: "chat", from: "PlayerOne", text: "陪我聊聊天", at });
   });
 });
 

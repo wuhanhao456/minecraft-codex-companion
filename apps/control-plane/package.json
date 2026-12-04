@@ -7,7 +7,6 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/server.ts",
-    "mcp:stdio": "node dist/mcp-stdio.js",
     "remote:info": "node dist/remote-info.js",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -19,7 +18,6 @@
     "@fastify/websocket": "^11.2.0",
     "@mc/protocol": "0.1.15",
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "@openai/codex-sdk": "^0.146.0",
     "fastify": "^5.5.0",
     "ws": "^8.18.3",
     "zod": "^4.0.14"

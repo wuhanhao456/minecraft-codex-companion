@@ -10,8 +10,10 @@ import type {
   BuildPlan,
   RecipeQuery,
   RecipeQueryResult,
+  BridgeFileEntry,
+  BridgeFileKind,
 } from "@mc/protocol";
-import { bridgeMessageSchema } from "@mc/protocol";
+import { BRIDGE_FILE_CHUNK_BYTES, MAX_BRIDGE_FILE_BYTES, bridgeMessageSchema } from "@mc/protocol";
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { BackendTaskFailure, type CompanionBackend, type TaskCallbacks } from "./backend.js";
@@ -58,6 +60,23 @@ interface PendingChatDelivery {
   reject(error: Error): void;
   timer: NodeJS.Timeout;
 }
+
+interface PendingFileList {
+  resolve(files: BridgeFileEntry[]): void;
+  reject(error: Error): void;
+  timer: NodeJS.Timeout;
+}
+
+interface PendingFileRead {
+  chunks: string[];
+  received: number;
+  resolve(bytes: Buffer): void;
+  reject(error: Error): void;
+  timer: NodeJS.Timeout;
+}
+
+const FILE_REQUEST_TIMEOUT_MS = 20_000;
+const MAX_PENDING_FILE_REQUESTS = 8;
 
 interface PendingRecipeQuery {
   resolve(result: RecipeQueryResult): void;
@@ -148,11 +167,14 @@ export class WebSocketBridgeBackend implements CompanionBackend {
   readonly supportsConcurrentTasks = true;
   #socket: WebSocket;
   #base: BridgeHello["companion"];
+  #features: readonly string[] | undefined;
   readonly #resolveBuildPlan: ((id: string) => import("@mc/protocol").BuildPlan) | undefined;
   readonly #pendingTasks = new Map<string, PendingTask>();
   readonly #pendingControls = new Set<PendingControl>();
   readonly #pendingChatDeliveries = new Map<string, PendingChatDelivery>();
   readonly #pendingRecipeQueries = new Map<string, PendingRecipeQuery>();
+  readonly #pendingFileLists = new Map<string, PendingFileList>();
+  readonly #pendingFileReads = new Map<string, PendingFileRead>();
   readonly #lateChatDeliveries = new Map<string, LateChatDelivery>();
   readonly #deferredSafetyCommands = new Map<string, BridgeCommand>();
   #snapshot: WorldSnapshot;
@@ -174,6 +196,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
   ) {
     this.#socket = socket;
     this.#base = hello.companion;
+    this.#features = hello.features;
     this.id = hello.companion.id;
     this.#snapshot = hello.companion.snapshot;
     this.#resolveBuildPlan = resolveBuildPlan;
@@ -183,7 +206,6 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     return {
       ...this.#base,
       connected: this.#live(),
-      leaseOwner: null,
       activeTaskId: null,
       snapshot: this.#snapshot,
     };
@@ -204,6 +226,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     this.#rejectPendingChatDeliveries(new Error("Minecraft bridge reconnected before chat delivery acknowledgement"));
     this.#socket = socket;
     this.#base = hello.companion;
+    this.#features = hello.features;
     this.#snapshot = hello.companion.snapshot;
     this.#reconcileSnapshotTaskPhases(this.#snapshot);
     this.#connected = true;
@@ -344,7 +367,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
   }
 
   async sendChat(message: string): Promise<void> {
-    if (!["forge-1.20.1", "neoforge-1.21.1"].includes(this.#base.backend)) {
+    if (this.#base.backend !== "neoforge-1.21.1") {
       await this.sendBridgeCommand({ type: "chat", message });
       return;
     }
@@ -391,7 +414,7 @@ export class WebSocketBridgeBackend implements CompanionBackend {
   async control(action: CompanionAction): Promise<void> {
     const baselineSequence = this.#snapshot.sequence;
     await this.sendBridgeCommand({ type: "npc-control", action });
-    if (!["forge-1.20.1", "neoforge-1.21.1"].includes(this.#base.backend)) return;
+    if (this.#base.backend !== "neoforge-1.21.1") return;
     await new Promise<void>((resolve, reject) => {
       const pending: PendingControl = {
         action,
@@ -456,6 +479,83 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     return pendingResult;
   }
 
+  /** True when the game client announced it can list and read files for the control program. */
+  supportsFiles(): boolean {
+    return this.#features?.includes("files") ?? false;
+  }
+
+  /** Lists blueprint or model files on the game computer. */
+  async listFiles(kind: BridgeFileKind): Promise<BridgeFileEntry[]> {
+    if (!this.supportsFiles()) throw new BackendTaskFailure("FILES_UNSUPPORTED", "游戏端模组版本太旧，不能读取游戏电脑上的文件", false);
+    if (this.#pendingFileLists.size + this.#pendingFileReads.size >= MAX_PENDING_FILE_REQUESTS) {
+      throw new BackendTaskFailure("FILES_BUSY", "文件请求过多，请稍后再试", true);
+    }
+    const requestId = randomUUID();
+    const result = new Promise<BridgeFileEntry[]>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pendingFileLists.delete(requestId);
+        reject(new BackendTaskFailure("FILES_TIMEOUT", "游戏没有在限定时间内返回文件列表", true));
+      }, FILE_REQUEST_TIMEOUT_MS);
+      this.#pendingFileLists.set(requestId, {
+        timer,
+        resolve: (files) => { clearTimeout(timer); this.#pendingFileLists.delete(requestId); resolve(files); },
+        reject: (error) => { clearTimeout(timer); this.#pendingFileLists.delete(requestId); reject(error); },
+      });
+    });
+    await this.sendBridgeCommand({ type: "list-files", requestId, kind })
+      .catch((error: unknown) => this.#pendingFileLists.get(requestId)?.reject(error instanceof Error ? error : new Error(String(error))));
+    return result;
+  }
+
+  /** Reads one file (by the relative path from listFiles) from the game computer. */
+  async readFile(kind: BridgeFileKind, filePath: string): Promise<Buffer> {
+    if (!this.supportsFiles()) throw new BackendTaskFailure("FILES_UNSUPPORTED", "游戏端模组版本太旧，不能读取游戏电脑上的文件", false);
+    if (this.#pendingFileLists.size + this.#pendingFileReads.size >= MAX_PENDING_FILE_REQUESTS) {
+      throw new BackendTaskFailure("FILES_BUSY", "文件请求过多，请稍后再试", true);
+    }
+    const requestId = randomUUID();
+    const result = new Promise<Buffer>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pendingFileReads.delete(requestId);
+        reject(new BackendTaskFailure("FILES_TIMEOUT", "游戏没有在限定时间内发回文件", true));
+      }, FILE_REQUEST_TIMEOUT_MS);
+      this.#pendingFileReads.set(requestId, {
+        chunks: [],
+        received: 0,
+        timer,
+        resolve: (bytes) => { clearTimeout(timer); this.#pendingFileReads.delete(requestId); resolve(bytes); },
+        reject: (error) => { clearTimeout(timer); this.#pendingFileReads.delete(requestId); reject(error); },
+      });
+    });
+    await this.sendBridgeCommand({ type: "read-file", requestId, kind, path: filePath })
+      .catch((error: unknown) => this.#pendingFileReads.get(requestId)?.reject(error instanceof Error ? error : new Error(String(error))));
+    return result;
+  }
+
+  #handleFileChunk(message: Extract<BridgeMessage, { type: "file-chunk" }>): void {
+    const pending = this.#pendingFileReads.get(message.requestId);
+    if (!pending) return;
+    if (!message.ok) {
+      pending.reject(new BackendTaskFailure("FILE_READ_FAILED", message.message ?? "游戏端读取文件失败", false));
+      return;
+    }
+    if (message.total > Math.ceil(MAX_BRIDGE_FILE_BYTES / BRIDGE_FILE_CHUNK_BYTES) + 1 || message.index >= message.total) {
+      pending.reject(new BackendTaskFailure("FILE_READ_FAILED", "游戏端发回的文件分片无效", false));
+      return;
+    }
+    // Refresh the timeout while chunks keep arriving.
+    pending.timer.refresh();
+    if (pending.chunks[message.index] === undefined) pending.received += 1;
+    pending.chunks[message.index] = message.data ?? "";
+    if (pending.received < message.total) return;
+    const bytes = Buffer.concat(pending.chunks.map((chunk) => Buffer.from(chunk, "base64")));
+    if (bytes.length > MAX_BRIDGE_FILE_BYTES) {
+      pending.reject(new BackendTaskFailure("FILE_TOO_LARGE", "文件超过 8 MB", false));
+      return;
+    }
+    pending.resolve(bytes);
+  }
+
   async sendBridgeCommand(command: BridgeCommand): Promise<void> {
     if (!this.#live()) {
       throw new Error("Minecraft 客户端桥接不可用或心跳超时");
@@ -503,6 +603,16 @@ export class WebSocketBridgeBackend implements CompanionBackend {
         }
         break;
       }
+      case "file-list-result": {
+        const pending = this.#pendingFileLists.get(message.requestId);
+        if (!pending) break;
+        if (message.ok) pending.resolve(message.files);
+        else pending.reject(new BackendTaskFailure("FILE_LIST_FAILED", message.message ?? "游戏端列出文件失败", true));
+        break;
+      }
+      case "file-chunk":
+        this.#handleFileChunk(message);
+        break;
       case "heartbeat":
       case "chat":
       case "settings-request":
@@ -517,6 +627,8 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     this.#rejectPendingControls(new Error(reason));
     this.#rejectPendingChatDeliveries(new Error(reason));
     for (const pending of [...this.#pendingRecipeQueries.values()]) pending.reject(new Error(reason));
+    for (const pending of [...this.#pendingFileLists.values()]) pending.reject(new Error(reason));
+    for (const pending of [...this.#pendingFileReads.values()]) pending.reject(new Error(reason));
     return true;
   }
 

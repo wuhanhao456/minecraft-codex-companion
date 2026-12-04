@@ -4,7 +4,6 @@ import { positionBuildPlanForTask } from "./bridge-backend.js";
 import { BuildPlanStore, buildContentHash } from "./build-plan-store.js";
 import { assertBuildBlocksSafe } from "./build-safety.js";
 import { BUILTIN_BUILD_IDS } from "./builtin-content.js";
-import { DeclarativeSkillStore } from "./declarative-skill-store.js";
 
 const FORBIDDEN_IDS = new Set([
   "minecraft:command_block",
@@ -103,16 +102,6 @@ describe("offline built-in content catalog", () => {
       "minecraft:barrel": 6,
     });
 
-    const shelterSteps = new DeclarativeSkillStore().resolve("build.basic-shelter", {});
-    expect(shelterSteps.map((step) => step.task)).toEqual([
-      expect.objectContaining({ kind: "build", planId: BUILTIN_BUILD_IDS.basicShelter }),
-    ]);
-
-    const storageSteps = new DeclarativeSkillStore().resolve("build.storage-room", {});
-    expect(storageSteps.map((step) => step.task)).toEqual([
-      expect.objectContaining({ kind: "build", planId: BUILTIN_BUILD_IDS.storageRoom }),
-      expect.objectContaining({ kind: "organize-storage" }),
-    ]);
   });
 
   it("places reusable templates beside the current companion without mutating the catalog", () => {
@@ -180,102 +169,5 @@ describe("offline built-in content catalog", () => {
     });
     expect(positioned).toBe(plan);
     expect(positioned.origin).toEqual({ x: 0, y: 0, z: 0 });
-  });
-
-  it("publishes offline-only building, crafting, equipment and both-dragon-mod skills", () => {
-    const skills = new DeclarativeSkillStore().list();
-    const required = [
-      "life.expedition-and-deliver",
-      "life.craft-and-place-bed",
-      "build.cobblestone-generator",
-      "build.basic-shelter",
-      "build.crop-farm",
-      "build.storage-room",
-      "build.stone-cottage",
-      "build.animal-pen",
-      "life.establish-ranch",
-      "build.watchtower",
-      "build.mob-farm",
-      "build.tree-farm",
-      "craft.starter-tools",
-      "craft.iron-equipment",
-      "craft.building-materials",
-      "dragon.bookofdragons-field-kit",
-      "dragon.egg-care",
-      "dragon.heal-and-follow",
-      "dragon.shared-ride",
-      "dragon.saintsdragons-care-kit",
-      "dragon.saintsdragons-binder",
-    ];
-    for (const id of required) {
-      const skill = skills.find((candidate) => candidate.id === id);
-      expect(skill, id).toBeDefined();
-      expect(skill).toMatchObject({
-        builtIn: true,
-        manifest: {
-          source: { kind: "built-in", license: "CC0-1.0" },
-          permissions: {
-            tools: ["mc_assign_task"],
-            network: "none",
-            allowedHosts: [],
-            fileAccess: "none",
-            systemCommands: false,
-          },
-        },
-        security: { status: "trusted", findings: [] },
-      });
-      expect(skill?.security.sha256).toMatch(/^[0-9a-f]{64}$/);
-    }
-    expect(skills.find((skill) => skill.id === "dragon.bookofdragons-field-kit")?.steps)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ task: expect.objectContaining({ itemId: "bookofdragons:dragon_whistle" }) })]));
-    expect(skills.find((skill) => skill.id === "dragon.saintsdragons-care-kit")?.steps)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ task: expect.objectContaining({ itemId: "saintsdragons:hearty_dragon_meal" }) })]));
-    expect(skills.find((skill) => skill.id === "dragon.shared-ride")?.steps)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ task: expect.objectContaining({ kind: "dragon", action: "share-ride" }) })]));
-    expect(skills.find((skill) => skill.id === "build.basic-shelter")?.steps)
-      .toEqual(expect.arrayContaining([
-        expect.objectContaining({ task: expect.objectContaining({ kind: "build" }) }),
-      ]));
-  });
-
-  it("assigns every automatic built-in build to its bounded home-compound ring", () => {
-    const skills = new DeclarativeSkillStore().list();
-    const expectedZones = new Map<string, "residential" | "production" | "industrial">([
-      ["build.basic-shelter", "residential"],
-      ["build.storage-room", "residential"],
-      ["build.stone-cottage", "residential"],
-      ["build.crop-farm", "production"],
-      ["build.animal-pen", "production"],
-      ["life.establish-ranch", "production"],
-      ["build.watchtower", "production"],
-      ["build.tree-farm", "production"],
-      ["build.cobblestone-generator", "industrial"],
-      ["build.mob-farm", "industrial"],
-    ]);
-    const expectedRanges = {
-      residential: [8, 24],
-      production: [16, 40],
-      industrial: [40, 64],
-    } as const;
-
-    for (const [skillId, zone] of expectedZones) {
-      const buildSteps = skills.find((skill) => skill.id === skillId)?.steps
-        .filter((step) => step.task.kind === "build") ?? [];
-      expect(buildSteps.length, skillId).toBeGreaterThan(0);
-      for (const step of buildSteps) {
-        expect(step.task, `${skillId} must not shift the checked compound origin`).not.toHaveProperty("offset");
-        expect(taskSpecSchema.parse(step.task), skillId).toMatchObject({
-          kind: "build",
-          sitePolicy: "home-compound",
-          compoundPlacement: {
-            zone,
-            minDistance: expectedRanges[zone][0],
-            maxDistance: expectedRanges[zone][1],
-            facilityClearance: 12,
-            terrainPreparation: "light",
-          },
-        });
-      }
-    }
   });
 });

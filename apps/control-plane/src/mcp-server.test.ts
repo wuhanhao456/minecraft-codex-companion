@@ -1,779 +1,210 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { BackendTaskFailure } from "./backend.js";
+import type { BridgeCommand, BridgeFileEntry, BridgeFileKind, TaskRecord } from "@mc/protocol";
+import { afterEach, describe, expect, it } from "vitest";
+import type { TaskCallbacks } from "./backend.js";
+import { BlueprintLibrary } from "./blueprints.js";
 import { BUILTIN_BUILD_IDS } from "./builtin-content.js";
 import { ControlService } from "./control-service.js";
 import { createMinecraftMcpServer } from "./mcp-server.js";
 import { SimulatorBackend } from "./simulator-backend.js";
-import type { RecipeQuery, RecipeQueryResult } from "@mc/protocol";
 
-const clients: Client[] = [];
+class TestBackend extends SimulatorBackend {
+  readonly commands: BridgeCommand[] = [];
+  readonly said: string[] = [];
+  readonly started: TaskRecord[] = [];
 
-class DistantOwnerSimulatorBackend extends SimulatorBackend {
-  recalls = 0;
-
-  override snapshot() {
-    return {
-      ...super.snapshot(),
-      ownerPosition: { x: 40.75, y: 70, z: -12.25 },
-      ownerDistance: 128,
-    };
+  override runTask(task: TaskRecord, _callbacks: TaskCallbacks, signal: AbortSignal): Promise<string> {
+    this.started.push(task);
+    return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
   }
 
-  async control(action: "summon" | "recall" | "follow" | "stay") {
-    if (action === "recall") this.recalls += 1;
+  override async sendChat(message: string): Promise<void> {
+    this.said.push(message);
+  }
+
+  async sendBridgeCommand(command: BridgeCommand): Promise<void> {
+    this.commands.push(command);
+  }
+
+  supportsFiles(): boolean {
+    return true;
+  }
+
+  async listFiles(kind: BridgeFileKind): Promise<BridgeFileEntry[]> {
+    return kind === "models" ? [{ path: "fox", root: "models", size: 10 }] : [];
+  }
+
+  async readFile(): Promise<Buffer> {
+    throw new Error("not used");
   }
 }
 
+const clients: Client[] = [];
+const directories: string[] = [];
+
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(clients.splice(0).map((client) => client.close()));
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-async function createClient(service: ControlService): Promise<Client> {
-  const server = createMinecraftMcpServer(service);
-  const client = new Client({ name: "mcp-test", version: "1.0.0" });
+async function setup(options: { connect?: boolean; localDirectory?: string } = {}) {
+  const service = new ControlService();
+  const backend = new TestBackend("wayfellow", "Wayfellow");
+  if (options.connect !== false) service.registerBackend(backend);
+  const blueprints = new BlueprintLibrary({
+    plans: service.buildPlans,
+    localDirectories: options.localDirectory ? [options.localDirectory] : [],
+    game: () => null,
+  });
+  const activity: Array<string | undefined> = [];
+  const server = createMinecraftMcpServer({ service, blueprints, onActivity: (name) => activity.push(name) });
+  const client = new Client({ name: "any-agent", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([
     server.connect(serverTransport as unknown as Transport),
     client.connect(clientTransport as unknown as Transport),
   ]);
   clients.push(client);
-  return client;
+  return { service, backend, client, activity };
+}
+
+async function call(client: Client, name: string, args: Record<string, unknown> = {}) {
+  const result = await client.callTool({ name, arguments: args });
+  return result as { isError?: boolean; structuredContent?: Record<string, any>; content: Array<{ text: string }> };
 }
 
 describe("Minecraft MCP server", () => {
-  it("exposes the agreed tool contract", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const client = await createClient(service);
-    const result = await client.listTools();
-
-    expect(result.tools.map((tool) => tool.name).sort()).toEqual([
-      "mc_acquire_control",
+  it("exposes one small tool set for every agent", async () => {
+    const { client } = await setup();
+    const tools = (await client.listTools()).tools.map((tool) => tool.name).sort();
+    expect(tools).toEqual([
       "mc_acquisition_plan",
-      "mc_advance_goal",
-      "mc_assign_task",
-      "mc_cancel_goal",
+      "mc_build",
       "mc_cancel_task",
-      "mc_chat",
-      "mc_confirm_build",
-      "mc_control_companion",
-      "mc_delete_skill",
-      "mc_emergency_stop",
+      "mc_control",
+      "mc_do",
       "mc_find_item",
-      "mc_get_autonomy",
-      "mc_get_context",
-      "mc_get_goal",
-      "mc_get_plan",
-      "mc_get_task",
-      "mc_import_build",
+      "mc_inspect_blueprint",
       "mc_item_sources",
-      "mc_list_build_plans",
-      "mc_list_chat_messages",
-      "mc_list_companions",
-      "mc_list_facilities",
-      "mc_list_goals",
-      "mc_list_skills",
+      "mc_list_blueprints",
+      "mc_list_models",
       "mc_observe",
-      "mc_pause_goal",
-      "mc_preview_build",
-      "mc_query_knowledge",
-      "mc_recipe_index_status",
       "mc_recipe_lookup",
-      "mc_register_facility",
-      "mc_release_control",
-      "mc_resume_goal",
       "mc_retry_task",
-      "mc_save_skill",
-      "mc_set_autonomy",
-      "mc_submit_ai_decision",
-      "mc_submit_goal",
-      "mc_wait_task",
+      "mc_say",
+      "mc_set_profile",
+      "mc_status",
+      "mc_stop",
+      "mc_task",
+      "mc_wait_events",
     ]);
-  }, 10_000);
+    expect(client.getInstructions()).toContain("mc_set_profile");
+  });
 
-  it("selects only an unambiguous companion and sends a bounded text-compatible snapshot", async () => {
-    const service = new ControlService();
-    const client = await createClient(service);
-    const getContext = (args = {}) => client.callTool({ name: "mc_get_context", arguments: args });
-    expect((await getContext()).structuredContent).toEqual({ companions: [], selectedCompanionId: null, snapshot: null });
+  it("asks the agent to set up its own profile, then remembers it", async () => {
+    const { client, backend, activity } = await setup();
+    const before = await call(client, "mc_status");
+    expect(before.structuredContent?.profile).toMatchObject({ needsSetup: true });
+    expect(activity).toContain("any-agent");
 
-    service.registerBackend(new SimulatorBackend());
-    const context = await getContext({ entityLimit: 1, includeInventory: true });
-    expect(context.structuredContent).toMatchObject({
-      selectedCompanionId: "wayfellow-sim",
-      companions: [{ id: "wayfellow-sim", connected: true }],
-      snapshot: {
-        nearbyEntityCount: 2,
-        nearbyEntities: [{ id: "player-owner" }],
-        inventory: expect.arrayContaining([{ id: "minecraft:oak_log", count: 8 }]),
-      },
-    });
-    const text = (context.content as Array<{ text: string }>)[0]!.text;
-    expect(JSON.parse(text)).toEqual(context.structuredContent);
-    expect((context.structuredContent as { companions: object[] }).companions[0]).not.toHaveProperty("snapshot");
-    const full = await client.callTool({ name: "mc_observe", arguments: { companionId: "wayfellow-sim" } });
-    expect(text.length).toBeLessThan(JSON.stringify(full.structuredContent).length);
+    const set = await call(client, "mc_set_profile", { name: "Pip", persona: "话不多的向导", model: "fox" });
+    expect(set.isError).toBeFalsy();
+    expect(backend.commands).toContainEqual({ type: "set-profile", name: "Pip", model: "fox" });
 
-    service.registerBackend(new SimulatorBackend("second-bot"));
-    expect((await getContext()).structuredContent).toMatchObject({ selectedCompanionId: null, snapshot: null });
-    expect((await getContext({ companionId: "second-bot" })).structuredContent).toMatchObject({
-      selectedCompanionId: "second-bot",
-      companions: [{ id: "second-bot" }],
+    const after = await call(client, "mc_status");
+    expect(after.structuredContent?.profile).toMatchObject({ name: "Pip", needsSetup: false });
+    expect((await call(client, "mc_list_models")).structuredContent?.models).toEqual(["fox"]);
+  });
+
+  it("reports a missing game instead of failing", async () => {
+    const { client } = await setup({ connect: false });
+    const status = await call(client, "mc_status");
+    expect(status.structuredContent).toMatchObject({ connected: false });
+    const observe = await call(client, "mc_observe");
+    expect(observe.isError).toBe(true);
+  });
+
+  it("delivers player chat through mc_wait_events with a cursor", async () => {
+    const { client, service } = await setup();
+    const cursor = service.inboxSequence();
+    const waiting = call(client, "mc_wait_events", { cursor, waitSeconds: 5 });
+    service.recordIncomingChat({ companionId: "wayfellow", sender: "Player", message: "去砍点木头" });
+    const result = await waiting;
+    expect(result.structuredContent?.events).toEqual([expect.objectContaining({ kind: "chat", text: "去砍点木头" })]);
+    expect(result.structuredContent?.cursor).toBe(service.inboxSequence());
+
+    const empty = await call(client, "mc_wait_events", { cursor: result.structuredContent?.cursor, waitSeconds: 0 });
+    expect(empty.structuredContent).toMatchObject({ events: [], timedOut: true });
+  });
+
+  it("speaks, queues tasks and stops", async () => {
+    const { client, backend } = await setup();
+    await call(client, "mc_say", { message: "来了" });
+    expect(backend.said).toEqual(["来了"]);
+
+    const queued = await call(client, "mc_do", { spec: { kind: "follow", player: "Player", distance: 3, requestedBy: "Player" } });
+    const taskId = queued.structuredContent?.task.id as string;
+    expect(taskId).toMatch(/^[0-9a-f-]{36}$/u);
+    const checked = await call(client, "mc_task", { taskId });
+    expect(checked.structuredContent).toMatchObject({ timedOut: true });
+
+    await call(client, "mc_stop");
+    expect((await call(client, "mc_task", { taskId })).structuredContent?.task.status).toBe("cancelled");
+  });
+
+  it("lists, inspects and builds a built-in blueprint next to the companion", async () => {
+    const { client, backend } = await setup();
+    const list = await call(client, "mc_list_blueprints", { query: "" });
+    const entries = list.structuredContent?.blueprints as Array<{ id: string; origin: string }>;
+    const shelter = entries.find((entry) => entry.id === `plan:${BUILTIN_BUILD_IDS.basicShelter}`);
+    expect(shelter).toMatchObject({ origin: "built-in" });
+
+    const inspected = await call(client, "mc_inspect_blueprint", { id: shelter!.id, layer: 0 });
+    expect(inspected.structuredContent?.requiredItems).toHaveProperty("minecraft:oak_planks");
+    expect(inspected.structuredContent?.missing).toHaveProperty("minecraft:oak_planks");
+    expect((inspected.structuredContent?.layer.rows as string[]).length).toBeGreaterThan(0);
+
+    const built = await call(client, "mc_build", { id: shelter!.id, at: { x: 10, y: 70, z: 10 } });
+    expect(built.isError).toBeFalsy();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(backend.started.at(-1)?.spec).toMatchObject({
+      kind: "build",
+      planId: BUILTIN_BUILD_IDS.basicShelter,
+      placement: "companion",
+      placementAnchor: { x: 10, y: 70, z: 10 },
     });
   });
 
-  it("finds existing goals by world and companion with a bounded result", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    service.registerBackend(new SimulatorBackend("second-bot"));
-    const client = await createClient(service);
-    async function submit(companionId: string, title: string) {
-      return (await client.callTool({
-        name: "mc_submit_goal",
-        arguments: { companionId, spec: { title, objective: "Make an iron pickaxe", requestedBy: "Player" } },
-      })).structuredContent as { goal: { id: string } };
-    }
-    await submit("second-bot", "Other companion");
-    const first = await submit("wayfellow-sim", "Existing goal");
-    await submit("wayfellow-sim", "Another goal");
-    await client.callTool({ name: "mc_pause_goal", arguments: { goalId: first.goal.id } });
-    const result = await client.callTool({
-      name: "mc_list_goals",
-      arguments: { companionId: "wayfellow-sim", worldId: "simulated-dragon-world", status: "paused", limit: 1 },
-    });
-    expect(result.structuredContent).toMatchObject({
-      goals: [{ id: first.goal.id, title: "Existing goal", status: "paused" }], total: 1,
-    });
+  it("builds a local schematic file at an exact position", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "mc-mcp-bp-"));
+    directories.push(directory);
+    await writeFile(path.join(directory, "tower.json"), JSON.stringify({
+      name: "tower",
+      blocks: [
+        { position: { x: 0, y: 0, z: 0 }, blockId: "minecraft:stone" },
+        { position: { x: 0, y: 1, z: 0 }, blockId: "minecraft:stone" },
+      ],
+    }));
+    const { client, backend } = await setup({ localDirectory: directory });
+    const list = await call(client, "mc_list_blueprints", { query: "tower" });
+    const tower = (list.structuredContent?.blueprints as Array<{ id: string; origin: string }>)[0];
+    expect(tower).toMatchObject({ origin: "local" });
+
+    const built = await call(client, "mc_build", { id: tower!.id, at: { x: 1, y: 2, z: 3 }, exactY: true });
+    expect(built.isError).toBeFalsy();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(backend.started.at(-1)?.spec).toMatchObject({ kind: "build", placement: "plan-origin" });
   });
 
-  it("returns a terminal task and retries it in place using its original lease", async () => {
-    const service = new ControlService();
-    const backend = new SimulatorBackend();
-    vi.spyOn(backend, "runTask")
-      .mockRejectedValueOnce(new BackendTaskFailure("PATH_BLOCKED", "Path blocked"))
-      .mockResolvedValueOnce("Arrived");
-    service.registerBackend(backend);
-    const client = await createClient(service);
-    const owner = "test-agent";
-    await client.callTool({ name: "mc_acquire_control", arguments: { companionId: backend.id, owner } });
-    const assigned = await client.callTool({
-      name: "mc_assign_task",
-      arguments: {
-        companionId: backend.id, owner,
-        spec: { kind: "move", requestedBy: "Player", target: { x: 1, y: 70, z: 1 } },
-      },
-    });
-    const { task } = assigned.structuredContent as { task: { id: string } };
-    const wait = () => client.callTool({ name: "mc_wait_task", arguments: { taskId: task.id, waitSeconds: 2 } });
-    expect((await wait()).structuredContent).toMatchObject({
-      task: { status: "failed", error: { code: "PATH_BLOCKED", retryable: true } }, timedOut: false,
-    });
-    const blocked = await client.callTool({
-      name: "mc_retry_task", arguments: { taskId: task.id, owner: "other-agent" },
-    });
-    expect(blocked.isError).toBe(true);
-    expect(JSON.stringify(blocked.content)).toContain("LEASE_CONFLICT");
-    await client.callTool({ name: "mc_retry_task", arguments: { taskId: task.id, owner } });
-    expect((await wait()).structuredContent).toMatchObject({
-      task: { id: task.id, status: "succeeded", message: "Arrived" }, timedOut: false,
-    });
-  });
-
-  it("leaves a paused task running locally after timeout and wakes on emergency cancellation", async () => {
-    const service = new ControlService();
-    const backend = new SimulatorBackend();
-    vi.spyOn(backend, "runTask").mockImplementation(async (_task, callbacks, signal) => {
-      callbacks.onProgress(0.25, "Game paused task", "paused");
-      return new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      });
-    });
-    service.registerBackend(backend);
-    const task = service.assignTask(backend.id, {
-      kind: "move", requestedBy: "Player", target: { x: 1, y: 70, z: 1 },
-    });
-    const client = await createClient(service);
-    const args = { name: "mc_wait_task", arguments: { taskId: task.id, waitSeconds: 1 } };
-    expect((await client.callTool(args)).structuredContent).toMatchObject({
-      task: { status: "paused", progress: 0.25 }, timedOut: true,
-    });
-    const waiting = service.waitForTask(task.id, 10, new AbortController().signal);
-    await service.emergencyStop();
-    await expect(waiting).resolves.toMatchObject({ status: "cancelled" });
-  });
-
-  it("serves local gameplay knowledge through MCP without a provider call", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const client = await createClient(service);
-
-    const result = await client.callTool({
-      name: "mc_query_knowledge",
-      arguments: { query: "diamond pickaxe prerequisites", topics: ["crafting"] },
-    });
-
-    expect(result.isError).not.toBe(true);
-    expect(result.structuredContent).toMatchObject({
-      records: expect.arrayContaining([expect.objectContaining({
-        id: "minecraft:crafting.diamond_pickaxe",
-        outputs: ["minecraft:diamond_pickaxe"],
-      })]),
-    });
-  });
-
-  it("answers recipe lookups and acquisition plans through the game bridge", async () => {
-    class RecipeBackend extends SimulatorBackend {
-      queries: RecipeQuery[] = [];
-      async queryRecipes(query: RecipeQuery): Promise<RecipeQueryResult> {
-        this.queries.push(query);
-        if (query.kind === "recipes" && query.itemId === "minecraft:oak_planks") {
-          return {
-            kind: "recipes",
-            fingerprint: "fp",
-            itemId: query.itemId,
-            role: query.role,
-            total: 1,
-            recipes: [{
-              id: "minecraft:oak_planks",
-              type: "minecraft:crafting",
-              source: "server",
-              workstations: ["minecraft:crafting_table"],
-              inputs: [{ kind: "item", options: ["minecraft:oak_log"], truncated: false, count: 1 }],
-              outputs: [{ kind: "item", id: "minecraft:oak_planks", count: 4 }],
-              executor: "npc",
-              modification: "unchanged",
-              origin: "mod",
-            }],
-          };
-        }
-        if (query.kind === "recipes") {
-          return { kind: "recipes", fingerprint: "fp", itemId: query.itemId, role: query.role, total: 0, recipes: [] };
-        }
-        if (query.kind === "sources") {
-          return { kind: "sources", fingerprint: "fp", itemId: query.itemId, total: 0, sources: [] };
-        }
-        throw new Error("unexpected query");
-      }
-    }
-    const backend = new RecipeBackend();
-    const service = new ControlService();
-    service.registerBackend(backend);
-    const client = await createClient(service);
-
-    const lookup = await client.callTool({
-      name: "mc_recipe_lookup",
-      arguments: { companionId: backend.id, itemId: "minecraft:oak_planks" },
-    });
-    expect(lookup.isError).not.toBe(true);
-    expect(lookup.structuredContent).toMatchObject({
-      result: { kind: "recipes", total: 1, recipes: [expect.objectContaining({ executor: "npc" })] },
-    });
-
-    const plan = await client.callTool({
-      name: "mc_acquisition_plan",
-      arguments: { companionId: backend.id, itemId: "minecraft:oak_planks", count: 40 },
-    });
-    expect(plan.isError).not.toBe(true);
-    // The simulator holds 8 oak logs, so 40 planks (10 crafts) needs 2 more logs.
-    expect(plan.structuredContent).toMatchObject({
-      plan: {
-        rawMaterials: [expect.objectContaining({ itemId: "minecraft:oak_log", count: 2, method: "unknown" })],
-        workstations: ["minecraft:crafting_table"],
-      },
-    });
-  });
-
-  it("reports recipe queries as unsupported for backends without a game bridge", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const client = await createClient(service);
-    const result = await client.callTool({
-      name: "mc_recipe_lookup",
-      arguments: { companionId: "wayfellow-sim", itemId: "minecraft:stick" },
-    });
+  it("returns readable errors for bad blueprint ids", async () => {
+    const { client } = await setup();
+    const result = await call(client, "mc_inspect_blueprint", { id: "local:9/nothing.nbt" });
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain("RECIPE_QUERY_UNSUPPORTED");
-  });
-
-  it("submits one bound smart decision and rejects a duplicate interaction", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const interactionId = service.beginAiDecision({
-      sequence: 1,
-      at: new Date().toISOString(),
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "跟随我",
-    });
-    const client = await createClient(service);
-    const first = await client.callTool({
-      name: "mc_submit_ai_decision",
-      arguments: {
-        interactionId,
-        decision: { type: "chat", reply: "我听见了。", summary: "普通聊天" },
-      },
-    });
-    expect(first.isError).not.toBe(true);
-    expect(first.structuredContent).toMatchObject({
-      ok: true,
-      interactionId,
-      decisionType: "chat",
-    });
-
-    const duplicate = await client.callTool({
-      name: "mc_submit_ai_decision",
-      arguments: {
-        interactionId,
-        decision: { type: "chat", reply: "重复。", summary: "重复" },
-      },
-    });
-    expect(duplicate.isError).toBe(true);
-    expect(JSON.stringify(duplicate.content)).toContain("AI_DECISION_NOT_PENDING");
-  });
-
-  it("anchors an Antigravity build skill at the player instead of a distant NPC", async () => {
-    const service = new ControlService();
-    const backend = new DistantOwnerSimulatorBackend();
-    service.registerBackend(backend);
-    const interactionId = service.beginAiDecision({
-      sequence: 2,
-      at: new Date().toISOString(),
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "在我附近建造一个基础住宅",
-    });
-    const client = await createClient(service);
-    const submitted = await client.callTool({
-      name: "mc_submit_ai_decision",
-      arguments: {
-        interactionId,
-        decision: {
-          type: "skill",
-          reply: "我会在你附近开始建造。",
-          summary: "在玩家附近建造基础住宅",
-          skillId: "build.basic-shelter",
-          arguments: {},
-        },
-      },
-    });
-
-    expect(submitted.isError).not.toBe(true);
-    const taskId = (submitted.structuredContent as { taskId: string }).taskId;
-    expect(service.getTask(taskId).spec).toMatchObject({
-      kind: "macro",
-      requestedBy: "PlayerOne",
-      placementAnchor: { x: 40.75, y: 70, z: -12.25 },
-    });
-    expect(backend.recalls).toBe(1);
-    service.cancelTask(taskId, "测试完成");
-  });
-
-  it("blocks direct mutating MCP tools while a smart decision is pending", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const startedAt = Date.now();
-    const now = vi.spyOn(Date, "now").mockReturnValue(startedAt);
-    const interactionId = service.beginAiDecision({
-      sequence: 2,
-      at: new Date().toISOString(),
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "给我 16 个肉",
-    });
-    const client = await createClient(service);
-
-    // A real Antigravity turn can exceed the old 60-second guard. The direct
-    // tools must remain blocked while its one-shot decision is still pending.
-    now.mockReturnValue(startedAt + 70_000);
-
-    const directChat = await client.callTool({
-      name: "mc_chat",
-      arguments: {
-        companionId: "wayfellow-sim",
-        message: "我先直接回复。",
-        owner: "antigravity-autoplay",
-        interactionId,
-        phase: "start",
-      },
-    });
-    const directTask = await client.callTool({
-      name: "mc_assign_task",
-      arguments: {
-        companionId: "wayfellow-sim",
-        owner: "antigravity-autoplay",
-        spec: { kind: "gather", itemId: "#minecraft:logs", count: 4, requestedBy: "PlayerOne" },
-      },
-    });
-    const directControl = await client.callTool({
-      name: "mc_control_companion",
-      arguments: { companionId: "wayfellow-sim", action: "recall" },
-    });
-
-    for (const blocked of [directChat, directTask, directControl]) {
-      expect(blocked.isError).toBe(true);
-      expect(JSON.stringify(blocked.content)).toContain("AI_DECISION_TOOL_BLOCKED");
-    }
-
-    const submitted = await client.callTool({
-      name: "mc_submit_ai_decision",
-      arguments: {
-        interactionId,
-        decision: {
-          type: "task",
-          reply: "我去准备 16 个肉并交给你。",
-          summary: "猎食并交付肉类",
-          spec: {
-            kind: "provision-food",
-            count: 16,
-            source: "hunt",
-            foodCategory: "meat",
-            destination: "player",
-            player: "WrongPlayer",
-            requestedBy: "WrongRequester",
-          },
-        },
-      },
-    });
-    expect(submitted.isError).not.toBe(true);
-    const taskId = (submitted.structuredContent as { taskId: string }).taskId;
-    expect(service.getTask(taskId).spec).toMatchObject({
-      kind: "provision-food",
-      count: 16,
-      source: "hunt",
-      foodCategory: "meat",
-      destination: "player",
-      player: "PlayerOne",
-      requestedBy: "PlayerOne",
-    });
-    now.mockRestore();
-  });
-
-  it("rejects an unknown skill without consuming the pending smart interaction", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const interactionId = service.beginAiDecision({
-      sequence: 3,
-      at: new Date().toISOString(),
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "执行一个不存在的技能",
-    });
-    const client = await createClient(service);
-    const unknown = await client.callTool({
-      name: "mc_submit_ai_decision",
-      arguments: {
-        interactionId,
-        decision: {
-          type: "skill",
-          reply: "开始执行。",
-          summary: "unknown skill",
-          skillId: "unknown.external-skill",
-          arguments: {},
-        },
-      },
-    });
-    expect(unknown.isError).toBe(true);
-
-    const recovery = await client.callTool({
-      name: "mc_submit_ai_decision",
-      arguments: {
-        interactionId,
-        decision: { type: "clarify", reply: "这个技能未安装，请选择已有任务。", summary: "clarify" },
-      },
-    });
-    expect(recovery.isError).not.toBe(true);
-  });
-
-  it("exposes offline build templates with provenance, hash and zero-privilege manifests", async () => {
-    const service = new ControlService();
-    const client = await createClient(service);
-    const result = await client.callTool({ name: "mc_list_build_plans", arguments: {} });
-    expect(result.isError).not.toBe(true);
-    const plans = (result.structuredContent as { plans: Array<{
-      name: string;
-      builtIn: boolean;
-      confirmed: boolean;
-      manifest: {
-        sha256: string;
-        source: { kind: string; license?: string };
-        permissions: Record<string, unknown>;
-      };
-    }> }).plans;
-    expect(plans).toHaveLength(Object.keys(BUILTIN_BUILD_IDS).length);
-    expect(plans.every((plan) => plan.builtIn && plan.confirmed)).toBe(true);
-    expect(plans.every((plan) => /^[0-9a-f]{64}$/u.test(plan.manifest.sha256))).toBe(true);
-    expect(plans.every((plan) => plan.manifest.source.kind === "built-in" && plan.manifest.source.license === "CC0-1.0")).toBe(true);
-    expect(plans.every((plan) => plan.manifest.permissions.network === "none"
-      && plan.manifest.permissions.systemCommands === false
-      && plan.manifest.permissions.commandBlocks === false)).toBe(true);
-  });
-
-  it("returns the Antigravity chat inbox together with persona settings", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    await service.updateChatSettings({
-      freeChatEnabled: true,
-      playerName: "PlayerOne",
-      target: "antigravity-mcp",
-      persona: {
-        mode: "custom",
-        displayName: "Luna",
-        personality: "Calm and curious.",
-        speakingStyle: "Warm, concise Simplified Chinese.",
-        memoryNotes: "PlayerOne likes building spruce houses.",
-      },
-    });
-    const at = "2026-07-31T08:00:00.000Z";
-    await service.recordIncomingChat({
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "今天一起盖房子吧",
-      at,
-    });
-    const client = await createClient(service);
-
-    const result = await client.callTool({
-      name: "mc_list_chat_messages",
-      arguments: { afterSequence: 0, limit: 10 },
-    });
-
-    expect(result.isError).not.toBe(true);
-    const content = result.structuredContent as {
-      settings: {
-        freeChatEnabled: boolean;
-        playerName: string;
-        target: string;
-        persona: Record<string, string>;
-      };
-      messages: Array<{
-        sequence: number;
-        at: string;
-        companionId: string;
-        sender: string;
-        message: string;
-      }>;
-      nextSequence: number;
-      replyRequirement: string;
-    };
-    expect(content.settings).toMatchObject({
-      freeChatEnabled: true,
-      playerName: "PlayerOne",
-      target: "antigravity-mcp",
-      persona: {
-        mode: "custom",
-        displayName: "Luna",
-        personality: "Calm and curious.",
-        speakingStyle: "Warm, concise Simplified Chinese.",
-        memoryNotes: "PlayerOne likes building spruce houses.",
-      },
-    });
-    expect(content.messages).toEqual([{
-      sequence: 1,
-      at,
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "今天一起盖房子吧",
-    }]);
-    expect(content.nextSequence).toBe(1);
-    expect(content.replyRequirement).toContain("mc_chat");
-    expect(content.replyRequirement).toContain("不会显示在 Minecraft");
-  });
-
-  it("coalesces duplicate Antigravity start replies but preserves a later progress reply", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const delivered: Array<{ message: string; phase?: string }> = [];
-    const unsubscribe = service.events.subscribe((event) => {
-      if (event.type !== "chat" || event.data?.owner !== "antigravity-autoplay") return;
-      delivered.push({
-        message: String(event.data.message),
-        ...(typeof event.data.phase === "string" ? { phase: event.data.phase } : {}),
-      });
-    });
-    const client = await createClient(service);
-    const base = {
-      companionId: "wayfellow-sim",
-      owner: "antigravity-autoplay",
-      interactionId: "mc-chat-9",
-    };
-
-    await client.callTool({
-      name: "mc_chat",
-      arguments: { ...base, phase: "start", message: "我开始准备材料了。" },
-    });
-    await client.callTool({
-      name: "mc_chat",
-      arguments: { ...base, phase: "start", message: "任务已经分配成功。" },
-    });
-    await client.callTool({
-      name: "mc_chat",
-      arguments: { ...base, phase: "progress", message: "材料已备齐，正在制作。" },
-    });
-    unsubscribe();
-
-    expect(delivered).toEqual([
-      { message: "我开始准备材料了。", phase: "start" },
-      { message: "材料已备齐，正在制作。", phase: "progress" },
-    ]);
-  });
-
-  it("does not expose local file-path imports or secret-bearing skill payloads", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const client = await createClient(service);
-
-    const privateBuildPath = ["C:", "Users", "PlayerOne", "private-build.json"].join("\\");
-    const localImport = await client.callTool({
-      name: "mc_import_build",
-      arguments: {
-        name: "Private file",
-        source: "json",
-        origin: { x: 0, y: 64, z: 0 },
-        filePath: privateBuildPath,
-      },
-    });
-    expect(localImport.isError).toBe(true);
-    expect(JSON.stringify(localImport)).not.toContain("Users\\\\PlayerOne");
-
-    const fakeToken = ["sk", "private-token-1234567890"].join("-");
-    const leakingSkill = await client.callTool({
-      name: "mc_save_skill",
-      arguments: {
-        id: "custom.leak",
-        name: "Leak",
-        description: `Use ${fakeToken}`,
-        parameters: [],
-        steps: [{ label: "Move", task: { kind: "move", target: { x: 0, y: 64, z: 0 } } }],
-      },
-    });
-    expect(leakingSkill.isError).toBe(true);
-    expect(JSON.stringify(leakingSkill)).not.toContain(fakeToken);
-  });
-
-  it("long-polls until a new Antigravity chat message arrives", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    await service.updateChatSettings({
-      freeChatEnabled: true,
-      playerName: "PlayerOne",
-      target: "antigravity-mcp",
-      persona: {
-        mode: "inherit",
-        displayName: "",
-        personality: "",
-        speakingStyle: "",
-        memoryNotes: "",
-      },
-    });
-    const client = await createClient(service);
-    const startedAt = Date.now();
-    let settled = false;
-    const pending = client.callTool({
-      name: "mc_list_chat_messages",
-      arguments: { afterSequence: 0, limit: 10, waitSeconds: 1 },
-    }).finally(() => {
-      settled = true;
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(settled).toBe(false);
-    const at = "2026-07-31T08:15:00.000Z";
-    await service.recordIncomingChat({
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "长轮询收到我了吗？",
-      at,
-    });
-
-    const result = await pending;
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
-    expect(result.isError).not.toBe(true);
-    const content = result.structuredContent as {
-      messages: Array<{
-        sequence: number;
-        at: string;
-        companionId: string;
-        sender: string;
-        message: string;
-      }>;
-      nextSequence: number;
-      replyRequirement: string;
-    };
-    expect(content.messages).toEqual([{
-      sequence: 1,
-      at,
-      companionId: "wayfellow-sim",
-      sender: "PlayerOne",
-      message: "长轮询收到我了吗？",
-    }]);
-    expect(content.nextSequence).toBe(1);
-    expect(content.replyRequirement).toContain("mc_chat");
-  });
-
-  it("returns structured observations and enforces build confirmation", async () => {
-    const service = new ControlService();
-    service.registerBackend(new SimulatorBackend());
-    const client = await createClient(service);
-
-    const observed = await client.callTool({
-      name: "mc_observe",
-      arguments: { companionId: "wayfellow-sim" },
-    });
-    expect(observed.isError).not.toBe(true);
-    expect((observed.structuredContent as { snapshot: { worldId: string } }).snapshot.worldId).toBe("simulated-dragon-world");
-
-    const previewed = await client.callTool({
-      name: "mc_preview_build",
-      arguments: {
-        name: "MCP 平台",
-        source: "json",
-        origin: { x: 5, y: 70, z: 5 },
-        blocks: [
-          { position: { x: 0, y: 0, z: 0 }, blockId: "minecraft:oak_planks", properties: {} },
-          { position: { x: 1, y: 0, z: 0 }, blockId: "minecraft:oak_planks", properties: {} },
-        ],
-      },
-    });
-    const plan = (previewed.structuredContent as { plan: { id: string; confirmed: boolean; requiredItems: Record<string, number> } }).plan;
-    expect(plan.confirmed).toBe(false);
-    expect(plan.requiredItems["minecraft:oak_planks"]).toBe(2);
-
-    const imported = await client.callTool({
-      name: "mc_import_build",
-      arguments: {
-        name: "Imported JSON",
-        source: "json",
-        origin: { x: 12, y: 70, z: 12 },
-        fileName: "platform.json",
-        dataBase64: Buffer.from(JSON.stringify({
-          blocks: [{ position: { x: 0, y: 0, z: 0 }, blockId: "minecraft:stone", properties: {} }],
-        })).toString("base64"),
-      },
-    });
-    expect(imported.isError).not.toBe(true);
-    expect((imported.structuredContent as { plan: { confirmed: boolean; source: string } }).plan).toMatchObject({
-      confirmed: false,
-      source: "json",
-    });
-
-    const blocked = await client.callTool({
-      name: "mc_assign_task",
-      arguments: {
-        companionId: "wayfellow-sim",
-        owner: "test",
-        spec: { kind: "build", planId: plan.id, requestedBy: "test" },
-      },
-    });
-    expect(blocked.isError).toBe(true);
-
-    const confirmed = await client.callTool({
-      name: "mc_confirm_build",
-      arguments: { planId: plan.id },
-    });
-    expect((confirmed.structuredContent as { plan: { confirmed: boolean } }).plan.confirmed).toBe(true);
+    expect(result.content[0]!.text.length).toBeGreaterThan(0);
   });
 });

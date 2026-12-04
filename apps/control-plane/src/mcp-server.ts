@@ -1,98 +1,50 @@
 import {
-  aiTaskDecisionResultSchema,
-  aiTaskDecisionSchema,
-  autonomySettingsDraftSchema,
-  autonomySettingsSchema,
-  buildBlockSchema,
-  buildImportRequestSchema,
-  buildPlanSchema,
-  buildSourceSchema,
-  chatMessageSchema,
-  chatSettingsSchema,
+  buildMaterialPreferenceSchema,
   companionActionSchema,
-  companionSchema,
-  declarativeSkillDraftSchema,
-  declarativeSkillSchema,
-  facilityRecordSchema,
-  goalRecordSchema,
-  goalSpecSchema,
-  knowledgeRecordSchema,
-  knowledgeTopicSchema,
   recipeQueryResultSchema,
   taskRecordSchema,
   taskSpecSchema,
   vec3Schema,
-  workGraphSchema,
-  worldSnapshotSchema,
+  type BuildPlan,
+  type TaskSpec,
+  type WorldSnapshot,
 } from "@mc/protocol";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { isTerminalTask, MAX_TASK_WAIT_SECONDS, type MinecraftControlApi } from "./control-api.js";
+import type { BlueprintLibrary } from "./blueprints.js";
+import {
+  MAX_EVENT_WAIT_SECONDS,
+  MAX_TASK_WAIT_SECONDS,
+  isTerminalTask,
+  type ControlService,
+} from "./control-service.js";
 import { ControlError } from "./errors.js";
-import { assertNoSensitiveData, redactSensitiveData, redactSensitiveText } from "./skill-security.js";
+import { redactSensitiveData, redactSensitiveText } from "./security.js";
 
-const READ_ONLY = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
+/**
+ * The one MCP server every agent connects to (anything that speaks MCP over
+ * Streamable HTTP, or stdio through a bridge such as mcp-remote). There is no per-agent
+ * setup: one companion, no ids to pass, no leases, no confirmation steps.
+ */
 
-const MUTATING = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: false,
-} as const;
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+const MUTATING = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
 
-const DESTRUCTIVE = {
-  readOnlyHint: false,
-  destructiveHint: true,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
-
-const companionSummarySchema = companionSchema.omit({ snapshot: true, entityUuid: true });
-const tacticalSnapshotSchema = worldSnapshotSchema.pick({
-  worldId: true,
-  dimension: true,
-  capturedAt: true,
-  sequence: true,
-  position: true,
-  ownerPosition: true,
-  ownerDistance: true,
-  health: true,
-  maxHealth: true,
-  food: true,
-  maxFood: true,
-  air: true,
-  maxAir: true,
-  gameMode: true,
-  timeOfDay: true,
-  weather: true,
-  clientUiState: true,
-  npcDowned: true,
-  stance: true,
-  status: true,
-  markedTargets: true,
-});
-const goalSummarySchema = goalRecordSchema.pick({
-  id: true,
-  companionId: true,
-  worldId: true,
-  status: true,
-  progress: true,
-  message: true,
-  error: true,
-}).extend({ title: goalSpecSchema.shape.title });
+const INSTRUCTIONS = [
+  "You are the player's companion inside Minecraft (NeoForge 1.21.1). These tools control one in-world NPC.",
+  "Start with mc_status. If profile.needsSetup is true, choose your own name and personality (and optionally a model from mc_list_models) and call mc_set_profile before anything else; you decide, the player does not fill forms.",
+  "Stay in the loop: call mc_wait_events (it long-polls) to receive player chat, finished/failed tasks and game events; answer with mc_say; act with mc_do / mc_build; check results with mc_task. Keep going until what the player asked for is verified done.",
+  "Tasks run in the game after the tool returns. Several tasks queue; spec.priority=75 interrupts the running one and resumes it afterwards. When something fails, read the error, observe, fix the cause and mc_retry_task or try another way.",
+  "Building: mc_list_blueprints finds built-in templates, blueprints the player imported, and schematic files on the game computer (Create schematics/*.nbt, Litematica .litematic, WorldEdit/Sponge .schem). Pick one yourself, mc_inspect_blueprint for size and materials, choose a site with mc_observe, then mc_build. No confirmation is needed.",
+  "Recipes: mc_find_item turns a name into an item id; mc_recipe_lookup, mc_item_sources and mc_acquisition_plan read the running game's recipes (KubeJS/datapacks included).",
+  "snapshot.markedTargets are blocks/entities the player marked in game (#1 newest last): 'this/that chest' means those.",
+].join(" ");
 
 function success(structuredContent: Record<string, unknown>, summary?: string) {
   const safeContent = redactSensitiveData(structuredContent) as Record<string, unknown>;
   return {
-    content: [{
-      type: "text" as const,
-      text: summary === undefined ? JSON.stringify(safeContent) : redactSensitiveText(summary),
-    }],
+    content: [{ type: "text" as const, text: summary === undefined ? JSON.stringify(safeContent) : redactSensitiveText(summary) }],
     structuredContent: safeContent,
   };
 }
@@ -105,683 +57,389 @@ async function handleTool(run: () => Promise<ReturnType<typeof success>>) {
     const code = caught instanceof ControlError || "code" in error
       ? String((error as Error & { code?: string }).code ?? "CONTROL_ERROR")
       : "CONTROL_ERROR";
-    const recovery = "suggestedRecovery" in error
-      ? (error as Error & { suggestedRecovery?: string }).suggestedRecovery
-      : undefined;
+    const recovery = "suggestedRecovery" in error ? (error as Error & { suggestedRecovery?: string }).suggestedRecovery : undefined;
     return {
       isError: true as const,
-      content: [{
-        type: "text" as const,
-        text: redactSensitiveText([code, error.message, recovery].filter(Boolean).join(": ")),
-      }],
+      content: [{ type: "text" as const, text: redactSensitiveText([code, error.message, recovery].filter(Boolean).join(": ")) }],
     };
   }
 }
 
-async function waitForChatMessages(
-  control: MinecraftControlApi,
-  afterSequence: number,
-  limit: number,
-  waitSeconds: number,
-) {
-  const deadline = Date.now() + waitSeconds * 1_000;
-  for (;;) {
-    const messages = await control.listChatMessages(afterSequence, limit);
-    if (messages.length > 0 || Date.now() >= deadline) return messages;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(1, deadline - Date.now()))));
-  }
+function round(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
-export function createMinecraftMcpServer(control: MinecraftControlApi): McpServer {
-  const server = new McpServer({
-    name: "wayfellow",
-    version: "0.1.6",
-  }, {
-    instructions: "Start with mc_get_context to select a connected companion and inspect its situation. "
-      + "snapshot.markedTargets lists blocks and entities the player marked in game (#1, #2, newest last); "
-      + "when the player says this/that/the marked chest, use those coordinates and entity UUIDs. "
-      + "Use the same explicit owner for the lease and subsequent mutations. Use mc_submit_goal and "
-      + "mc_advance_goal for multi-step work, or mc_assign_task for one typed action. "
-      + "Tasks run in Minecraft after the tool returns. Use mc_wait_task only when a dependent "
-      + "action needs a verified result. Read mc_observe for inventory slots, item evidence, and mod state. "
-      + "When you drive a companion yourself, keep looping (check context, wait or advance, check chat) until the "
-      + "player's objective is verified done; on failure fix the cause and mc_retry_task instead of starting over. "
-      + "For a new request while work is running: queue it normally, set spec.priority=75 to interrupt and later "
-      + "resume the current task, or cancel your own superseded goal/task first when the player replaces it.",
-  });
+/** A compact view: what an agent needs every turn without the full snapshot. */
+function statusView(service: ControlService) {
+  const companion = service.companion();
+  const profile = service.getProfile();
+  const base = {
+    profile: { ...profile, needsSetup: service.profile.needsSetup() },
+    eventsCursor: service.inboxSequence(),
+  };
+  if (!companion) return { connected: false, ...base, hint: "游戏还没连接：等玩家进入世界后再试。" };
+  const snapshot = companion.snapshot;
+  const active = companion.activeTaskId ? service.listTasks().find((task) => task.id === companion.activeTaskId) : undefined;
+  const queued = service.listTasks().filter((task) => task.status === "queued" || task.status === "paused").length;
+  return {
+    connected: companion.connected,
+    ...base,
+    owner: companion.ownerName ?? null,
+    dimension: snapshot.dimension,
+    position: { x: round(snapshot.position.x), y: round(snapshot.position.y), z: round(snapshot.position.z) },
+    ownerDistance: snapshot.ownerDistance === undefined ? null : round(snapshot.ownerDistance),
+    health: `${round(snapshot.health)}/${round(snapshot.maxHealth)}`,
+    food: `${snapshot.food}/${snapshot.maxFood ?? 20}`,
+    stance: snapshot.stance ?? null,
+    downed: snapshot.npcDowned === true,
+    timeOfDay: snapshot.timeOfDay,
+    weather: snapshot.weather,
+    activeTask: active ? { id: active.id, kind: active.spec.kind, progress: active.progress, message: active.message } : null,
+    queuedTasks: queued,
+    inventory: snapshot.inventory.slice(0, 64).map((item) => `${item.id}×${item.count}`),
+    markedTargets: snapshot.markedTargets ?? [],
+    capabilities: companion.capabilities,
+  };
+}
 
-  server.registerTool("mc_list_companions", {
-    title: "List Minecraft companions",
-    description: "List connected companion players, capabilities, controller leases, and current status.",
-    outputSchema: { companions: z.array(companionSchema) },
-    annotations: READ_ONLY,
-  }, async () => handleTool(async () => {
-    const companions = await control.listCompanions();
-    return success({ companions }, `找到 ${companions.length} 个 Minecraft 陪玩角色。`);
-  }));
+function missingMaterials(plan: BuildPlan, snapshot: WorldSnapshot | null): Record<string, number> {
+  const have = new Map<string, number>();
+  for (const item of snapshot?.inventory ?? []) have.set(item.id, (have.get(item.id) ?? 0) + item.count);
+  const missing: Record<string, number> = {};
+  for (const [itemId, count] of Object.entries(plan.requiredItems)) {
+    const short = count - (have.get(itemId) ?? 0);
+    if (short > 0) missing[itemId] = short;
+  }
+  return missing;
+}
 
-  server.registerTool("mc_get_context", {
-    title: "Get compact Minecraft companion context",
-    description: "Start here. Returns companion IDs, connection status, capabilities and lease owners. With an explicit companionId or exactly one connected companion, includes its live position, vitals, active task ID, nearby entities, optional inventory counts, and markedTargets (blocks/entities the player marked in game with the companion key; ‘this/that/#2’ in player chat refers to them). Use mc_observe for full detail, equipment, and item transaction evidence.",
-    inputSchema: {
-      companionId: z.string().min(1).optional(),
-      entityLimit: z.number().int().min(0).max(24).default(8),
-      includeInventory: z.boolean().default(false),
-    },
-    outputSchema: {
-      companions: z.array(companionSummarySchema),
-      selectedCompanionId: z.string().nullable(),
-      snapshot: tacticalSnapshotSchema.extend({
-        nearbyEntityCount: z.number().int().nonnegative(),
-        nearbyEntities: worldSnapshotSchema.shape.nearbyEntities,
-        inventory: z.array(z.object({ id: z.string(), count: z.number().int().positive() })).optional(),
-      }).nullable(),
-    },
-    annotations: READ_ONLY,
-  }, async ({ companionId, entityLimit, includeInventory }) => handleTool(async () => {
-    const companions = companionId ? [await control.getCompanion(companionId)] : await control.listCompanions();
-    const connected = companions.filter((companion) => companion.connected);
-    const selected = companionId ? companions[0] : connected.length === 1 ? connected[0] : undefined;
-    const source = selected?.connected ? selected.snapshot : undefined;
-    const counts = new Map<string, number>();
-    if (source && includeInventory) {
-      for (const item of source.inventory) {
-        // Count backpack slots only. mc_observe exposes the separate equipment slots.
-        if (item.count > 0 && (!item.slotType || item.slotType === "backpack")) {
-          counts.set(item.id, (counts.get(item.id) ?? 0) + item.count);
-        }
-      }
+/** One horizontal layer as text rows (x across, z down), block ids abbreviated by a legend. */
+function layerMap(plan: BuildPlan, y: number): { y: number; legend: Record<string, string>; rows: string[] } {
+  const symbols = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const legend = new Map<string, string>();
+  const width = Math.min(plan.size.x, 96);
+  const depth = Math.min(plan.size.z, 96);
+  const grid = Array.from({ length: depth }, () => Array.from({ length: width }, () => "."));
+  const minX = Math.min(...plan.blocks.map((block) => block.position.x));
+  const minY = Math.min(...plan.blocks.map((block) => block.position.y));
+  const minZ = Math.min(...plan.blocks.map((block) => block.position.z));
+  for (const block of plan.blocks) {
+    if (block.position.y - minY !== y) continue;
+    const x = block.position.x - minX;
+    const z = block.position.z - minZ;
+    if (x >= width || z >= depth) continue;
+    let symbol = legend.get(block.blockId);
+    if (!symbol) {
+      symbol = symbols[legend.size] ?? "?";
+      legend.set(block.blockId, symbol);
     }
-    const snapshot = source ? {
-      ...tacticalSnapshotSchema.parse(source),
-      nearbyEntityCount: source.nearbyEntities.length,
-      nearbyEntities: [...source.nearbyEntities].sort((a, b) => a.distance - b.distance).slice(0, entityLimit),
-      ...(includeInventory ? { inventory: Array.from(counts, ([id, count]) => ({ id, count })) } : {}),
-    } : null;
-    return success({
-      companions: companions.map(({ snapshot: _snapshot, entityUuid: _entityUuid, ...summary }) => summary),
-      selectedCompanionId: selected?.id ?? null,
-      snapshot,
-    });
-  }));
+    grid[z]![x] = symbol;
+  }
+  return { y, legend: Object.fromEntries([...legend].map(([id, symbol]) => [symbol, id])), rows: grid.map((row) => row.join("")) };
+}
 
-  server.registerTool("mc_list_chat_messages", {
-    title: "Read Antigravity Minecraft chat inbox",
-    description: "Read new free-chat messages routed to Antigravity, together with the current routing and optional persona-overlay settings. Preserve the current Antigravity agent persona when persona.mode is inherit; apply custom fields only as a Minecraft-specific overlay. Use waitSeconds for a live companion loop. Every player-facing response, including persona dialogue and the final answer, MUST be sent with mc_chat; text written only in the Antigravity conversation is invisible in Minecraft.",
-    inputSchema: {
-      afterSequence: z.number().int().nonnegative().default(0),
-      limit: z.number().int().min(1).max(100).default(50),
-      waitSeconds: z.number().int().min(0).max(30).default(0),
-    },
-    outputSchema: {
-      settings: chatSettingsSchema,
-      messages: z.array(chatMessageSchema),
-      nextSequence: z.number().int().nonnegative(),
-      replyRequirement: z.string(),
-    },
-    annotations: READ_ONLY,
-  }, async ({ afterSequence, limit, waitSeconds }) => handleTool(async () => {
-    const [settings, messages] = await Promise.all([
-      control.getChatSettings(),
-      waitForChatMessages(control, afterSequence, limit, waitSeconds),
-    ]);
-    const nextSequence = messages.at(-1)?.sequence ?? afterSequence;
-    const replyRequirement = "对玩家说的每一句话都必须通过 mc_chat 发送；只写在反重力窗口中的文本不会显示在 Minecraft。";
-    return success(
-      { settings, messages, nextSequence, replyRequirement },
-      messages.length > 0
-        ? `收到 ${messages.length} 条新的 Minecraft 聊天。${replyRequirement}`
-        : `当前没有新的 Minecraft 聊天。${replyRequirement}`,
-    );
-  }));
+const itemIdSchema = z.string().trim().min(3).max(256).regex(
+  /^[a-z0-9_.-]+:[a-z0-9/._-]+$/u,
+  "Use a namespaced item id such as minecraft:iron_ingot; call mc_find_item first for a name",
+);
 
-  server.registerTool("mc_list_skills", {
-    title: "List declarative Minecraft skills",
-    description: "List built-in and learned routines, their parameters, and validated task steps.",
-    outputSchema: { skills: z.array(declarativeSkillSchema) },
+export interface McpDependencies {
+  service: ControlService;
+  blueprints: BlueprintLibrary;
+  /** Called on every tool call so the Dashboard can show "AI connected". */
+  onActivity?: (clientName?: string) => void;
+}
+
+export function createMinecraftMcpServer({ service, blueprints, onActivity }: McpDependencies): McpServer {
+  const server = new McpServer({ name: "wayfellow", version: "0.6.0" }, { instructions: INSTRUCTIONS });
+  const touch = () => onActivity?.(server.server.getClientVersion()?.name);
+
+  server.registerTool("mc_status", {
+    title: "Companion status",
+    description: "Start here every time: who you are (profile; needsSetup=true means pick your own name with mc_set_profile), whether the game is connected, health, food, position, current task, inventory summary and the events cursor for mc_wait_events.",
+    inputSchema: {},
     annotations: READ_ONLY,
   }, async () => handleTool(async () => {
-    const skills = await control.listSkills();
-    return success({ skills }, `找到 ${skills.length} 个声明式技能。`);
-  }));
-
-  server.registerTool("mc_list_build_plans", {
-    title: "List audited Minecraft build plans",
-    description: "List reusable build plans with material counts, source/license, SHA-256, and the complete no-network/no-command permission manifest. Built-in plans are already locally audited and confirmed.",
-    outputSchema: { plans: z.array(buildPlanSchema) },
-    annotations: READ_ONLY,
-  }, async () => handleTool(async () => {
-    const plans = await control.listBuildPlans();
-    return success({ plans }, `找到 ${plans.length} 个建筑计划；每个计划均附带来源、许可、哈希和权限清单。`);
-  }));
-
-  server.registerTool("mc_save_skill", {
-    title: "Save declarative Minecraft skill",
-    description: "Create or update a learned routine made only from typed Minecraft task templates. Arbitrary code and nested macros are rejected.",
-    inputSchema: declarativeSkillDraftSchema.shape,
-    outputSchema: { skill: declarativeSkillSchema },
-    annotations: MUTATING,
-  }, async (draft) => handleTool(async () => {
-    assertNoSensitiveData(draft, "mc_save_skill arguments");
-    const skill = await control.saveSkill(draft);
-    return success({ skill }, `声明式技能 ${skill.name} 已保存。`);
-  }));
-
-  server.registerTool("mc_delete_skill", {
-    title: "Delete learned Minecraft skill",
-    description: "Delete a learned declarative routine. Built-in routines cannot be removed.",
-    inputSchema: { skillId: z.string().min(1) },
-    outputSchema: { ok: z.boolean() },
-    annotations: DESTRUCTIVE,
-  }, async ({ skillId }) => handleTool(async () => {
-    await control.removeSkill(skillId);
-    return success({ ok: true }, `声明式技能 ${skillId} 已删除。`);
+    touch();
+    return success(statusView(service));
   }));
 
   server.registerTool("mc_observe", {
-    title: "Observe Minecraft world",
-    description: "Read one companion's position relative to its owner, health, inventory, recent bounded item transaction history, nearby entities, and world state before planning an action. Use recentItemTransactions to explain where an item went; never claim it was crafted, consumed, stored, delivered, or dropped without matching evidence.",
-    inputSchema: { companionId: z.string().min(1) },
-    outputSchema: { companion: companionSchema, snapshot: worldSnapshotSchema },
+    title: "Observe the world",
+    description: "Full game snapshot of the companion: every inventory slot, nearby entities, effects, equipment, mod state (machines, magic, backpacks), the home and marked targets.",
+    inputSchema: {},
     annotations: READ_ONLY,
-  }, async ({ companionId }) => handleTool(async () => {
-    const [companion, snapshot] = await Promise.all([
-      control.getCompanion(companionId),
-      control.getSnapshot(companionId),
-    ]);
-    return success({ companion, snapshot }, `${companion.name} 当前位于 ${snapshot.position.x}, ${snapshot.position.y}, ${snapshot.position.z}。`);
+  }, async () => handleTool(async () => {
+    touch();
+    return success({ snapshot: service.snapshot() });
   }));
 
-  server.registerTool("mc_chat", {
-    title: "Send Minecraft chat",
-    description: "Send one short valid-Unicode chat message through a companion player. For an Antigravity-routed inbound message, pass its prompt-provided interactionId and phase. Duplicate phase=start replies for the same interaction are coalesced, while progress, terminal, and ordinary chat remain distinct. Match the player's current language and default to concise Simplified Chinese only when unclear. If INVALID_GAME_CHAT_TEXT is returned, regenerate the same reply once with valid Unicode and retry once; never send diagnostic text into Minecraft.",
+  server.registerTool("mc_wait_events", {
+    title: "Wait for player chat and game events",
+    description: `Long-poll for what happened since the cursor: player chat (fromOwner=true is your player), finished/failed tasks, deaths, advancements, marks, connection changes. Returns immediately when something is already waiting, otherwise waits up to waitSeconds (max ${MAX_EVENT_WAIT_SECONDS}). Pass the returned cursor next time. Call this in a loop to stay with the player.`,
     inputSchema: {
-      companionId: z.string().min(1),
-      message: z.string().min(1).max(256),
-      owner: z.string().min(1).default("codex"),
-      interactionId: z.string().trim().min(1).max(128).optional(),
-      phase: z.enum(["start", "progress", "terminal", "chat"]).optional(),
+      cursor: z.number().int().min(0).optional().describe("Return events after this sequence; omit to get recent events."),
+      waitSeconds: z.number().int().min(0).max(MAX_EVENT_WAIT_SECONDS).default(30),
     },
-    outputSchema: { ok: z.boolean() },
-    annotations: MUTATING,
-  }, async ({ companionId, message, owner, interactionId, phase }) => handleTool(async () => {
-    await control.sendChat(companionId, message, owner, {
-      ...(interactionId ? { interactionId } : {}),
-      ...(phase ? { phase } : {}),
-    });
-    return success({ ok: true }, "聊天消息已发送。 ");
-  }));
-
-  server.registerTool("mc_submit_ai_decision", {
-    title: "Submit one bounded Minecraft AI decision",
-    description: "Submit exactly one structured decision for the prompt-provided interactionId. The local service binds the real player, NPC, controller owner, validates the task or installed skill, executes at most one root action, and sends the reply to Minecraft. Use this instead of mc_chat, mc_assign_task, or mc_control_companion for a smart-mode external agent turn (Antigravity, Hermes or DSH).",
-    inputSchema: {
-      interactionId: z.string().trim().min(1).max(128),
-      decision: aiTaskDecisionSchema,
-    },
-    outputSchema: aiTaskDecisionResultSchema.shape,
-    annotations: MUTATING,
-  }, async ({ interactionId, decision }) => handleTool(async () => {
-    const result = await control.submitAiDecision(interactionId, decision);
-    return success(result, result.taskId
-      ? `智能决策已提交，任务 ${result.taskId} 已加入队列。`
-      : `智能决策已提交：${result.decisionType}。`);
-  }));
-
-  server.registerTool("mc_submit_goal", {
-    title: "Submit Agent goal",
-    description: "Record a high-level Minecraft Agent goal and generate its initial local work graph. This v2 planner journal does not bypass the existing single-writer task executor.",
-    inputSchema: {
-      companionId: z.string().min(1),
-      spec: goalSpecSchema,
-      owner: z.string().min(1).default("mcp"),
-    },
-    outputSchema: { goal: goalRecordSchema, plan: workGraphSchema },
-    annotations: MUTATING,
-  }, async ({ companionId, spec, owner }) => handleTool(async () => {
-    const goal = await control.submitGoal(companionId, spec, owner);
-    const plan = await control.getPlan(goal.id);
-    return success({ goal, plan });
-  }));
-
-  server.registerTool("mc_list_goals", {
-    title: "Find existing Minecraft Agent goals",
-    description: "Find recent persisted goals before recreating work. Optionally filter by companion, world or status. Use mc_get_goal and mc_get_plan for detail.",
-    inputSchema: {
-      companionId: z.string().min(1).optional(),
-      worldId: z.string().min(1).optional(),
-      status: goalRecordSchema.shape.status.optional(),
-      limit: z.number().int().min(1).max(30).default(10),
-    },
-    outputSchema: { goals: z.array(goalSummarySchema), total: z.number().int().nonnegative() },
     annotations: READ_ONLY,
-  }, async ({ companionId, worldId, status, limit }) => handleTool(async () => {
-    const matching = (await control.listGoals()).filter((goal) =>
-      (!companionId || goal.companionId === companionId) &&
-      (!worldId || goal.worldId === worldId) &&
-      (!status || goal.status === status));
-    const goals = matching.slice(0, limit).map((goal) =>
-      goalSummarySchema.parse({ ...goal, title: goal.spec.title }));
-    return success({ goals, total: matching.length });
+  }, async ({ cursor, waitSeconds }, { signal }) => handleTool(async () => {
+    touch();
+    const after = cursor ?? Math.max(0, service.inboxSequence() - 20);
+    const events = await service.waitEvents(after, waitSeconds, signal);
+    const next = events.at(-1)?.sequence ?? Math.max(after, service.inboxSequence());
+    return success({ events, cursor: next, timedOut: events.length === 0 });
   }));
 
-  server.registerTool("mc_get_goal", {
-    title: "Get Agent goal",
-    description: "Read one high-level Agent goal, including status and recovery message.",
-    inputSchema: { goalId: z.string().uuid() },
-    outputSchema: { goal: goalRecordSchema },
-    annotations: READ_ONLY,
-  }, async ({ goalId }) => handleTool(async () => {
-    const goal = await control.getGoal(goalId);
-    return success({ goal });
-  }));
-
-  server.registerTool("mc_get_plan", {
-    title: "Get Agent work graph",
-    description: "Read the persisted v2 WorkGraph for one Agent goal.",
-    inputSchema: { goalId: z.string().uuid() },
-    outputSchema: { plan: workGraphSchema },
-    annotations: READ_ONLY,
-  }, async ({ goalId }) => handleTool(async () => {
-    const plan = await control.getPlan(goalId);
-    return success({ plan });
-  }));
-
-  server.registerTool("mc_advance_goal", {
-    title: "Advance Agent goal",
-    description: "Advance one local Agent WorkGraph until it either completes local nodes or queues the next real Minecraft task through the single-writer executor.",
-    inputSchema: {
-      goalId: z.string().uuid(),
-      owner: z.string().min(1).default("mcp"),
-    },
-    outputSchema: { goal: goalRecordSchema, plan: workGraphSchema, task: taskRecordSchema.optional(), advancedNodeId: z.string().optional() },
+  server.registerTool("mc_say", {
+    title: "Say something in game",
+    description: "The companion speaks in game chat (max 256 characters). Talk like a friend playing along: short and natural.",
+    inputSchema: { message: z.string().trim().min(1).max(256) },
     annotations: MUTATING,
-  }, async ({ goalId, owner }) => handleTool(async () => {
-    const result = await control.advanceGoal(goalId, owner);
-    return success({ ...result });
+  }, async ({ message }) => handleTool(async () => {
+    touch();
+    await service.say(message, "agent");
+    return success({ sent: true });
   }));
 
-  server.registerTool("mc_pause_goal", {
-    title: "Pause Agent goal",
-    description: "Pause a high-level Agent goal in the local planner journal.",
+  server.registerTool("mc_set_profile", {
+    title: "Set your name, personality and look",
+    description: "Choose who the companion is: a name shown above the NPC in game (max 32), a personality / speaking style you will keep (max 1000), and optionally a model folder name from mc_list_models (empty = default look). Call when mc_status says needsSetup, or when the player asks you to change.",
     inputSchema: {
-      goalId: z.string().uuid(),
-      reason: z.string().min(1).max(200).default("MCP paused goal"),
+      name: z.string().trim().min(1).max(32).optional(),
+      persona: z.string().trim().max(1_000).optional(),
+      model: z.string().trim().max(128).optional(),
     },
-    outputSchema: { goal: goalRecordSchema },
     annotations: MUTATING,
-  }, async ({ goalId, reason }) => handleTool(async () => {
-    const goal = await control.pauseGoal(goalId, reason);
-    return success({ goal }, `Agent 目标 ${goal.id} 已暂停。`);
+  }, async (input) => handleTool(async () => {
+    touch();
+    const profile = service.setProfile(input, "agent");
+    return success({ profile }, `已设定：${profile.name}${profile.model ? `，模型 ${profile.model}` : ""}。`);
   }));
 
-  server.registerTool("mc_resume_goal", {
-    title: "Resume Agent goal",
-    description: "Resume a paused high-level Agent goal in the local planner journal.",
-    inputSchema: { goalId: z.string().uuid() },
-    outputSchema: { goal: goalRecordSchema },
-    annotations: MUTATING,
-  }, async ({ goalId }) => handleTool(async () => {
-    const goal = await control.resumeGoal(goalId);
-    return success({ goal }, `Agent 目标 ${goal.id} 已恢复。`);
-  }));
-
-  server.registerTool("mc_cancel_goal", {
-    title: "Cancel Agent goal",
-    description: "Cancel a high-level Agent goal in the local planner journal.",
-    inputSchema: {
-      goalId: z.string().uuid(),
-      reason: z.string().min(1).max(200).default("MCP cancelled goal"),
-    },
-    outputSchema: { goal: goalRecordSchema },
-    annotations: DESTRUCTIVE,
-  }, async ({ goalId, reason }) => handleTool(async () => {
-    const goal = await control.cancelGoal(goalId, reason);
-    return success({ goal }, `Agent 目标 ${goal.id} 已取消。`);
-  }));
-
-  server.registerTool("mc_query_knowledge", {
-    title: "Query Agent gameplay knowledge",
-    description: "Search the local gameplay knowledge journal. Runtime must not fetch public websites or upload local files through this tool.",
-    inputSchema: {
-      query: z.string().trim().max(240).default(""),
-      topics: z.array(knowledgeTopicSchema).max(16).default([]),
-    },
-    outputSchema: { records: z.array(knowledgeRecordSchema) },
+  server.registerTool("mc_list_models", {
+    title: "List companion models",
+    description: "Custom character models (Bedrock geo or YSM) the player put in config/wayfellow/models on the game computer. Use a name with mc_set_profile.model.",
+    inputSchema: {},
     annotations: READ_ONLY,
-  }, async ({ query, topics }) => handleTool(async () => {
-    const records = await control.queryKnowledge(query, topics);
-    return success({ records }, `找到 ${records.length} 条本地玩法知识。`);
-  }));
-
-  function requireRecipeQueries() {
-    if (!control.queryRecipes || !control.planAcquisition) {
-      throw new ControlError({
-        code: "RECIPE_QUERY_UNSUPPORTED",
-        message: "当前控制服务不支持配方查询",
-        statusCode: 409,
-      });
+  }, async () => handleTool(async () => {
+    touch();
+    const backend = service.backend();
+    if (!backend?.listFiles || !backend.supportsFiles?.()) {
+      return success({ models: [], note: "游戏未连接或模组版本不支持读取模型列表" });
     }
-    return { queryRecipes: control.queryRecipes.bind(control), planAcquisition: control.planAcquisition.bind(control) };
-  }
+    const files = await backend.listFiles("models");
+    return success({ models: files.map((file) => file.path) });
+  }));
 
-  const itemIdSchema = z.string().trim().min(3).max(256).regex(
-    /^[a-z0-9_.-]+:[a-z0-9/._-]+$/u,
-    "Use a namespaced item id such as minecraft:iron_ingot; call mc_find_item first for a name",
-  );
+  server.registerTool("mc_do", {
+    title: "Give the companion a task",
+    description: "Queue one typed task and return at once (check with mc_task). spec.kind: follow, guard, move, explore, sleep, eat, fish, combat; gather, craft, smelt, provision-food, deliver, drop; store, retrieve, organize-storage, farm, ranch; modded machines inspect-machine, machine-collect, machine-feed, me-request, logistics-stock, logistics-request; magic inspect-magic, cast-spell; backpacks/equipment inspect-backpack, backpack-store, backpack-take, inspect-equipment, equip-curio, unequip-curio; build (prefer mc_build). spec.requestedBy is the player name. spec.priority=75 runs it before the current task.",
+    inputSchema: { spec: taskSpecSchema },
+    annotations: MUTATING,
+  }, async ({ spec }) => handleTool(async () => {
+    touch();
+    const task = service.assignTask(spec as TaskSpec, "agent");
+    return success({ task });
+  }));
+
+  server.registerTool("mc_task", {
+    title: "Check or wait for a task",
+    description: `Read a task's status, progress and error. With waitSeconds (max ${MAX_TASK_WAIT_SECONDS}) it waits for the task to finish; timedOut=true means it is still running. Omit taskId to list the recent tasks.`,
+    inputSchema: {
+      taskId: z.string().uuid().optional(),
+      waitSeconds: z.number().int().min(0).max(MAX_TASK_WAIT_SECONDS).default(0),
+    },
+    annotations: READ_ONLY,
+  }, async ({ taskId, waitSeconds }, { signal }) => handleTool(async () => {
+    touch();
+    if (!taskId) {
+      return success({ tasks: service.listTasks().slice(0, 20).map((task) => taskRecordSchema.parse(task)) });
+    }
+    const task = await service.waitForTask(taskId, waitSeconds, signal);
+    return success({ task, timedOut: !isTerminalTask(task) });
+  }));
+
+  server.registerTool("mc_retry_task", {
+    title: "Retry a failed task",
+    description: "Run a failed task again under the same id; builds and long jobs continue from their checkpoint. Fix the cause first (materials, path, tools).",
+    inputSchema: { taskId: z.string().uuid() },
+    annotations: { ...MUTATING, idempotentHint: true },
+  }, async ({ taskId }) => handleTool(async () => {
+    touch();
+    return success({ task: service.retryTask(taskId) });
+  }));
+
+  server.registerTool("mc_cancel_task", {
+    title: "Cancel a task",
+    description: "Cancel one queued or running task. Use mc_stop to stop everything.",
+    inputSchema: { taskId: z.string().uuid(), reason: z.string().trim().min(1).max(200).default("AI 取消") },
+    annotations: DESTRUCTIVE,
+  }, async ({ taskId, reason }) => handleTool(async () => {
+    touch();
+    return success({ task: service.cancelTask(taskId, reason) });
+  }));
+
+  server.registerTool("mc_stop", {
+    title: "Stop everything",
+    description: "Emergency stop: cancel every task and halt the companion.",
+    inputSchema: {},
+    annotations: DESTRUCTIVE,
+  }, async () => handleTool(async () => {
+    touch();
+    await service.emergencyStop(false);
+    return success({ stopped: true });
+  }));
+
+  server.registerTool("mc_control", {
+    title: "Recall / follow / stay",
+    description: "summon or recall the companion to the player, follow the player, or stay in place.",
+    inputSchema: { action: companionActionSchema },
+    annotations: MUTATING,
+  }, async ({ action }) => handleTool(async () => {
+    touch();
+    const companion = await service.controlCompanion(action);
+    return success({ stance: companion.snapshot.stance ?? null });
+  }));
+
+  // -- Recipes ---------------------------------------------------------------
 
   server.registerTool("mc_find_item", {
-    title: "Find Minecraft item id",
-    description: "Resolve an item name (Chinese or English display name, or part of an id) to namespaced item ids, using the game's loaded registries and the client's language. Call this before mc_recipe_lookup when the player names an item.",
-    inputSchema: {
-      companionId: z.string().min(1),
-      query: z.string().trim().min(1).max(64),
-      limit: z.number().int().min(1).max(50).default(10),
-    },
+    title: "Find an item id",
+    description: "Turn an item name (Chinese or English, or part of an id) into namespaced ids using the game's registries and language.",
+    inputSchema: { query: z.string().trim().min(1).max(64), limit: z.number().int().min(1).max(100).default(20) },
     outputSchema: { result: recipeQueryResultSchema },
     annotations: READ_ONLY,
-  }, async ({ companionId, query, limit }) => handleTool(async () => {
-    const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "find-item", query, limit });
-    return success({ result });
+  }, async ({ query, limit }) => handleTool(async () => {
+    touch();
+    return success({ result: await service.queryRecipes({ kind: "find-item", query, limit }) });
   }));
 
   server.registerTool("mc_recipe_lookup", {
     title: "Look up recipes",
-    description: "List the recipes that make an item (role=output) or use it (role=input) in the running game. Reads the server RecipeManager, so datapack and KubeJS changes are included; JEI/EMI add categories that are not RecipeManager recipes. Each recipe reports executor (npc/machine/manual), workstations, and whether it was added or modified by KubeJS/datapacks.",
+    description: "Recipes that make an item (role=output) or use it (role=input) in the running game, including KubeJS/datapack changes and JEI/EMI categories. Each recipe says whether the NPC, a machine or only the player can do it.",
     inputSchema: {
-      companionId: z.string().min(1),
       itemId: itemIdSchema,
       role: z.enum(["output", "input"]).default("output"),
-      limit: z.number().int().min(1).max(50).default(10),
+      limit: z.number().int().min(1).max(100).default(20),
       offset: z.number().int().min(0).max(100_000).default(0),
       includeViewer: z.boolean().default(true),
     },
     outputSchema: { result: recipeQueryResultSchema },
     annotations: READ_ONLY,
-  }, async ({ companionId, itemId, role, limit, offset, includeViewer }) => handleTool(async () => {
-    const result = await requireRecipeQueries().queryRecipes(companionId, {
-      kind: "recipes",
-      itemId,
-      role,
-      limit,
-      offset,
-      includeViewer,
-    });
-    return success({ result });
+  }, async ({ itemId, role, limit, offset, includeViewer }) => handleTool(async () => {
+    touch();
+    return success({ result: await service.queryRecipes({ kind: "recipes", itemId, role, limit, offset, includeViewer }) });
   }));
 
   server.registerTool("mc_item_sources", {
-    title: "Find item drop sources",
-    description: "List loot tables that can drop an item: block drops, mob drops, chests, fishing and archaeology. Static scan of the server loot tables; drops added only by global loot modifiers (for example LootJS) may be missing.",
-    inputSchema: {
-      companionId: z.string().min(1),
-      itemId: itemIdSchema,
-      limit: z.number().int().min(1).max(50).default(20),
-    },
+    title: "Where an item drops",
+    description: "Loot tables that drop an item: blocks, mobs, chests, fishing, archaeology.",
+    inputSchema: { itemId: itemIdSchema, limit: z.number().int().min(1).max(100).default(30) },
     outputSchema: { result: recipeQueryResultSchema },
     annotations: READ_ONLY,
-  }, async ({ companionId, itemId, limit }) => handleTool(async () => {
-    const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "sources", itemId, limit });
-    return success({ result });
-  }));
-
-  server.registerTool("mc_recipe_index_status", {
-    title: "Recipe index status",
-    description: "Report the loaded recipe/loot index: recipe and loot table counts, how many recipes KubeJS or datapacks added, modified or removed, whether KubeJS is loaded, and which recipe viewers (JEI/EMI) the client has.",
-    inputSchema: { companionId: z.string().min(1) },
-    outputSchema: { result: recipeQueryResultSchema },
-    annotations: READ_ONLY,
-  }, async ({ companionId }) => handleTool(async () => {
-    const result = await requireRecipeQueries().queryRecipes(companionId, { kind: "status" });
-    return success({ result });
+  }, async ({ itemId, limit }) => handleTool(async () => {
+    touch();
+    return success({ result: await service.queryRecipes({ kind: "sources", itemId, limit }) });
   }));
 
   server.registerTool("mc_acquisition_plan", {
-    title: "Plan how to obtain an item",
-    description: "Expand an item into a bounded acquisition tree: what the companion already holds, which recipe to use at each step (preferring recipes the NPC can execute), and which raw materials must be mined, looted or obtained manually. Advisory only; assign tasks separately.",
+    title: "Plan how to get an item",
+    description: "Expand an item into a crafting tree from the companion's inventory: which recipe at each step, raw materials to gather, workstations, and steps only the player can do. Advisory; queue tasks yourself.",
     inputSchema: {
-      companionId: z.string().min(1),
       itemId: itemIdSchema,
-      count: z.number().int().min(1).max(4096).default(1),
-      maxDepth: z.number().int().min(0).max(8).default(5),
-      maxQueries: z.number().int().min(1).max(200).default(40),
+      count: z.number().int().min(1).max(100_000).default(1),
+      maxDepth: z.number().int().min(0).max(16).default(8),
+      maxQueries: z.number().int().min(1).max(1_000).default(200),
       useInventory: z.boolean().default(true),
     },
-    outputSchema: {
-      plan: z.object({
-        itemId: z.string(),
-        count: z.number(),
-        fingerprint: z.string().optional(),
-        root: z.unknown(),
-        rawMaterials: z.array(z.unknown()),
-        workstations: z.array(z.string()),
-        nonNpcSteps: z.array(z.unknown()),
-        queriesUsed: z.number(),
-        truncated: z.boolean(),
-      }),
+    annotations: READ_ONLY,
+  }, async ({ itemId, count, maxDepth, maxQueries, useInventory }) => handleTool(async () => {
+    touch();
+    const plan = await service.planAcquisition(itemId, count, { maxDepth, maxQueries, useInventory });
+    return success({ plan: plan as unknown as Record<string, unknown> });
+  }));
+
+  // -- Blueprints ------------------------------------------------------------
+
+  server.registerTool("mc_list_blueprints", {
+    title: "List blueprints",
+    description: "Everything you can build: built-in templates, blueprints the player imported, and schematic files on the game computer (Create schematics .nbt, Litematica .litematic, WorldEdit/Sponge .schem) and on this machine. Filter with query.",
+    inputSchema: { query: z.string().trim().max(120).default("") },
+    annotations: READ_ONLY,
+  }, async ({ query }) => handleTool(async () => {
+    touch();
+    return success(await blueprints.list(query) as unknown as Record<string, unknown>);
+  }));
+
+  server.registerTool("mc_inspect_blueprint", {
+    title: "Inspect a blueprint",
+    description: "Read a blueprint: size, block count, required materials, what the companion is still missing, and optionally one layer as a text map (layer=0 is the bottom).",
+    inputSchema: {
+      id: z.string().trim().min(1).max(600),
+      layer: z.number().int().min(0).max(512).optional(),
     },
     annotations: READ_ONLY,
-  }, async ({ companionId, itemId, count, maxDepth, maxQueries, useInventory }) => handleTool(async () => {
-    const plan = await requireRecipeQueries().planAcquisition(companionId, itemId, count, {
-      maxDepth,
-      maxQueries,
-      useInventory,
-    });
-    const raw = plan.rawMaterials.map((entry) => `${entry.itemId}×${entry.count}`).slice(0, 8).join("、");
-    return success({ plan: plan as unknown as Record<string, unknown> }, `获得 ${count} 个 ${itemId} 需要：${raw || "现有库存已足够"}${plan.truncated ? "（查询次数已用完，结果不完整）" : ""}。`);
-  }));
-
-  server.registerTool("mc_list_facilities", {
-    title: "List Agent facilities",
-    description: "List remembered homes, storage, farms, ranches, workstations, mines, builds, and other reusable world facilities.",
-    inputSchema: { worldId: z.string().trim().min(1).max(128).optional() },
-    outputSchema: { facilities: z.array(facilityRecordSchema) },
-    annotations: READ_ONLY,
-  }, async ({ worldId }) => handleTool(async () => {
-    const facilities = await control.listFacilities(worldId);
-    return success({ facilities }, `找到 ${facilities.length} 个已记录设施。`);
-  }));
-
-  server.registerTool("mc_register_facility", {
-    title: "Register Agent facility",
-    description: "Register a reusable in-world facility after it has been observed or built. Do not include local file paths, keys, logs, or screenshots.",
-    inputSchema: facilityRecordSchema.omit({ id: true, createdAt: true, updatedAt: true, lastUsedAt: true }).extend({
-      id: z.string().uuid().optional(),
-    }).shape,
-    outputSchema: { facility: facilityRecordSchema },
-    annotations: MUTATING,
-  }, async (input) => handleTool(async () => {
-    const facility = await control.registerFacility(input);
-    return success({ facility }, `设施已记录：${facility.name}。`);
-  }));
-
-  function requireAutonomy() {
-    if (!control.getAutonomySettings || !control.updateAutonomySettings) {
-      throw new ControlError({ code: "AUTONOMY_UNSUPPORTED", message: "当前控制服务不支持自主游玩设置", statusCode: 409 });
+  }, async ({ id, layer }) => handleTool(async () => {
+    touch();
+    const plan = await blueprints.load(id);
+    let snapshot: WorldSnapshot | null = null;
+    try {
+      snapshot = service.snapshot();
+    } catch {
+      snapshot = null;
     }
-    return { get: control.getAutonomySettings.bind(control), update: control.updateAutonomySettings.bind(control) };
-  }
-
-  server.registerTool("mc_get_autonomy", {
-    title: "Get autonomous-play settings",
-    description: "Read the standing long-term objective and whether the companion plays on its own when idle (enabled) and re-plans after a failed task (wakeOnFailure).",
-    outputSchema: { settings: autonomySettingsSchema },
-    annotations: READ_ONLY,
-  }, async () => handleTool(async () => {
-    const settings = await requireAutonomy().get();
-    return success({ settings });
+    return success({
+      id,
+      name: plan.name,
+      format: plan.source,
+      size: plan.size,
+      blockCount: plan.blocks.length,
+      requiredItems: plan.requiredItems,
+      missing: missingMaterials(plan, snapshot),
+      ...(layer === undefined ? {} : { layer: layerMap(plan, layer) }),
+    });
   }));
 
-  server.registerTool("mc_set_autonomy", {
-    title: "Set autonomous-play settings",
-    description: "Change the standing long-term objective or switch autonomous play on/off when the player asks (for example '以后你自己玩，目标是打败末影龙'). With enabled=true the control service wakes the AI to choose the next step whenever the companion has been idle for idleSeconds; wakeOnFailure wakes it once per failed task to fix the cause.",
-    inputSchema: autonomySettingsDraftSchema.shape,
-    outputSchema: { settings: autonomySettingsSchema },
+  server.registerTool("mc_build", {
+    title: "Build a blueprint",
+    description: "Start building a blueprint (id from mc_list_blueprints). at = the corner (minimum x/y/z) where it goes; omit to build next to the companion. With at, y snaps to the ground unless exactY=true. materials: where blocks come from (auto = inventory, home chests and nearby; preferredBlockId swaps the main block). Returns a task; follow it with mc_task.",
+    inputSchema: {
+      id: z.string().trim().min(1).max(600),
+      at: vec3Schema.optional(),
+      exactY: z.boolean().default(false),
+      requestedBy: z.string().trim().min(1).max(64).optional(),
+      priority: z.number().int().min(0).max(100).optional(),
+      materials: buildMaterialPreferenceSchema.optional(),
+    },
     annotations: MUTATING,
-  }, async (input) => handleTool(async () => {
-    assertNoSensitiveData(input, "mc_set_autonomy arguments");
-    const settings = await requireAutonomy().update(input);
-    return success({ settings }, settings.enabled ? `自主游玩已开启：${settings.objective}` : "自主游玩已关闭。");
-  }));
-
-  server.registerTool("mc_control_companion", {
-    title: "Control in-world companion NPC",
-    description: "Summon the visible companion, recall it to its owner, or switch between following and staying in place.",
-    inputSchema: {
-      companionId: z.string().min(1),
-      action: companionActionSchema,
-    },
-    outputSchema: { companion: companionSchema },
-    annotations: MUTATING,
-  }, async ({ companionId, action }) => handleTool(async () => {
-    const companion = await control.controlCompanion(companionId, action);
-    return success({ companion }, `${companion.name} 已执行 NPC 控制动作：${action}。`);
-  }));
-
-  server.registerTool("mc_assign_task", {
-    title: "Assign Minecraft task",
-    description: "Queue a typed Minecraft task for one companion and return immediately. Acquire its controller lease first and observe the world before risky actions. The game keeps running independently. When another action depends on the result, call mc_wait_task with the returned task ID. spec.kind covers movement (follow, guard, move, explore, sleep, eat, fish, combat), items (gather, craft, smelt, provision-food, deliver, drop), storage and farming (store, retrieve, organize-storage, farm, ranch), modded machines (inspect-machine, machine-collect, machine-feed, me-request, logistics-stock, logistics-request), magic (inspect-magic, cast-spell), backpacks and equipment (inspect-backpack, backpack-store, backpack-take, inspect-equipment, equip-curio, unequip-curio), dragon, build and macro. New tasks wait behind the running one; set spec.priority=75 only when the player wants this done first (the running task pauses and resumes afterwards).",
-    inputSchema: {
-      companionId: z.string().min(1),
-      spec: taskSpecSchema,
-      owner: z.string().min(1).default("codex"),
-    },
-    outputSchema: { task: taskRecordSchema },
-    annotations: MUTATING,
-  }, async ({ companionId, spec, owner }) => handleTool(async () => {
-    const task = await control.assignTask(companionId, spec, owner);
-    return success({ task });
-  }));
-
-  server.registerTool("mc_get_task", {
-    title: "Get Minecraft task",
-    description: "Read the current status, progress, result, or structured error for a task.",
-    inputSchema: { taskId: z.string().uuid() },
-    outputSchema: { task: taskRecordSchema },
-    annotations: READ_ONLY,
-  }, async ({ taskId }) => handleTool(async () => {
-    const task = await control.getTask(taskId);
-    return success({ task });
-  }));
-
-  server.registerTool("mc_wait_task", {
-    title: "Wait for a Minecraft task result",
-    description: "Wait on the local executor for success, failure, or cancellation. Returns the current task and timedOut=true if still queued, running, or paused at the deadline. The game task keeps running after timeout or cancellation of the MCP request. Use only if an action depends on the outcome.",
-    inputSchema: {
-      taskId: z.string().uuid(),
-      waitSeconds: z.number().int().min(1).max(MAX_TASK_WAIT_SECONDS).default(10),
-    },
-    outputSchema: { task: taskRecordSchema, timedOut: z.boolean() },
-    annotations: READ_ONLY,
-  }, async ({ taskId, waitSeconds }, { signal }) => handleTool(async () => {
-    const task = await control.waitForTask(taskId, waitSeconds, signal);
-    return success({ task, timedOut: !isTerminalTask(task) });
-  }));
-
-  server.registerTool("mc_retry_task", {
-    title: "Retry a recoverable Minecraft task",
-    description: "Resume a failed task with error.retryable=true using its existing task ID and game checkpoint when available. Resolve the cause first and use the same owner as the original task.",
-    inputSchema: {
-      taskId: z.string().uuid(),
-      owner: z.string().min(1).default("codex"),
-    },
-    outputSchema: { task: taskRecordSchema },
-    annotations: { ...MUTATING, idempotentHint: true },
-  }, async ({ taskId, owner }) => handleTool(async () => {
-    const task = await control.retryTask(taskId, owner);
-    return success({ task });
-  }));
-
-  server.registerTool("mc_cancel_task", {
-    title: "Cancel Minecraft task",
-    description: "Cancel one queued or running task without disconnecting the companion.",
-    inputSchema: {
-      taskId: z.string().uuid(),
-      reason: z.string().min(1).max(200).default("Codex 取消任务"),
-    },
-    outputSchema: { task: taskRecordSchema },
-    annotations: DESTRUCTIVE,
-  }, async ({ taskId, reason }) => handleTool(async () => {
-    const task = await control.cancelTask(taskId, reason);
-    return success({ task }, `任务 ${task.id} 已取消。`);
-  }));
-
-  server.registerTool("mc_preview_build", {
-    title: "Preview Minecraft build",
-    description: "Create an unconfirmed build preview from normalized blocks and calculate its bounds and material list. This does not place blocks.",
-    inputSchema: {
-      name: z.string().min(1).max(120),
-      source: buildSourceSchema,
-      origin: vec3Schema,
-      blocks: z.array(buildBlockSchema).min(1).max(250_000),
-    },
-    outputSchema: { plan: buildPlanSchema },
-    annotations: { ...READ_ONLY, idempotentHint: false },
-  }, async ({ name, source, origin, blocks }) => handleTool(async () => {
-    const plan = await control.previewBuild({ name, source, origin, blocks });
-    return success({ plan }, `已生成建筑预览 ${plan.name}，共 ${plan.blocks.length} 方块，尚未确认。`);
-  }));
-
-  server.registerTool("mc_import_build", {
-    title: "Import Minecraft build file",
-    description: "Parse uploaded JSON, Sponge .schem, Litematica .litematic, or PNG bytes into an unconfirmed build preview. MCP callers must use dataBase64; local file paths are deliberately unavailable.",
-    inputSchema: buildImportRequestSchema.omit({ filePath: true }).shape,
-    outputSchema: { plan: buildPlanSchema },
-    annotations: { ...READ_ONLY, idempotentHint: false },
-  }, async (request) => handleTool(async () => {
-    const plan = await control.importBuild(request);
-    return success({ plan }, `Imported ${plan.name}: ${plan.blocks.length} blocks; confirmation is still required.`);
-  }));
-
-  server.registerTool("mc_confirm_build", {
-    title: "Confirm Minecraft build",
-    description: "Confirm a previously reviewed build plan so it may be assigned. Confirmation alone does not start construction.",
-    inputSchema: { planId: z.string().uuid() },
-    outputSchema: { plan: buildPlanSchema },
-    annotations: MUTATING,
-  }, async ({ planId }) => handleTool(async () => {
-    const plan = await control.confirmBuild(planId);
-    return success({ plan }, `建筑计划 ${plan.name} 已确认，可以开始建造。`);
-  }));
-
-  server.registerTool("mc_acquire_control", {
-    title: "Acquire companion control",
-    description: "Acquire the single-writer controller lease for one companion. Do not force takeover unless the user explicitly asks.",
-    inputSchema: {
-      companionId: z.string().min(1),
-      owner: z.string().min(1).default("codex"),
-      force: z.boolean().default(false),
-    },
-    outputSchema: { companion: companionSchema },
-    annotations: MUTATING,
-  }, async ({ companionId, owner, force }) => handleTool(async () => {
-    const companion = await control.acquireLease(companionId, owner, force);
-    return success({ companion }, `${owner} 已取得 ${companion.name} 的控制权。`);
-  }));
-
-  server.registerTool("mc_release_control", {
-    title: "Release companion control",
-    description: "Release a companion's controller lease after completing or handing off work.",
-    inputSchema: {
-      companionId: z.string().min(1),
-      owner: z.string().min(1).default("codex"),
-    },
-    outputSchema: { companion: companionSchema },
-    annotations: { ...MUTATING, idempotentHint: true },
-  }, async ({ companionId, owner }) => handleTool(async () => {
-    const companion = await control.releaseLease(companionId, owner);
-    return success({ companion }, `${owner} 已释放 ${companion.name} 的控制权。`);
-  }));
-
-  server.registerTool("mc_emergency_stop", {
-    title: "Emergency stop Minecraft companions",
-    description: "Immediately cancel every queued/running task and stop all companions. Use for direct stop commands or unsafe conditions.",
-    inputSchema: { disconnect: z.boolean().default(false) },
-    outputSchema: { ok: z.boolean(), disconnected: z.boolean() },
-    annotations: DESTRUCTIVE,
-  }, async ({ disconnect }) => handleTool(async () => {
-    await control.emergencyStop(disconnect);
-    return success({ ok: true, disconnected: disconnect }, disconnect ? "所有角色已急停并断开。" : "所有角色已急停。 ");
+  }, async ({ id, at, exactY, requestedBy, priority, materials }) => handleTool(async () => {
+    touch();
+    const plan = await blueprints.load(id);
+    const player = requestedBy ?? service.companion()?.ownerName ?? "player";
+    let spec: TaskSpec;
+    if (at && exactY) {
+      const placed = service.buildPlans.placedCopy(plan.id, { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) });
+      spec = {
+        kind: "build",
+        planId: placed.id,
+        placement: "plan-origin",
+        requestedBy: player,
+        ...(priority === undefined ? {} : { priority }),
+        ...(materials ? { materialPreference: materials } : {}),
+      } as TaskSpec;
+    } else {
+      spec = {
+        kind: "build",
+        planId: plan.id,
+        placement: "companion",
+        ...(at ? { placementAnchor: { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) } } : {}),
+        requestedBy: player,
+        ...(priority === undefined ? {} : { priority }),
+        ...(materials ? { materialPreference: materials } : {}),
+      } as TaskSpec;
+    }
+    const task = service.assignTask(taskSpecSchema.parse(spec), "agent");
+    return success({ task, blueprint: { name: plan.name, size: plan.size, blockCount: plan.blocks.length } });
   }));
 
   return server;

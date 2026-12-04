@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import type { CompanionEvent } from "@mc/protocol";
-import { redactSensitiveData, redactSensitiveText } from "./skill-security.js";
+import { redactSensitiveData, redactSensitiveText } from "./security.js";
 
 export class CompanionEventBus {
   readonly #emitter = new EventEmitter();

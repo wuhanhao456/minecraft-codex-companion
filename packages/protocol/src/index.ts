@@ -1,12 +1,8 @@
 import { z } from "zod";
 
 export const PROTOCOL_VERSION = 1 as const;
-export const AGENT_PROTOCOL_VERSION = 2 as const;
-
 export const backendKindSchema = z.enum([
   "simulator",
-  "mineflayer",
-  "forge-1.20.1",
   "neoforge-1.21.1",
 ]);
 export type BackendKind = z.infer<typeof backendKindSchema>;
@@ -26,8 +22,6 @@ export const capabilitySchema = z.enum([
   "sleep",
   "build",
   "commands",
-  "dragon-care",
-  "multi-bot",
   "machines",
   "magic",
   "backpacks",
@@ -122,27 +116,6 @@ export const miningStateSchema = z.object({
 });
 export type MiningState = z.infer<typeof miningStateSchema>;
 
-export const dragonStateSchema = z.object({
-  modId: z.enum(["bookofdragons", "saintsdragons"]),
-  entityId: z.string().uuid(),
-  name: z.string().min(1),
-  mounted: z.boolean(),
-  playerMounted: z.boolean().optional(),
-  coRiding: z.boolean().optional(),
-  autopilot: z.boolean().optional(),
-  playerInputLocked: z.boolean().optional(),
-  controlMode: z.enum(["npc-autopilot", "player", "dragon-ai"]).optional(),
-  ownedByPlayer: z.boolean(),
-  flying: z.boolean(),
-  health: z.number().min(0).optional(),
-  maxHealth: z.number().positive().optional(),
-  saddled: z.boolean().optional(),
-  seatLocked: z.boolean().optional(),
-  playerRideReady: z.boolean().optional(),
-  sharedRideEnabled: z.boolean().optional(),
-});
-export type DragonState = z.infer<typeof dragonStateSchema>;
-
 export const observedFacilitySchema = z.object({
   type: z.enum([
     "home",
@@ -189,17 +162,6 @@ export const nearbyEntitySchema = z.object({
   disposition: z.enum(["owner", "ally", "neutral", "hostile", "unknown"]),
 });
 export type NearbyEntity = z.infer<typeof nearbyEntitySchema>;
-
-export const liveFixtureAckSchema = z.object({
-  sequence: z.number().int().nonnegative(),
-  suite: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-  mode: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-  // Normal entity display text remains capped at 120 characters. Registry
-  // matrix fixtures use this loopback-only acknowledgement field for a
-  // bounded list of complete resource locations.
-  status: z.string().max(2_048),
-});
-export type LiveFixtureAck = z.infer<typeof liveFixtureAckSchema>;
 
 export const MAX_MARKED_TARGETS = 16;
 
@@ -285,9 +247,7 @@ export const worldSnapshotSchema = z.object({
   taskSchedulerLifecycle: z.enum(["idle", "running", "downed"]).optional(),
   taskQueue: z.array(npcTaskQueueEntrySchema).max(128).optional(),
   miningState: miningStateSchema.optional(),
-  liveFixtureAck: liveFixtureAckSchema.optional(),
   homeState: homeStateSchema.optional(),
-  dragonState: dragonStateSchema.optional(),
   observedFacilities: z.array(observedFacilitySchema).max(64).optional(),
   // Targets the player marked with the companion key; newest last. Malformed
   // marks are dropped instead of rejecting the whole snapshot.
@@ -303,187 +263,6 @@ export const permissionProfileSchema = z.object({
   requireBuildConfirmation: z.boolean(),
 });
 export type PermissionProfile = z.infer<typeof permissionProfileSchema>;
-
-export const aiProviderKindSchema = z.enum([
-  "codex-cli",
-  "codex-api",
-  "claude-api",
-  "antigravity-mcp",
-  "hermes-agent",
-]);
-export type AiProviderKind = z.infer<typeof aiProviderKindSchema>;
-
-export const aiProviderStateSchema = z.enum([
-  "ready",
-  "unconfigured",
-  "error",
-  "external",
-]);
-export type AiProviderState = z.infer<typeof aiProviderStateSchema>;
-
-const aiProviderNameSchema = z.string().trim().min(1).max(80);
-const httpUrlSchema = z.string().url().refine(
-  (value) => value.startsWith("http://") || value.startsWith("https://"),
-  "Only HTTP(S) URLs are supported",
-);
-
-export const aiProviderDraftSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("codex-api"),
-    name: aiProviderNameSchema,
-    baseUrl: httpUrlSchema,
-    model: z.string().trim().min(1).max(200),
-    apiKey: z.string().trim().max(4096).optional(),
-  }),
-  z.object({
-    kind: z.literal("claude-api"),
-    name: aiProviderNameSchema,
-    baseUrl: httpUrlSchema,
-    model: z.string().trim().min(1).max(200),
-    apiKey: z.string().trim().max(4096).optional(),
-  }),
-  z.object({
-    kind: z.literal("antigravity-mcp"),
-    name: aiProviderNameSchema,
-    mcpUrl: httpUrlSchema,
-  }),
-  /**
-   * Nous Research Hermes Agent reached through its gateway API server
-   * (`API_SERVER_ENABLED=true`, default http://127.0.0.1:8642). Hermes is an
-   * external agent: it plays through this project's MCP server and is woken by
-   * forwarded Minecraft chat, so it is never the active Codex/Claude provider.
-   */
-  z.object({
-    kind: z.literal("hermes-agent"),
-    name: aiProviderNameSchema,
-    baseUrl: httpUrlSchema,
-    model: z.string().trim().min(1).max(200).optional(),
-    apiKey: z.string().trim().max(4096).optional(),
-  }),
-]);
-export type AiProviderDraft = z.infer<typeof aiProviderDraftSchema>;
-
-export const aiProviderProfileSchema = z.object({
-  id: z.string().min(1),
-  name: aiProviderNameSchema,
-  kind: aiProviderKindSchema,
-  active: z.boolean(),
-  builtIn: z.boolean(),
-  executable: z.boolean(),
-  hasApiKey: z.boolean(),
-  baseUrl: httpUrlSchema.nullable(),
-  model: z.string().nullable(),
-  mcpUrl: httpUrlSchema.nullable(),
-  state: aiProviderStateSchema,
-  stateMessage: z.string(),
-  lastTestedAt: z.string().datetime().nullable(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-});
-export type AiProviderProfile = z.infer<typeof aiProviderProfileSchema>;
-
-export const freeChatTargetSchema = z.enum([
-  "active-provider",
-  "multi-agent",
-  "antigravity-mcp",
-  "hermes-agent",
-  "dsh-agent",
-]);
-export type FreeChatTarget = z.infer<typeof freeChatTargetSchema>;
-
-/**
- * The public configuration is intentionally binary. `hybrid` is accepted only
- * by the draft parser below so older launcher/settings files migrate to the
- * smart planner without silently disabling their AI behavior.
- */
-export const chatActionModeSchema = z.enum(["stable", "smart"]);
-export type ChatActionMode = z.infer<typeof chatActionModeSchema>;
-
-export const DEFAULT_CHAT_ACTION_MODE: ChatActionMode = "stable";
-export const DEFAULT_CHAT_TOKEN_BUDGET = 512;
-export const MIN_CHAT_TOKEN_BUDGET = 128;
-export const MAX_CHAT_TOKEN_BUDGET = 4_096;
-
-const chatActionModeDraftSchema = z.preprocess(
-  (value) => value === "hybrid" ? "smart" : value,
-  chatActionModeSchema,
-);
-
-export const personaModeSchema = z.enum(["inherit", "custom"]);
-export type PersonaMode = z.infer<typeof personaModeSchema>;
-
-export const companionPersonaSettingsSchema = z.object({
-  mode: personaModeSchema,
-  displayName: z.string().trim().max(64),
-  personality: z.string().trim().max(1_200),
-  speakingStyle: z.string().trim().max(600),
-  memoryNotes: z.string().trim().max(2_000),
-});
-export type CompanionPersonaSettings = z.infer<typeof companionPersonaSettingsSchema>;
-
-export const DEFAULT_COMPANION_PERSONA_SETTINGS: CompanionPersonaSettings = {
-  mode: "inherit",
-  displayName: "",
-  personality: "",
-  speakingStyle: "",
-  memoryNotes: "",
-};
-
-export const chatSettingsDraftSchema = z.object({
-  freeChatEnabled: z.boolean(),
-  playerName: z.string().trim().min(1).max(64),
-  companionName: z.string().trim().min(1).max(64).optional(),
-  target: freeChatTargetSchema,
-  actionMode: chatActionModeDraftSchema.default(DEFAULT_CHAT_ACTION_MODE),
-  tokenBudget: z.number().int().min(MIN_CHAT_TOKEN_BUDGET).max(MAX_CHAT_TOKEN_BUDGET)
-    .default(DEFAULT_CHAT_TOKEN_BUDGET),
-  persona: companionPersonaSettingsSchema.default(DEFAULT_COMPANION_PERSONA_SETTINGS),
-});
-type NormalizedChatSettingsDraft = z.infer<typeof chatSettingsDraftSchema>;
-export type ChatSettingsDraft = Omit<NormalizedChatSettingsDraft, "actionMode" | "tokenBudget"> & {
-  actionMode?: ChatActionMode;
-  tokenBudget?: number;
-};
-
-export const chatSettingsSchema = z.object({
-  freeChatEnabled: z.boolean(),
-  playerName: z.string().trim().min(1).max(64),
-  companionName: z.string().trim().min(1).max(64),
-  target: freeChatTargetSchema,
-    actionMode: chatActionModeSchema.default(DEFAULT_CHAT_ACTION_MODE),
-  tokenBudget: z.number().int().min(MIN_CHAT_TOKEN_BUDGET).max(MAX_CHAT_TOKEN_BUDGET)
-    .default(DEFAULT_CHAT_TOKEN_BUDGET),
-  persona: companionPersonaSettingsSchema,
-  updatedAt: z.string().datetime(),
-});
-export type ChatSettings = z.infer<typeof chatSettingsSchema>;
-
-/**
- * Autonomous play: when free-chat AI is configured, the control service wakes
- * that AI to re-plan after a task fails and, when enabled, to pick its own next
- * step toward a standing objective while the companion is idle.
- */
-export const DEFAULT_AUTONOMY_OBJECTIVE =
-  "像普通生存玩家一样稳步发展：保证食物和安全，升级工具和装备，建设并扩充家园、农田和仓库，探索并推进游戏进度。";
-
-export const autonomySettingsSchema = z.object({
-  /** Idle autonomy: choose the next step toward `objective` when nothing is running. */
-  enabled: z.boolean().default(false),
-  objective: z.string().trim().min(1).max(500).default(DEFAULT_AUTONOMY_OBJECTIVE),
-  idleSeconds: z.number().int().min(20).max(3_600).default(90),
-  /** Wake the AI once per failed task so it can fix the cause or change approach. */
-  wakeOnFailure: z.boolean().default(true),
-  updatedAt: z.string().datetime(),
-});
-export type AutonomySettings = z.infer<typeof autonomySettingsSchema>;
-
-export const autonomySettingsDraftSchema = z.object({
-  enabled: z.boolean().optional(),
-  objective: z.string().trim().min(1).max(500).optional(),
-  idleSeconds: z.number().int().min(20).max(3_600).optional(),
-  wakeOnFailure: z.boolean().optional(),
-}).strict();
-export type AutonomySettingsDraft = z.infer<typeof autonomySettingsDraftSchema>;
 
 const playerReferenceSchema = z.string().trim().min(1).max(64);
 const resourceLocationSchema = z.string().trim().min(1).max(256).regex(
@@ -640,13 +419,6 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     ...taskBase,
-    kind: z.literal("dragon"),
-    action: z.enum(["observe", "feed", "heal", "tame", "follow", "stay", "mount", "share-ride", "dismount", "care-for-egg", "recall", "assist-combat", "land", "fly-to"]),
-    targetId: z.string().trim().max(128).optional(),
-    target: vec3Schema.optional(),
-  }),
-  z.object({
-    ...taskBase,
     kind: z.literal("inspect-machine"),
     position: vec3Schema.optional(),
     radius: z.number().int().min(1).max(16).default(8),
@@ -754,367 +526,9 @@ export const taskSpecSchema = z.discriminatedUnion("kind", [
     compoundPlacement: compoundPlacementSchema.optional(),
     materialPreference: buildMaterialPreferenceSchema.optional(),
   }),
-  z.object({
-    ...taskBase,
-    kind: z.literal("macro"),
-    skillId: z.string().trim().min(1).max(128),
-    arguments: z.record(z.string().max(64), z.unknown()).default({}),
-    placementAnchor: vec3Schema.optional(),
-    homeBounds: z.object({ min: vec3Schema, max: vec3Schema }).optional(),
-    sitePolicy: z.enum(["default", "outdoor", "home-compound"]).optional(),
-    compoundPlacement: compoundPlacementSchema.optional(),
-    materialMode: z.enum(["survival", "creative"]).optional(),
-    materialPreference: buildMaterialPreferenceSchema.optional(),
-  }),
 ]);
 export type TaskSpec = z.infer<typeof taskSpecSchema>;
 
-const boundedMetadataSchema = z.record(
-  z.string().trim().min(1).max(64),
-  z.unknown(),
-).refine((value) => Object.keys(value).length <= 64, "At most 64 metadata fields").default({});
-
-const workNodeIdSchema = z.string().regex(/^[a-z][a-z0-9._-]{0,63}$/u);
-const goalTitleSchema = z.string().trim().min(1).max(160);
-const boundedTextSchema = z.string().trim().min(1).max(500);
-
-export const agentProtocolVersionSchema = z.literal(AGENT_PROTOCOL_VERSION);
-export type AgentProtocolVersion = z.infer<typeof agentProtocolVersionSchema>;
-
-export const goalIntentSourceSchema = z.enum([
-  "t-chat",
-  "mcp",
-  "dashboard",
-  "automation",
-  "system",
-]);
-export type GoalIntentSource = z.infer<typeof goalIntentSourceSchema>;
-
-export const goalStatusSchema = z.enum([
-  "queued",
-  "planning",
-  "running",
-  "paused",
-  "succeeded",
-  "failed",
-  "cancelled",
-]);
-export type GoalStatus = z.infer<typeof goalStatusSchema>;
-
-export const goalSpecSchema = z.object({
-  title: goalTitleSchema,
-  objective: boundedTextSchema,
-  requestedBy: playerReferenceSchema,
-  source: goalIntentSourceSchema.default("t-chat"),
-  priority: z.number().int().min(0).max(1000).default(100),
-  mode: chatActionModeSchema.default(DEFAULT_CHAT_ACTION_MODE),
-  deliverTo: playerReferenceSchema.optional(),
-  constraints: z.array(z.string().trim().min(1).max(200)).max(32).default([]),
-  taskHints: z.array(taskSpecSchema).max(16).default([]),
-  metadata: boundedMetadataSchema,
-});
-export type GoalSpec = z.infer<typeof goalSpecSchema>;
-
-export const facilityTypeSchema = z.enum([
-  "home",
-  "storage",
-  "workstation",
-  "farm",
-  "ranch",
-  "mine",
-  "build",
-  "dragon-landing",
-  "portal",
-  "redstone",
-  "other",
-]);
-export type FacilityType = z.infer<typeof facilityTypeSchema>;
-
-export const facilityRecordSchema = z.object({
-  id: z.string().uuid(),
-  worldId: z.string().trim().min(1).max(128),
-  dimension: resourceLocationSchema,
-  type: facilityTypeSchema,
-  name: z.string().trim().min(1).max(120),
-  position: vec3Schema,
-  bounds: z.object({ min: vec3Schema, max: vec3Schema }).optional(),
-  tags: z.array(z.string().trim().min(1).max(64)).max(32).default([]),
-  owner: playerReferenceSchema.optional(),
-  sourceGoalId: z.string().uuid().optional(),
-  properties: boundedMetadataSchema,
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  lastUsedAt: z.string().datetime().nullable().default(null),
-});
-export type FacilityRecord = z.infer<typeof facilityRecordSchema>;
-
-export const knowledgeSourceSchema = z.enum([
-  "world-state",
-  "vanilla-registry",
-  "datapack",
-  "builtin",
-  "mod-adapter",
-  "skill",
-  "ai-suggestion",
-]);
-export type KnowledgeSource = z.infer<typeof knowledgeSourceSchema>;
-
-export const knowledgeTopicSchema = z.enum([
-  "crafting",
-  "smelting",
-  "mining",
-  "farming",
-  "ranching",
-  "food",
-  "combat",
-  "storage",
-  "building",
-  "redstone",
-  "dragon",
-  "travel",
-  "other",
-]);
-export type KnowledgeTopic = z.infer<typeof knowledgeTopicSchema>;
-
-export const knowledgeRecordSchema = z.object({
-  id: z.string().regex(/^[a-z0-9][a-z0-9._:-]{1,127}$/u),
-  version: z.string().trim().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/),
-  gameVersion: z.string().trim().min(1).max(32),
-  source: knowledgeSourceSchema,
-  topic: knowledgeTopicSchema,
-  inputs: z.array(resourceSelectorSchema).max(32).default([]),
-  outputs: z.array(resourceSelectorSchema).max(32).default([]),
-  tags: z.array(z.string().trim().min(1).max(64)).max(32).default([]),
-  summary: z.string().trim().min(1).max(500),
-  facts: boundedMetadataSchema,
-  confidence: z.enum(["authoritative", "observed", "inferred"]).default("authoritative"),
-  updatedAt: z.string().datetime(),
-});
-export type KnowledgeRecord = z.infer<typeof knowledgeRecordSchema>;
-
-export const resourceReservationSchema = z.object({
-  id: z.string().uuid(),
-  goalId: z.string().uuid(),
-  nodeId: workNodeIdSchema.optional(),
-  itemId: resourceSelectorSchema,
-  count: z.number().int().min(1).max(4096),
-  source: z.enum([
-    "npc-inventory",
-    "player",
-    "nearby-container",
-    "machine-output",
-    "me-network",
-    "home-storage",
-    "nearby-resource",
-    "expedition",
-    "crafted",
-  ]),
-  status: z.enum(["planned", "reserved", "consumed", "released", "failed"]).default("planned"),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-});
-export type ResourceReservation = z.infer<typeof resourceReservationSchema>;
-
-export const actionEvidenceSchema = z.object({
-  id: z.string().uuid(),
-  nodeId: workNodeIdSchema,
-  kind: z.enum([
-    "snapshot",
-    "item-transaction",
-    "block-state",
-    "entity-state",
-    "chat-delivery",
-    "task-result",
-    "fixture",
-    "manual",
-  ]),
-  at: z.string().datetime(),
-  summary: z.string().trim().min(1).max(500),
-  data: boundedMetadataSchema,
-  verified: z.boolean().default(false),
-});
-export type ActionEvidence = z.infer<typeof actionEvidenceSchema>;
-
-export const actionSpecSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("noop"), note: boundedTextSchema }).strict(),
-  z.object({ kind: z.literal("chat"), message: z.string().trim().min(1).max(220) }).strict(),
-  z.object({ kind: z.literal("control"), action: companionActionSchema }).strict(),
-  z.object({ kind: z.literal("task"), spec: taskSpecSchema }).strict(),
-  z.object({
-    kind: z.literal("skill"),
-    skillId: z.string().trim().min(1).max(128),
-    arguments: boundedMetadataSchema,
-    materialMode: z.enum(["survival", "creative"]).optional(),
-    materialPreference: buildMaterialPreferenceSchema.optional(),
-  }).strict(),
-  z.object({
-    kind: z.literal("query-knowledge"),
-    query: z.string().trim().min(1).max(240),
-    topics: z.array(knowledgeTopicSchema).max(16).default([]),
-  }).strict(),
-  z.object({
-    kind: z.literal("query-facilities"),
-    worldId: z.string().trim().min(1).max(128).optional(),
-    dimension: resourceLocationSchema.optional(),
-    type: facilityTypeSchema.optional(),
-    tags: z.array(z.string().trim().min(1).max(64)).max(16).default([]),
-    owner: playerReferenceSchema.optional(),
-    limit: z.number().int().min(1).max(64).default(16),
-  }).strict(),
-  z.object({
-    kind: z.literal("register-facility"),
-    facility: facilityRecordSchema.omit({ createdAt: true, updatedAt: true, lastUsedAt: true }),
-  }).strict(),
-  z.object({
-    kind: z.literal("verify"),
-    evidenceKind: actionEvidenceSchema.shape.kind,
-    expectation: z.string().trim().min(1).max(240),
-  }).strict(),
-]);
-export type ActionSpec = z.infer<typeof actionSpecSchema>;
-
-export const workNodeStatusSchema = z.enum([
-  "pending",
-  "ready",
-  "running",
-  "blocked",
-  "paused",
-  "succeeded",
-  "failed",
-  "skipped",
-]);
-export type WorkNodeStatus = z.infer<typeof workNodeStatusSchema>;
-
-export const workNodeSchema = z.object({
-  id: workNodeIdSchema,
-  label: z.string().trim().min(1).max(120),
-  action: actionSpecSchema,
-  dependsOn: z.array(workNodeIdSchema).max(32).default([]),
-  status: workNodeStatusSchema.default("pending"),
-  attempts: z.number().int().nonnegative().max(32).default(0),
-  progress: z.number().min(0).max(1).default(0),
-  checkpoint: boundedMetadataSchema,
-});
-export type WorkNode = z.infer<typeof workNodeSchema>;
-
-export const workGraphEdgeSchema = z.object({
-  from: workNodeIdSchema,
-  to: workNodeIdSchema,
-  condition: z.string().trim().min(1).max(160).optional(),
-});
-export type WorkGraphEdge = z.infer<typeof workGraphEdgeSchema>;
-
-export const workGraphStatusSchema = z.enum([
-  "draft",
-  "ready",
-  "running",
-  "paused",
-  "succeeded",
-  "failed",
-  "cancelled",
-]);
-export type WorkGraphStatus = z.infer<typeof workGraphStatusSchema>;
-
-export const workGraphSchema = z.object({
-  id: z.string().uuid(),
-  goalId: z.string().uuid(),
-  version: agentProtocolVersionSchema.default(AGENT_PROTOCOL_VERSION),
-  status: workGraphStatusSchema.default("draft"),
-  nodes: z.array(workNodeSchema).min(1).max(512),
-  edges: z.array(workGraphEdgeSchema).max(2048).default([]),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-}).superRefine((graph, context) => {
-  const ids = new Set<string>();
-  graph.nodes.forEach((node, index) => {
-    if (ids.has(node.id)) {
-      context.addIssue({ code: "custom", path: ["nodes", index, "id"], message: "Duplicate work node id" });
-    }
-    ids.add(node.id);
-  });
-  graph.nodes.forEach((node, index) => {
-    node.dependsOn.forEach((dependency, dependencyIndex) => {
-      if (!ids.has(dependency)) {
-        context.addIssue({
-          code: "custom",
-          path: ["nodes", index, "dependsOn", dependencyIndex],
-          message: "Unknown dependency node",
-        });
-      }
-    });
-  });
-  graph.edges.forEach((edge, index) => {
-    if (!ids.has(edge.from)) {
-      context.addIssue({ code: "custom", path: ["edges", index, "from"], message: "Unknown edge source" });
-    }
-    if (!ids.has(edge.to)) {
-      context.addIssue({ code: "custom", path: ["edges", index, "to"], message: "Unknown edge target" });
-    }
-    if (edge.from === edge.to) {
-      context.addIssue({ code: "custom", path: ["edges", index], message: "Self-referential edges are not useful" });
-    }
-  });
-});
-export type WorkGraph = z.infer<typeof workGraphSchema>;
-
-export const goalRecordSchema = z.object({
-  id: z.string().uuid(),
-  worldId: z.string().trim().min(1).max(128),
-  companionId: z.string().trim().min(1).max(128),
-  version: agentProtocolVersionSchema.default(AGENT_PROTOCOL_VERSION),
-  spec: goalSpecSchema,
-  status: goalStatusSchema,
-  activeWorkNodeId: workNodeIdSchema.nullable().default(null),
-  progress: z.number().min(0).max(1).default(0),
-  message: z.string().trim().max(500).default(""),
-  createdAt: z.string().datetime(),
-  plannedAt: z.string().datetime().nullable().default(null),
-  startedAt: z.string().datetime().nullable().default(null),
-  finishedAt: z.string().datetime().nullable().default(null),
-  error: z.object({
-    code: z.string().trim().min(1).max(80),
-    message: z.string().trim().min(1).max(500),
-    retryable: z.boolean(),
-    failedNodeId: workNodeIdSchema.optional(),
-    suggestedRecovery: z.string().trim().min(1).max(240).optional(),
-  }).nullable().default(null),
-});
-export type GoalRecord = z.infer<typeof goalRecordSchema>;
-
-export const skillParameterSchema = z.object({
-  name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,47}$/),
-  description: z.string().max(200).default(""),
-  type: z.enum(["string", "number", "integer", "boolean"]),
-  required: z.boolean().default(true),
-  defaultValue: z.unknown().optional(),
-  enumValues: z.array(z.union([z.string(), z.number(), z.boolean()])).max(64).optional(),
-  minimum: z.number().finite().optional(),
-  maximum: z.number().finite().optional(),
-});
-export type SkillParameter = z.infer<typeof skillParameterSchema>;
-
-export const declarativeSkillStepSchema = z.object({
-  label: z.string().trim().min(1).max(120),
-  whenMaterialMode: z.enum(["always", "survival", "creative"]).optional(),
-  task: z.record(z.string(), z.unknown()).refine(
-    (value) => typeof value.kind === "string" && value.kind !== "macro",
-    "Skill steps must contain a non-macro task kind",
-  ),
-});
-export type DeclarativeSkillStep = z.infer<typeof declarativeSkillStepSchema>;
-
-/** MCP tools a declarative skill may request. Keep this list Minecraft-only. */
-export const skillToolPermissionSchema = z.enum([
-  "mc_list_companions",
-  "mc_observe",
-  "mc_chat",
-  "mc_control_companion",
-  "mc_assign_task",
-  "mc_get_task",
-  "mc_cancel_task",
-  "mc_preview_build",
-]);
-export type SkillToolPermission = z.infer<typeof skillToolPermissionSchema>;
 
 export const skillSourceSchema = z.object({
   kind: z.enum(["built-in", "learned", "external"]).default("learned"),
@@ -1130,59 +544,6 @@ export const skillSourceSchema = z.object({
   }
 });
 export type SkillSource = z.infer<typeof skillSourceSchema>;
-
-export const skillPermissionManifestSchema = z.object({
-  tools: z.array(skillToolPermissionSchema).max(16).default(["mc_assign_task"]),
-  network: z.enum(["none", "local-only", "allowlist"]).default("none"),
-  allowedHosts: z.array(z.string().trim().min(1).max(253)).max(16).default([]),
-  fileAccess: z.literal("none").default("none"),
-  systemCommands: z.literal(false).default(false),
-}).superRefine((permissions, context) => {
-  if (permissions.network !== "allowlist" && permissions.allowedHosts.length > 0) {
-    context.addIssue({ code: "custom", message: "allowedHosts requires allowlist network mode" });
-  }
-});
-export type SkillPermissionManifest = z.infer<typeof skillPermissionManifestSchema>;
-
-export const skillManifestSchema = z.object({
-  version: z.string().trim().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).default("1.0.0"),
-  source: skillSourceSchema.default({ kind: "learned" }),
-  permissions: skillPermissionManifestSchema.default({
-    tools: ["mc_assign_task"],
-    network: "none",
-    allowedHosts: [],
-    fileAccess: "none",
-    systemCommands: false,
-  }),
-});
-export type SkillManifest = z.infer<typeof skillManifestSchema>;
-
-export const skillSecurityReviewSchema = z.object({
-  status: z.enum(["trusted", "pending", "approved", "rejected"]),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  reviewedAt: z.string().datetime().nullable(),
-  findings: z.array(z.string().max(240)).max(64),
-});
-export type SkillSecurityReview = z.infer<typeof skillSecurityReviewSchema>;
-
-export const declarativeSkillDraftSchema = z.object({
-  id: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,79}$/),
-  name: z.string().trim().min(1).max(120),
-  description: z.string().trim().min(1).max(500),
-  parameters: z.array(skillParameterSchema).max(32).default([]),
-  steps: z.array(declarativeSkillStepSchema).min(1).max(64),
-  manifest: skillManifestSchema.optional(),
-});
-export type DeclarativeSkillDraft = z.infer<typeof declarativeSkillDraftSchema>;
-
-export const declarativeSkillSchema = declarativeSkillDraftSchema.extend({
-  manifest: skillManifestSchema,
-  security: skillSecurityReviewSchema,
-  builtIn: z.boolean(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-});
-export type DeclarativeSkill = z.infer<typeof declarativeSkillSchema>;
 
 export const taskStatusSchema = z.enum([
   "queued",
@@ -1225,7 +586,6 @@ export const taskProgressDetailsSchema = z.object({
     "sleep",
     "explore",
     "combat",
-    "dragon",
     "build",
     "inspect-machine",
     "machine-collect",
@@ -1280,67 +640,61 @@ export const companionSchema = z.object({
   bridgeVersion: z.string().min(1).max(64).optional(),
   connected: z.boolean(),
   capabilities: z.array(capabilitySchema),
-  leaseOwner: z.string().nullable(),
   activeTaskId: z.string().uuid().nullable(),
   snapshot: worldSnapshotSchema,
-  embodiment: z.enum(["simulation", "remote-player", "in-world-npc"]).optional(),
+  embodiment: z.enum(["simulation", "in-world-npc"]).optional(),
   ownerName: z.string().min(1).nullable().optional(),
   entityUuid: z.string().uuid().nullable().optional(),
 });
 export type Companion = z.infer<typeof companionSchema>;
 
-const aiDecisionBase = {
-  reply: z.string().trim().min(1).max(220),
-  summary: z.string().trim().max(400).default(""),
-};
+// ---------------------------------------------------------------------------
+// The one companion's identity. The connected AI agent chooses it (name,
+// personality, look) through mc_set_profile; the player does not fill forms.
+// ---------------------------------------------------------------------------
 
-export const aiTaskDecisionTypeSchema = z.enum([
-  "chat",
-  "clarify",
-  "inspect",
-  "control",
-  "task",
-  "skill",
-  "retry-build",
-]);
-
-/** A model may propose one typed local action, never an arbitrary tool loop. */
-export const aiTaskDecisionSchema = z.discriminatedUnion("type", [
-  z.object({ ...aiDecisionBase, type: z.literal("chat") }).strict(),
-  z.object({ ...aiDecisionBase, type: z.literal("clarify") }).strict(),
-  z.object({
-    ...aiDecisionBase,
-    type: z.literal("inspect"),
-    scope: z.enum(["activity", "vitals", "inventory", "full"]),
-  }).strict(),
-  z.object({ ...aiDecisionBase, type: z.literal("control"), action: companionActionSchema }).strict(),
-  z.object({
-    ...aiDecisionBase,
-    type: z.literal("task"),
-    spec: taskSpecSchema,
-    replaceConflictingDelivery: z.boolean().optional(),
-  }).strict(),
-  z.object({
-    ...aiDecisionBase,
-    type: z.literal("skill"),
-    skillId: z.string().trim().min(1).max(128),
-    arguments: z.record(z.string().max(64), z.unknown()).default({}),
-    materialMode: z.enum(["survival", "creative"]).optional(),
-    materialPreference: buildMaterialPreferenceSchema.optional(),
-  }).strict(),
-  z.object({ ...aiDecisionBase, type: z.literal("retry-build") }).strict(),
-]);
-export type AiTaskDecision = z.infer<typeof aiTaskDecisionSchema>;
-
-export const aiTaskDecisionResultSchema = z.object({
-  ok: z.literal(true),
-  interactionId: z.string().trim().min(1).max(128),
-  decisionType: aiTaskDecisionTypeSchema,
-  goalId: z.string().uuid().optional(),
-  taskId: z.string().uuid().optional(),
-  reply: z.string().trim().min(1).max(220),
+export const companionProfileSchema = z.object({
+  name: z.string().trim().min(1).max(32),
+  /** Who the companion is and how it talks, written by the agent. */
+  persona: z.string().trim().max(1_000).default(""),
+  /** Model folder name under config/wayfellow/models; empty = default look. */
+  model: z.string().trim().max(128).default(""),
+  /** "agent" once an AI agent set it; "default" before that. */
+  setBy: z.enum(["default", "agent", "dashboard"]).default("default"),
+  updatedAt: z.string().datetime(),
 });
-export type AiTaskDecisionResult = z.infer<typeof aiTaskDecisionResultSchema>;
+export type CompanionProfile = z.infer<typeof companionProfileSchema>;
+
+export const companionProfileDraftSchema = z.object({
+  name: z.string().trim().min(1).max(32).optional(),
+  persona: z.string().trim().max(1_000).optional(),
+  model: z.string().trim().max(128).optional(),
+});
+export type CompanionProfileDraft = z.infer<typeof companionProfileDraftSchema>;
+
+/**
+ * Optional "wake" endpoint: an OpenAI-compatible chat completions URL that is
+ * called when the player talks in game, so an agent that is not already
+ * looping on mc_wait_events still answers. Works with Hermes' API server and
+ * any other OpenAI-compatible agent gateway. The key never leaves the server.
+ */
+export const wakeSettingsSchema = z.object({
+  enabled: z.boolean(),
+  url: z.string().max(512),
+  model: z.string().max(128),
+  hasApiKey: z.boolean(),
+  updatedAt: z.string().datetime().nullable(),
+});
+export type WakeSettings = z.infer<typeof wakeSettingsSchema>;
+
+export const wakeSettingsDraftSchema = z.object({
+  enabled: z.boolean().optional(),
+  url: z.string().trim().max(512).optional(),
+  model: z.string().trim().max(128).optional(),
+  /** Omit to keep the stored key; empty string removes it. */
+  apiKey: z.string().max(4_096).optional(),
+});
+export type WakeSettingsDraft = z.infer<typeof wakeSettingsDraftSchema>;
 
 const buildPropertiesSchema = z.record(
   z.string().trim().min(1).max(64),
@@ -1358,6 +712,7 @@ export const buildSourceSchema = z.enum([
   "json",
   "schem",
   "litematic",
+  "nbt",
   "pixel-art",
   "reference-image",
   "demo",
@@ -1376,6 +731,7 @@ export const buildImportSourceSchema = z.enum([
   "json",
   "schem",
   "litematic",
+  "nbt",
   "pixel-art",
   "reference-image",
 ]);
@@ -1724,7 +1080,52 @@ export const markEventMessageSchema = z.object({
 export type MarkEvent = z.infer<typeof markEventMessageSchema>;
 
 /** Features the control program announces right after a bridge registers. */
-export const BRIDGE_FEATURES = ["settings", "marks"] as const;
+export const BRIDGE_FEATURES = ["settings", "marks", "files"] as const;
+
+// ---------------------------------------------------------------------------
+// Files on the game computer. In remote mode the control program runs on
+// another machine, so blueprint files (Create / Litematica / WorldEdit
+// schematics) and companion models are listed and read through the bridge.
+// Paths are relative to the folder the client scanned and never absolute.
+// ---------------------------------------------------------------------------
+
+export const bridgeFileKindSchema = z.enum(["blueprints", "models"]);
+export type BridgeFileKind = z.infer<typeof bridgeFileKindSchema>;
+/** Largest file the client sends; larger schematics are listed but refused. */
+export const MAX_BRIDGE_FILE_BYTES = 8 * 1024 * 1024;
+/** Raw bytes per chunk (before base64), well below the bridge message limits. */
+export const BRIDGE_FILE_CHUNK_BYTES = 256 * 1024;
+
+export const bridgeFileEntrySchema = z.object({
+  /** Relative path with forward slashes, e.g. "create/windmill.nbt". */
+  path: z.string().min(1).max(512),
+  /** Which game folder it came from: "schematics", "worldedit" or "models". */
+  root: z.string().min(1).max(32),
+  size: z.number().int().nonnegative(),
+  modifiedAt: z.string().datetime().optional(),
+});
+export type BridgeFileEntry = z.infer<typeof bridgeFileEntrySchema>;
+
+export const fileListResultMessageSchema = z.object({
+  type: z.literal("file-list-result"),
+  companionId: z.string(),
+  requestId: z.string().min(1).max(64),
+  ok: z.boolean(),
+  files: z.array(bridgeFileEntrySchema).max(2_000).default([]),
+  message: z.string().max(500).optional(),
+});
+
+export const fileChunkMessageSchema = z.object({
+  type: z.literal("file-chunk"),
+  companionId: z.string(),
+  requestId: z.string().min(1).max(64),
+  ok: z.boolean(),
+  index: z.number().int().min(0).default(0),
+  total: z.number().int().min(0).default(0),
+  size: z.number().int().nonnegative().optional(),
+  data: z.string().max(BRIDGE_FILE_CHUNK_BYTES * 2).optional(),
+  message: z.string().max(500).optional(),
+});
 
 export const bridgeHelloSchema = z.object({
   type: z.literal("hello"),
@@ -1732,7 +1133,7 @@ export const bridgeHelloSchema = z.object({
   token: z.string().min(16),
   /** Optional features the bridge understands; the control program answers with the ones it supports. */
   features: z.array(z.string().max(32)).max(16).optional(),
-  companion: companionSchema.omit({ connected: true, leaseOwner: true, activeTaskId: true }),
+  companion: companionSchema.omit({ connected: true, activeTaskId: true }),
 });
 
 export const bridgeMessageSchema = z.discriminatedUnion("type", [
@@ -1772,232 +1173,10 @@ export const bridgeMessageSchema = z.discriminatedUnion("type", [
   recipeQueryResultMessageSchema,
   settingsRequestMessageSchema,
   markEventMessageSchema,
+  fileListResultMessageSchema,
+  fileChunkMessageSchema,
 ]);
 export type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
-
-export const liveFixtureRequestSchema = z.discriminatedUnion("suite", [
-  z.object({
-    suite: z.literal("combat"),
-    mode: z.enum(["spawn-husk", "hit-owner", "cleanup", "set-normal", "set-peaceful"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("damage"),
-    mode: z.enum(["owner-melee", "owner-projectile", "environment", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("dragon"),
-    mode: z.enum([
-      "spawn-book",
-      "spawn-saints",
-      "move-book-far",
-      "move-saints-far",
-      "raise-book",
-      "raise-saints",
-      "set-book-wander",
-      "set-saints-wander",
-      "spawn-combat-target",
-      "arm-combat-target",
-      "prepare-book-feed",
-      "inspect-book-needs",
-      "inspect-book-tame",
-      "drop-book-food",
-      "co-ride-book",
-      "co-ride-saints",
-      "dismount-all",
-      "inspect-book",
-      "inspect-saints",
-      "stage-obstacle-book",
-      "stage-obstacle-saints",
-      "clear-obstacle",
-      "cleanup-combat",
-      "cleanup",
-      "set-creative",
-      "set-survival",
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("dragon-care"),
-    mode: z.enum([
-      "setup-book",
-      "setup-saints",
-      "stage-feed",
-      "inspect-feed",
-      "stage-heal",
-      "inspect-heal",
-      "stage-tame",
-      "inspect-tame",
-      "stage-egg",
-      "inspect-egg",
-      "cleanup",
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("follow"),
-    mode: z.enum([
-      "setup",
-      "move-ground",
-      "inspect-ground",
-      "take-off",
-      "inspect-air",
-      "land",
-      "inspect-land",
-      "far-recall",
-      "inspect-recall",
-      "cleanup",
-      "reset-survival",
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("life-skill"),
-    mode: z.enum(["fishing", "sleep", "bed-chain", "bed-cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("farm-patch"),
-    mode: z.enum(["create-3x3", "mature-existing-wheat"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("ranch"),
-    mode: z.enum(["setup-establish", "arm-chat-establish", "supply-breed", "setup-cull", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("food-delivery"),
-    mode: z.enum(["setup-player", "inspect-player", "setup-home", "inspect-home", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("food-survival"),
-    mode: z.enum([
-      "setup",
-      "setup-16",
-      "inspect",
-      "arm-guard",
-      "release-guard",
-      "checkpoint",
-      "verify-restart",
-      "recover-cleanup",
-      "cleanup",
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("storage"),
-    mode: z.enum([
-      "setup-retrieve",
-      "inspect-retrieve",
-      "setup-organize",
-      "inspect-organize",
-      "setup-expand",
-      "inspect-expand",
-      "setup-craft-expand",
-      "inspect-craft-expand",
-      "setup-restart",
-      "inspect-restart",
-      "cleanup",
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("no-cheat-expedition"),
-    mode: z.enum(["setup", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("food-reserve-audit"),
-    mode: z.literal("inspect"),
-  }).strict(),
-  z.object({
-    suite: z.literal("npc-recovery"),
-    mode: z.enum(["setup", "down", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("client-recovery"),
-    mode: z.literal("respawn"),
-  }).strict(),
-  z.object({
-    suite: z.literal("build-palette"),
-    mode: z.union([
-      z.enum(["setup-mixed", "inspect-mixed", "setup-chain", "inspect-chain", "cleanup", "catalog"]),
-      z.string().regex(/^(?:catalog|setup-family|inspect-family)-\d{1,4}$/u),
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("build-material-chain"),
-    mode: z.enum(["setup", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("build-resume"),
-    mode: z.enum(["setup", "inspect-failed", "release", "inspect-complete", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("natural-tree"),
-    mode: z.enum(["setup", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("player-state"),
-    mode: z.enum(["setup", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("eating-action"),
-    mode: z.enum(["setup-rotten", "setup-melon", "setup-full", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("fishing-action"),
-    mode: z.enum(["setup", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("farm-action"),
-    mode: z.enum(["setup-work", "setup-empty", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("guard-resume"),
-    mode: z.enum(["setup", "arm", "release", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("craft-chain"),
-    mode: z.enum(["setup", "inspect", "checkpoint", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("resource-priority"),
-    mode: z.enum([
-      "setup", "setup-fishing", "setup-torches", "inspect", "inspect-craft", "cleanup",
-    ]),
-  }).strict(),
-  z.object({
-    suite: z.literal("bed-sleep"),
-    mode: z.enum(["setup", "inspect", "prepare-night", "wake-day", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("deep-mining"),
-    mode: z.enum(["setup", "inspect", "cleanup"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("save-and-quit"),
-    mode: z.literal("arm"),
-  }).strict(),
-  z.object({
-    suite: z.literal("view-npc"),
-    mode: z.enum(["npc", "fishing", "sleep"]),
-  }).strict(),
-  z.object({
-    suite: z.literal("drop-to-npc"),
-    mode: z.literal("drop"),
-    itemId: resourceLocationSchema,
-    count: z.number().int().min(1).max(64),
-  }).strict(),
-  z.object({
-    suite: z.literal("npc-state"),
-    mode: z.literal("set"),
-    food: z.number().int().min(0).max(20),
-    saturation: z.number().min(0).max(20),
-    health: z.number().min(1).max(20),
-  }).strict(),
-]).superRefine((fixture, context) => {
-  if (fixture.suite === "npc-state" && fixture.saturation > fixture.food) {
-    context.addIssue({
-      code: "custom",
-      path: ["saturation"],
-      message: "NPC saturation cannot exceed its food level",
-    });
-  }
-});
-export type LiveFixtureRequest = z.infer<typeof liveFixtureRequestSchema>;
-export type LiveFixtureBridgeCommand = { type: "live-fixture" } & LiveFixtureRequest;
 
 export type BridgeCommand =
   | { type: "run-task"; task: TaskRecord; buildPlan?: BuildPlan }
@@ -2015,7 +1194,9 @@ export type BridgeCommand =
     message?: string;
     errors?: Record<string, string>;
   }
-  | LiveFixtureBridgeCommand;
+  | { type: "set-profile"; name?: string; model?: string }
+  | { type: "list-files"; requestId: string; kind: BridgeFileKind }
+  | { type: "read-file"; requestId: string; kind: BridgeFileKind; path: string };
 
 export function assertNever(value: never): never {
   throw new Error(`Unhandled value: ${JSON.stringify(value)}`);

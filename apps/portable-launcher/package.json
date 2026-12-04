@@ -1,9 +1,0 @@
-{
-  "name": "@mc/portable-launcher",
-  "version": "0.1.15",
-  "private": true,
-  "scripts": {
-    "start": "node src/launcher.cjs",
-    "test": "node --test test/*.test.cjs"
-  }
-}
