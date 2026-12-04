@@ -48,7 +48,7 @@ final class CraftRecipeSelectionPolicyTest {
     }
 
     @Test
-    void rejectsModRecipeEvenWhenItCopiesTheCanonicalIngredientCounts() {
+    void prefersOfficialVanillaRecipeOverModCopyEvenWhenModCopyIsReady() {
         var copied = candidate(
             "example:diamond_pickaxe_from_vanilla_counts",
             true,
@@ -58,8 +58,125 @@ final class CraftRecipeSelectionPolicyTest {
                 "minecraft:stick", "minecraft:stick"
             )
         );
-        assertFalse(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:diamond_pickaxe", copied));
-        assertEquals(-1, CraftRecipeSelectionPolicy.choose("minecraft:diamond_pickaxe", List.of(copied)));
+        var official = candidate(
+            "minecraft:diamond_pickaxe",
+            false,
+            false,
+            slots(
+                "minecraft:diamond", "minecraft:diamond", "minecraft:diamond",
+                "minecraft:stick", "minecraft:stick"
+            )
+        );
+        assertTrue(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:diamond_pickaxe", copied));
+        assertEquals(0, CraftRecipeSelectionPolicy.choose("minecraft:diamond_pickaxe", List.of(copied)));
+        assertEquals(1, CraftRecipeSelectionPolicy.choose("minecraft:diamond_pickaxe", List.of(copied, official)));
+    }
+
+    @Test
+    void acceptsExpandedModdedPlanksAndQuarkRewrittenVanillaIds() {
+        List<String> expandedPlanks = concat(
+            List.of(ALL_PLANKS),
+            List.of(List.of(
+                "createdieselgenerators:chip_wood_block",
+                "block_factorys_bosses:big_oak_planks",
+                "deep_aether:roseroot_planks"
+            ))
+        ).stream().flatMap(List::stream).toList();
+
+        var woodenPickaxe = candidate(
+            "minecraft:wooden_pickaxe",
+            true,
+            false,
+            concat(repeated(3, expandedPlanks), slots("minecraft:stick", "minecraft:stick"))
+        );
+        assertTrue(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:wooden_pickaxe", woodenPickaxe));
+        assertTrue(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:wooden_pickaxe", woodenPickaxe));
+        assertEquals(0, CraftRecipeSelectionPolicy.choose("minecraft:wooden_pickaxe", List.of(woodenPickaxe)));
+
+        var craftingTable = candidate(
+            "minecraft:crafting_table",
+            true,
+            true,
+            repeated(4, expandedPlanks)
+        );
+        assertTrue(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:crafting_table", craftingTable));
+        assertTrue(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:crafting_table", craftingTable));
+        assertEquals(0, CraftRecipeSelectionPolicy.choose("minecraft:crafting_table", List.of(craftingTable)));
+
+        List<String> expandedStone = List.of(
+            "minecraft:cobblestone", "minecraft:cobbled_deepslate", "minecraft:blackstone",
+            "minecraft:flint", "deep_aether:holystone"
+        );
+        var quarkStonePickaxe = candidate(
+            "quark:tweaks/crafting/utility/better_stone_tools/stone_pickaxe",
+            false,
+            false,
+            concat(repeated(3, expandedStone), slots("minecraft:stick", "minecraft:stick"))
+        );
+        var nonCanonicalModAlternative = candidate(
+            "example:weird_stone_pickaxe",
+            true,
+            true,
+            slots("minecraft:iron_nugget", "minecraft:stick")
+        );
+        assertTrue(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:stone_pickaxe", quarkStonePickaxe));
+        assertFalse(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:stone_pickaxe", nonCanonicalModAlternative));
+        assertEquals(0, CraftRecipeSelectionPolicy.choose(
+            "minecraft:stone_pickaxe",
+            List.of(quarkStonePickaxe, nonCanonicalModAlternative)
+        ));
+    }
+
+    @Test
+    void allowsModpackCustomRecipesWhilePreservingSafetyInvariants() {
+        var modCustomPick = candidate(
+            "modpack:custom_wooden_pickaxe",
+            true,
+            false,
+            slots("mod:bark", "mod:bark", "minecraft:stick")
+        );
+        assertFalse(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:wooden_pickaxe", modCustomPick));
+        assertTrue(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:wooden_pickaxe", modCustomPick));
+        assertEquals(0, CraftRecipeSelectionPolicy.choose("minecraft:wooden_pickaxe", List.of(modCustomPick)));
+
+        var modTrident = candidate(
+            "modpack:craft_trident",
+            false,
+            false,
+            slots("minecraft:prismarine_shard", "minecraft:diamond", "minecraft:stick")
+        );
+        assertFalse(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:trident", modTrident));
+        assertTrue(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:trident", modTrident));
+        assertEquals(0, CraftRecipeSelectionPolicy.choose("minecraft:trident", List.of(modTrident)));
+
+        // Exact one-to-one slot matching: overlapping slot + extra garbage slot must not match canonical signature.
+        var overlappingFake = candidate(
+            "minecraft:wooden_pickaxe",
+            true,
+            false,
+            List.of(
+                List.of("minecraft:oak_planks", "minecraft:stick"),
+                List.of("minecraft:oak_planks"),
+                List.of("minecraft:oak_planks"),
+                List.of("minecraft:stick"),
+                List.of("minecraft:dirt")
+            )
+        );
+        assertFalse(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe("minecraft:wooden_pickaxe", overlappingFake));
+
+        // Empty-ingredient / special recipes and direct self-consuming recipes remain rejected.
+        var emptyRecipe = candidate("modpack:free_pickaxe", true, true, List.of());
+        assertFalse(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:wooden_pickaxe", emptyRecipe));
+        assertEquals(-1, CraftRecipeSelectionPolicy.choose("minecraft:wooden_pickaxe", List.of(emptyRecipe)));
+
+        var selfConsuming = candidate(
+            "modpack:repair_pickaxe",
+            true,
+            true,
+            slots("minecraft:iron_pickaxe", "minecraft:iron_ingot")
+        );
+        assertFalse(CraftRecipeSelectionPolicy.candidateAllowed("minecraft:iron_pickaxe", selfConsuming));
+        assertEquals(-1, CraftRecipeSelectionPolicy.choose("minecraft:iron_pickaxe", List.of(selfConsuming)));
     }
 
     @Test
@@ -92,7 +209,7 @@ final class CraftRecipeSelectionPolicyTest {
     }
 
     @Test
-    void validatesAllCraftableVanillaArmorFamiliesAndRejectsSmithingOrLootArmor() {
+    void validatesAllCraftableVanillaArmorFamiliesAndNonCanonicalTargets() {
         Map<String, Integer> armorCounts = Map.of(
             "helmet", 5,
             "chestplate", 8,
@@ -122,7 +239,6 @@ final class CraftRecipeSelectionPolicyTest {
             "minecraft:netherite_pickaxe",
             "minecraft:trident"
         )) {
-            assertTrue(CraftRecipeSelectionPolicy.isStrictVanillaTarget(itemId), itemId);
             assertFalse(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe(
                 itemId,
                 candidate(itemId, true, true, slots("minecraft:iron_ingot"))
@@ -311,14 +427,12 @@ final class CraftRecipeSelectionPolicyTest {
             candidate("zmod:widget", false, false, slots("minecraft:iron_ingot")),
             candidate("amod:widget", true, true, slots("minecraft:copper_ingot", "minecraft:stick"))
         );
-        assertFalse(CraftRecipeSelectionPolicy.isStrictVanillaTarget("example:widget"));
         assertEquals(1, CraftRecipeSelectionPolicy.choose("example:widget", candidates));
         assertEquals(-1, CraftRecipeSelectionPolicy.choose("example:widget", List.of()));
     }
 
     private void assertCanonical(String itemId, List<List<String>> ingredients) {
         CraftRecipeSelectionPolicy.Candidate official = candidate(itemId, false, false, ingredients);
-        assertTrue(CraftRecipeSelectionPolicy.isStrictVanillaTarget(itemId), itemId);
         assertTrue(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe(itemId, official), itemId);
         assertTrue(CraftRecipeSelectionPolicy.candidateAllowed(itemId, official), itemId);
         assertEquals(0, CraftRecipeSelectionPolicy.choose(itemId, List.of(official)), itemId);
@@ -329,7 +443,10 @@ final class CraftRecipeSelectionPolicyTest {
             true,
             ingredients
         );
-        assertFalse(CraftRecipeSelectionPolicy.candidateAllowed(itemId, modCopy), itemId);
+        assertTrue(CraftRecipeSelectionPolicy.isCanonicalVanillaRecipe(itemId, modCopy), itemId);
+        assertTrue(CraftRecipeSelectionPolicy.candidateAllowed(itemId, modCopy), itemId);
+        assertEquals(0, CraftRecipeSelectionPolicy.choose(itemId, List.of(modCopy)), itemId);
+        assertEquals(1, CraftRecipeSelectionPolicy.choose(itemId, List.of(modCopy, official)), itemId);
     }
 
     private static CraftRecipeSelectionPolicy.Candidate candidate(
