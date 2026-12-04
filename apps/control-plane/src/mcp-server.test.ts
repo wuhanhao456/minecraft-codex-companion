@@ -142,6 +142,18 @@ describe("Minecraft MCP server", () => {
     expect(empty.structuredContent).toMatchObject({ events: [], timedOut: true });
   });
 
+  it("recovers an agent cursor across a control-program restart", async () => {
+    const { client, service } = await setup();
+    service.recordIncomingChat({ companionId: "wayfellow", sender: "Player", message: "第一句" });
+    const kept = (await call(client, "mc_wait_events", { waitSeconds: 0 })).structuredContent?.cursor as number;
+    // A fresh process numbers its events above anything the old one handed out.
+    const restarted = new ControlService();
+    expect(restarted.inboxSequence()).toBeGreaterThanOrEqual(kept);
+    // A cursor from the future (clock moved back) falls back to recent events.
+    const stale = await call(client, "mc_wait_events", { cursor: service.inboxSequence() + 1_000_000, waitSeconds: 0 });
+    expect(stale.structuredContent?.events).toEqual(expect.arrayContaining([expect.objectContaining({ text: "第一句" })]));
+  });
+
   it("speaks, queues tasks and stops", async () => {
     const { client, backend } = await setup();
     await call(client, "mc_say", { message: "来了" });

@@ -140,7 +140,12 @@ export class ControlService {
   readonly #taskJournal: TaskJournal;
   readonly #inbox: InboxItem[] = [];
   readonly #playerMessageListeners = new Set<(item: InboxItem) => void>();
-  #inboxSequence = 0;
+  /**
+   * Starts at the wall clock (ms) so every restart begins above any cursor an
+   * agent kept from the previous process; otherwise it would wait for events
+   * the new process numbers below its old cursor.
+   */
+  #inboxSequence = Date.now();
   #agentSpeechCount = 0;
   #agent: AgentActivity = { lastSeenAt: null, client: null };
 

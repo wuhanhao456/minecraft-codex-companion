@@ -184,7 +184,10 @@ export function createMinecraftMcpServer({ service, blueprints, onActivity }: Mc
     annotations: READ_ONLY,
   }, async ({ cursor, waitSeconds }, { signal }) => handleTool(async () => {
     touch();
-    const after = cursor ?? Math.max(0, service.inboxSequence() - 20);
+    const current = service.inboxSequence();
+    // A cursor ahead of this process (the clock went back across a restart)
+    // is stale: start from the recent events instead of waiting forever.
+    const after = cursor === undefined || cursor > current ? Math.max(0, current - 20) : cursor;
     const events = await service.waitEvents(after, waitSeconds, signal);
     const next = events.at(-1)?.sequence ?? Math.max(after, service.inboxSequence());
     return success({ events, cursor: next, timedOut: events.length === 0 });
