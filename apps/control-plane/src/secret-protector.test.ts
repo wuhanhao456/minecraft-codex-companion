@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   LocalFileSecretProtector,
-  WindowsDpapiSecretProtector,
   createPlatformSecretProtector,
 } from "./secret-protector.js";
 
@@ -59,8 +58,7 @@ describe("LocalFileSecretProtector", () => {
 });
 
 describe("createPlatformSecretProtector", () => {
-  it("uses DPAPI on Windows and the local key file elsewhere", () => {
-    expect(createPlatformSecretProtector({ stateDirectory: "state", platform: "win32" })).toBeInstanceOf(WindowsDpapiSecretProtector);
-    expect(createPlatformSecretProtector({ stateDirectory: "state", platform: "linux" })).toBeInstanceOf(LocalFileSecretProtector);
+  it("uses the local key file on every platform", () => {
+    expect(createPlatformSecretProtector({ stateDirectory: "state" })).toBeInstanceOf(LocalFileSecretProtector);
   });
 });

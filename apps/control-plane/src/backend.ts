@@ -3,6 +3,8 @@ import type {
   Capability,
   CompanionAction,
   Companion,
+  BridgeFileEntry,
+  BridgeFileKind,
   RecipeQuery,
   RecipeQueryResult,
   TaskRecord,
@@ -45,4 +47,8 @@ export interface CompanionBackend {
   sendBridgeCommand?(command: BridgeCommand): Promise<void>;
   /** Recipe / item-source lookup answered by the game (server RecipeManager, loot tables, JEI/EMI). */
   queryRecipes?(query: RecipeQuery): Promise<RecipeQueryResult>;
+  /** Files on the game computer (blueprints, companion models), when the bridge supports it. */
+  supportsFiles?(): boolean;
+  listFiles?(kind: BridgeFileKind): Promise<BridgeFileEntry[]>;
+  readFile?(kind: BridgeFileKind, path: string): Promise<Buffer>;
 }

@@ -65,14 +65,6 @@ public final class NpcSnapshotFactory {
         snapshot.add("effects", effects(npc));
         snapshot.add("nearbyEntities", nearbyEntities(npc, owner, config));
         snapshot.addProperty("status", npc.status());
-        if (npc.liveFixtureSequence() > 0) {
-            JsonObject acknowledgement = new JsonObject();
-            acknowledgement.addProperty("sequence", npc.liveFixtureSequence());
-            acknowledgement.addProperty("suite", npc.liveFixtureSuite());
-            acknowledgement.addProperty("mode", npc.liveFixtureMode());
-            acknowledgement.addProperty("status", npc.liveFixtureStatus());
-            snapshot.add("liveFixtureAck", acknowledgement);
-        }
         snapshot.addProperty("npcEntityUuid", npc.getUUID().toString());
         snapshot.addProperty("npcDowned", npc.isDowned());
         snapshot.addProperty("stance", npc.stance().name().toLowerCase());
@@ -86,8 +78,6 @@ public final class NpcSnapshotFactory {
         JsonObject miningState = miningState(npc);
         if (miningState != null) snapshot.add("miningState", miningState);
         snapshot.add("homeState", homeState(owner));
-        JsonObject dragonState = dragonState(npc, owner);
-        if (dragonState != null) snapshot.add("dragonState", dragonState);
         snapshot.add("observedFacilities", observedFacilities(npc, config));
         return snapshot;
     }
@@ -136,49 +126,6 @@ public final class NpcSnapshotFactory {
             bounds.add("min", vector(home.bounds().min().getX(), home.bounds().min().getY(), home.bounds().min().getZ()));
             bounds.add("max", vector(home.bounds().max().getX(), home.bounds().max().getY(), home.bounds().max().getZ()));
             result.add("bounds", bounds);
-        }
-        return result;
-    }
-
-    private JsonObject dragonState(WayfellowNpcEntity npc, ServerPlayer owner) {
-        Entity dragon = npc.getVehicle();
-        boolean mounted = dragon != null;
-        if (dragon == null) {
-            UUID bound = npc.boundDragonUuid();
-            if (bound != null && npc.level().getServer() != null) {
-                for (net.minecraft.server.level.ServerLevel level : npc.level().getServer().getAllLevels()) {
-                    dragon = level.getEntity(bound);
-                    if (dragon != null) break;
-                }
-            }
-        }
-        if (dragon == null) return null;
-        DragonAdapter adapter = DragonAdapters.forEntity(dragon);
-        if (adapter == null) return null;
-        JsonObject result = new JsonObject();
-        result.addProperty("modId", adapter.modId());
-        result.addProperty("entityId", dragon.getUUID().toString());
-        result.addProperty("name", dragon.getDisplayName().getString());
-        result.addProperty("mounted", mounted);
-        result.addProperty("playerMounted", owner.getVehicle() == dragon);
-        result.addProperty("coRiding", mounted && owner.getVehicle() == dragon);
-        boolean autopilot = DragonAutopilotControl.isActive(dragon, owner);
-        result.addProperty("autopilot", autopilot);
-        result.addProperty("playerInputLocked", autopilot);
-        result.addProperty("controlMode", autopilot
-            ? "npc-autopilot"
-            : owner.getVehicle() == dragon ? "player" : "dragon-ai");
-        result.addProperty("ownedByPlayer", adapter.isOwnedBy(dragon, owner));
-        result.addProperty("flying", adapter.isFlying(dragon));
-        result.addProperty("saddled", adapter.isSaddled(dragon));
-        result.addProperty("seatLocked", adapter.isSeatLocked(dragon));
-        result.addProperty("playerRideReady", adapter.isPlayerRideReady(dragon, owner));
-        result.addProperty("sharedRideEnabled", adapter.isOwnedBy(dragon, owner)
-            && npc.boundDragonUuid() != null
-            && npc.boundDragonUuid().equals(dragon.getUUID()));
-        if (dragon instanceof LivingEntity living) {
-            result.addProperty("health", Math.max(0, living.getHealth()));
-            result.addProperty("maxHealth", living.getMaxHealth());
         }
         return result;
     }

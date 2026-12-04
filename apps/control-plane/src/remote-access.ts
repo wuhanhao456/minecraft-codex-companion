@@ -4,8 +4,8 @@
  * client stays on the player's own PC.
  *
  * The loopback listener on 127.0.0.1:PORT keeps working exactly as before and
- * stays unauthenticated, so Codex, Hermes, DSH and the stdio MCP running on the
- * same machine need no changes. Everything that arrives through the remote
+ * stays unauthenticated, so any AI agent running on the same machine connects
+ * to the MCP endpoint without a token. Everything that arrives through the remote
  * listener must present the remote access token, except the Minecraft bridge
  * WebSocket, which authenticates with the bridge token in its hello message.
  */
@@ -363,10 +363,10 @@ export function remoteConnectionGuide(options: {
     `   "serverUrl": "${wsScheme}://${host}:${options.port}/bridge",`,
     `   "token": "${options.bridgeToken}",`,
     "",
-    "2. 在游戏电脑的浏览器打开 Dashboard（链接里带令牌，打开一次后会记住 30 天）：",
+    "2. 在游戏电脑的浏览器打开控制面板（链接里带令牌，打开一次后会记住 30 天）：",
     `   ${base}/?access_token=${encodeURIComponent(options.remoteToken)}`,
     "",
-    "3. 游戏电脑上的 MCP 客户端（可选）：",
+    "3. 其他电脑上的 AI 用这个 MCP 地址：",
     `   地址 ${base}/mcp`,
     `   请求头 Authorization: Bearer ${options.remoteToken}`,
   ];

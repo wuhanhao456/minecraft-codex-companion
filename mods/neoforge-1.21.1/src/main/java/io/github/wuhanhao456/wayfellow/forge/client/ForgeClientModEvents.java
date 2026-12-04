@@ -17,12 +17,12 @@ public final class ForgeClientModEvents {
 
     @SubscribeEvent
     public static void registerScreens(RegisterMenuScreensEvent event) {
-        event.register(ModMenus.CODEX_NPC.get(), WayfellowNpcScreen::new);
+        event.register(ModMenus.COMPANION_NPC.get(), WayfellowNpcScreen::new);
     }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(ModEntities.CODEX_NPC.get(), WayfellowNpcRenderer::new);
+        event.registerEntityRenderer(ModEntities.COMPANION_NPC.get(), WayfellowNpcRenderer::new);
     }
 
     @SubscribeEvent

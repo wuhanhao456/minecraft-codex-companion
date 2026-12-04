@@ -23,8 +23,6 @@ const SIMULATOR_CAPABILITIES: Capability[] = [
   "sleep",
   "build",
   "commands",
-  "dragon-care",
-  "multi-bot",
 ];
 
 function delay(ms: number, signal: AbortSignal): Promise<void> {
@@ -55,7 +53,7 @@ export class SimulatorBackend implements CompanionBackend {
     { id: "minecraft:oak_log", displayName: "橡木原木", count: 8, slot: 2 },
   ];
 
-  constructor(id = "wayfellow-sim", name = "Codex") {
+  constructor(id = "wayfellow-sim", name = "Wayfellow") {
     this.id = id;
     this.#name = name;
   }
@@ -69,7 +67,7 @@ export class SimulatorBackend implements CompanionBackend {
     return {
       sequence: this.#sequence,
       capturedAt: new Date().toISOString(),
-      worldId: "simulated-dragon-world",
+      worldId: "simulated-world",
       dimension: "minecraft:overworld",
       position: { ...this.#position },
       yaw: 42,
@@ -99,12 +97,12 @@ export class SimulatorBackend implements CompanionBackend {
           disposition: "owner",
         },
         {
-          id: "dragon-toothless",
-          type: "bookofdragons:night_fury",
-          name: "无牙仔",
+          id: "wolf-1",
+          type: "minecraft:wolf",
+          name: "Wolf",
           position: { x: -149, y: 76, z: -58 },
           distance: 8.2,
-          health: 64,
+          health: 20,
           disposition: "ally",
         },
       ],
@@ -117,11 +115,10 @@ export class SimulatorBackend implements CompanionBackend {
       id: this.id,
       name: this.#name,
       backend: "simulator",
-      gameVersion: "1.20.1",
-      loader: "Forge simulator",
+      gameVersion: "1.21.1",
+      loader: "NeoForge simulator",
       connected: true,
       capabilities: [...SIMULATOR_CAPABILITIES],
-      leaseOwner: null,
       activeTaskId: null,
       snapshot: this.snapshot(),
       embodiment: "simulation",
@@ -256,12 +253,8 @@ export class SimulatorBackend implements CompanionBackend {
         return { start: "正在探索", progress: "探索中", done: `已探索半径 ${spec.radius} 格` };
       case "combat":
         return { start: `正在搜索 ${spec.targetType}`, progress: "战斗中", done: "威胁已清除" };
-      case "dragon":
-        return { start: `正在执行养龙动作 ${spec.action}`, progress: "与龙互动", done: `养龙动作 ${spec.action} 已完成` };
       case "build":
         return { start: `正在建造 ${spec.planId}`, progress: "放置方块", done: "建筑已完成" };
-      case "macro":
-        return { start: `正在执行技能 ${spec.skillId}`, progress: "执行技能", done: `技能 ${spec.skillId} 已完成` };
       case "inspect-machine":
         return { start: "正在查看机器", progress: "读取机器槽位", done: "已读取机器状态" };
       case "machine-collect":

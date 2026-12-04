@@ -11,7 +11,6 @@ export interface NpcStatusView {
   activeTask: string;
   scheduler: string;
   mining: string;
-  dragon: string;
 }
 
 const EQUIPMENT_SLOT_LABELS: Record<string, string> = {
@@ -123,36 +122,6 @@ export function foodSummary(snapshot: Companion["snapshot"]): string {
   return [`${snapshot.food} / ${maxFood}`, saturation, regeneration].filter(Boolean).join(" · ");
 }
 
-export function dragonSummary(snapshot: Companion["snapshot"]): string {
-  const extended = snapshot as Companion["snapshot"] & UnknownRecord;
-  const raw = extended.dragonState ?? extended.dragon;
-  const scalar = displayScalar(raw);
-  if (scalar) return scalar;
-  const dragon = objectValue(raw);
-  if (!dragon) return "暂无数据";
-
-  const name = displayScalar(dragon.name) ?? displayScalar(dragon.type) ?? displayScalar(dragon.id) ?? "已绑定龙";
-  const coRiding = dragon.coRiding === true || (dragon.playerMounted === true && dragon.mounted === true);
-  const state = displayScalar(dragon.status)
-    ?? displayScalar(dragon.state)
-    ?? (coRiding ? "主人与 NPC 同骑" : dragon.playerMounted === true ? "主人骑乘中" : dragon.mounted === true ? "NPC 骑乘中" : null);
-  const health = displayScalar(dragon.health);
-  const maxHealth = displayScalar(dragon.maxHealth);
-  const healthText = health ? `生命 ${health}${maxHealth ? `/${maxHealth}` : ""}` : null;
-  const rideState = dragon.playerRideReady === true
-    ? "主人可骑"
-    : dragon.seatLocked === true
-      ? "座位已锁"
-      : dragon.saddled === false
-        ? "缺少鞍"
-        : null;
-  const sharing = dragon.sharedRideEnabled === true ? "与 NPC 共享" : null;
-  const control = dragon.autopilot === true || dragon.controlMode === "npc-autopilot"
-    ? "NPC 自动驾驶"
-    : null;
-  return [name, state, healthText, rideState, sharing, control].filter(Boolean).join(" · ") || "暂无数据";
-}
-
 export function activeTaskSummary(companion: Companion | undefined, tasks: TaskRecord[]): string {
   if (!companion) return "暂无任务";
   const active = (companion.activeTaskId
@@ -198,7 +167,6 @@ export function npcStatusView(companion: Companion | undefined, tasks: TaskRecor
       activeTask: "暂无任务",
       scheduler: "暂无调度数据",
       mining: "未在深层采矿",
-      dragon: "暂无数据",
     };
   }
   const snapshot = companion.snapshot;
@@ -211,6 +179,5 @@ export function npcStatusView(companion: Companion | undefined, tasks: TaskRecor
     activeTask: activeTaskSummary(companion, tasks),
     scheduler: schedulerSummary(snapshot),
     mining: miningSummary(snapshot),
-    dragon: dragonSummary(snapshot),
   };
 }

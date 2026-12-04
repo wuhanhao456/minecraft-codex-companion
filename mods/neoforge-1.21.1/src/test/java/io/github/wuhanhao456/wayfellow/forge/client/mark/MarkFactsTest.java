@@ -51,10 +51,10 @@ final class MarkFactsTest {
         List<String> facts = MarkFacts.build("entity", JsonParser.parseString("""
             {"health":7.5,"maxHealth":20,"armor":4,"hostile":true,"baby":true,"breedCooldown":true,"owner":"Alice",
              "mainHand":"minecraft:coal","armorItems":["minecraft:coal"],"item":"minecraft:coal","count":3,
-             "profession":"minecraft:farmer","villagerLevel":2,"riding":"%s","companion":"Codex","player":"Bob","distance":3}
+             "profession":"minecraft:farmer","villagerLevel":2,"riding":"%s","companion":"Pip","player":"Bob","distance":3}
             """.formatted("x".repeat(400))).getAsJsonObject(), NAMES, NAMES);
         assertEquals(MarkFacts.MAX_FACTS, facts.size());
-        assertEquals("这是伙伴 Codex", facts.get(0));
+        assertEquals("这是伙伴 Pip", facts.get(0));
         assertEquals("生命 7.5/20，护甲 4", facts.get(2));
         assertTrue(facts.stream().allMatch(fact -> fact.length() <= MarkFacts.MAX_FACT_LENGTH));
     }

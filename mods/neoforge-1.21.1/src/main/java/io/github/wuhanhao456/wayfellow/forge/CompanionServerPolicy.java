@@ -48,8 +48,6 @@ public final class CompanionServerPolicy {
     public int speechBroadcastRadius = 24;
     /** Whether a busy companion may force-load the chunk it works in. */
     public boolean forceLoadTaskChunks = true;
-    /** Live test fixtures run commands; on a server only operators may trigger them. */
-    public boolean liveFixturesRequireOp = true;
     /** Whether companions may cast spells from magic mods (Iron's Spells, Ars Nouveau). */
     public boolean allowSpellcasting = true;
     /** Whether companions may cast spells that break, place or change blocks. */
@@ -289,10 +287,6 @@ public final class CompanionServerPolicy {
 
     public void forget(UUID player) {
         lastTaskTick.remove(player);
-    }
-
-    public boolean mayRunLiveFixture(boolean operator, boolean dedicated) {
-        return !dedicated || !liveFixturesRequireOp || operator;
     }
 
     public int speechRadius(boolean dedicated) {

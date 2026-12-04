@@ -70,6 +70,7 @@ function countRequiredItems(blocks: BuildPlanDraft["blocks"]): Record<string, nu
 
 export class BuildPlanStore {
   readonly #plans = new Map<string, BuildPlan>();
+  readonly #placedCopies: string[] = [];
 
   constructor() {
     for (const template of BUILTIN_BUILD_TEMPLATES) {
@@ -97,7 +98,7 @@ export class BuildPlanStore {
     }
   }
 
-  preview(input: BuildPlanDraft): BuildPlan {
+  preview(input: BuildPlanDraft, options: { confirmed?: boolean; origin?: string } = {}): BuildPlan {
     const draft = buildPlanDraftSchema.parse(input);
     assertBuildBlocksSafe(draft.blocks);
     const plan = buildPlanSchema.parse({
@@ -108,11 +109,13 @@ export class BuildPlanStore {
       size: measureBlocks(draft.blocks),
       blocks: draft.blocks,
       requiredItems: countRequiredItems(draft.blocks),
-      confirmed: false,
+      // Blueprints are data only (no commands, no block entity NBT), so the
+      // agent may build any of them without a separate human confirmation.
+      confirmed: options.confirmed ?? true,
       builtIn: false,
       manifest: {
         version: "1.0.0",
-        source: { kind: "learned", author: "Local user", license: "LicenseRef-Private-Use" },
+        source: { kind: "learned", author: (options.origin ?? "Local user").slice(0, 120), license: "LicenseRef-Private-Use" },
         permissions: DATA_ONLY_PERMISSIONS,
         sha256: buildContentHash(draft),
       },
@@ -122,8 +125,21 @@ export class BuildPlanStore {
     return buildPlanSchema.parse(plan);
   }
 
+  /** A copy of a plan placed at an absolute world origin (used for exact AI placement). */
+  placedCopy(id: string, origin: { x: number; y: number; z: number }): BuildPlan {
+    const plan = this.get(id);
+    const placed = this.preview({ name: plan.name, source: plan.source, origin, blocks: plan.blocks }, { confirmed: true, origin: `placed:${id}` });
+    // Placed copies are internal; keep only the latest few around.
+    this.#placedCopies.push(placed.id);
+    while (this.#placedCopies.length > 32) this.#plans.delete(this.#placedCopies.shift()!);
+    return placed;
+  }
+
   list(): BuildPlan[] {
     return [...this.#plans.values()]
+      .filter((plan) => !plan.manifest.source.author?.startsWith("placed:")
+        && !plan.manifest.source.author?.startsWith("game:")
+        && !plan.manifest.source.author?.startsWith("local:"))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((plan) => buildPlanSchema.parse(plan));
   }

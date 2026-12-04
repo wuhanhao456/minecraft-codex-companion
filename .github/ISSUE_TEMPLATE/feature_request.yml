@@ -21,12 +21,12 @@ body:
         - Companion behavior or survival
         - Gathering, crafting or delivery
         - Building or storage
-        - Combat, magic or dragons
+        - Combat or magic
         - Modpack compatibility
-        - Chat, Smart AI, persona or autonomy
-        - MCP, AgentKit or an AI entry (Codex, Claude, Hermes, DSH, Antigravity)
+        - Chat, profile or waking the AI
+        - MCP tools for AI agents
         - Multiplayer server
-        - Launcher, installer or Dashboard
+        - Dashboard
         - Documentation or translation
     validations:
       required: true

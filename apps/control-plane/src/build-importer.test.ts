@@ -1,7 +1,7 @@
 import { deflateSync, gzipSync } from "node:zlib";
 import type { BuildImportRequest } from "@mc/protocol";
 import { describe, expect, it } from "vitest";
-import { importBuildDraft } from "./build-importer.js";
+import { blueprintFormat, importBlueprintBytes, importBuildDraft } from "./build-importer.js";
 
 function u16(value: number): Buffer {
   const result = Buffer.alloc(2);
@@ -78,6 +78,40 @@ function litematicFixture(): Buffer {
     tag(12, "BlockStates", Buffer.concat([i32(1), i64(1n)])),
   );
   return gzipSync(root(compound(tag(10, "Regions", compound(tag(10, "main", region))))));
+}
+
+function intList(...values: number[]): Buffer {
+  return Buffer.concat([Buffer.from([3]), i32(values.length), ...values.map(i32)]);
+}
+
+function compoundList(...entries: Buffer[]): Buffer {
+  return Buffer.concat([Buffer.from([10]), i32(entries.length), ...entries]);
+}
+
+/** A vanilla / Create structure file: 2×2×1, stone + glass, one air cell. */
+function structureFixture(): Buffer {
+  return gzipSync(root(compound(
+    tag(3, "DataVersion", i32(3955)),
+    tag(9, "size", intList(2, 2, 1)),
+    tag(9, "palette", compoundList(
+      compound(tag(8, "Name", nbtString("minecraft:stone"))),
+      compound(tag(8, "Name", nbtString("minecraft:air"))),
+      compound(
+        tag(8, "Name", nbtString("minecraft:oak_stairs")),
+        tag(10, "Properties", compound(tag(8, "facing", nbtString("east")))),
+      ),
+    )),
+    tag(9, "blocks", compoundList(
+      compound(tag(9, "pos", intList(0, 0, 0)), tag(3, "state", i32(0))),
+      compound(tag(9, "pos", intList(1, 0, 0)), tag(3, "state", i32(1))),
+      compound(
+        tag(9, "pos", intList(1, 1, 0)),
+        tag(3, "state", i32(2)),
+        tag(10, "nbt", compound(tag(8, "id", nbtString("minecraft:chest")))),
+      ),
+    )),
+    tag(9, "entities", Buffer.concat([Buffer.from([0]), i32(0)])),
+  )));
 }
 
 function crc32(buffer: Buffer): number {
@@ -157,6 +191,24 @@ describe("build file importer", () => {
     expect(draft.blocks).toHaveLength(1);
     expect(draft.blocks[0]?.position).toEqual({ x: 0, y: 0, z: 0 });
     expect(draft.blocks[0]?.blockId).toBe("minecraft:red_concrete");
+  });
+
+  it("reads Create / vanilla structure .nbt files and ignores block entity data", async () => {
+    const draft = await importBuildDraft(request("nbt", "house.nbt", structureFixture()));
+    expect(draft.blocks).toEqual([
+      { position: { x: 0, y: 0, z: 0 }, blockId: "minecraft:stone", properties: {} },
+      { position: { x: 1, y: 1, z: 0 }, blockId: "minecraft:oak_stairs", properties: { facing: "east" } },
+    ]);
+  });
+
+  it("detects blueprint formats by extension", async () => {
+    expect(blueprintFormat("a/b/House.NBT")).toBe("nbt");
+    expect(blueprintFormat("x.litematic")).toBe("litematic");
+    expect(blueprintFormat("x.schem")).toBe("schem");
+    expect(blueprintFormat("x.txt")).toBeNull();
+    const draft = await importBlueprintBytes("house", "house.nbt", structureFixture());
+    expect(draft.source).toBe("nbt");
+    await expect(importBlueprintBytes("x", "x.txt", Buffer.from("hi"))).rejects.toThrow(/不支持/u);
   });
 
   it("rejects ambiguous byte sources", async () => {

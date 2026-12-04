@@ -193,11 +193,6 @@ public final class ForgeNpcActor implements CompanionActor {
     }
 
     @Override
-    public void runLiveFixture(JsonObject request) {
-        WayfellowNetwork.sendToServer("live-fixture", request.deepCopy());
-    }
-
-    @Override
     public void queryRecipes(JsonObject query, java.util.function.Consumer<JsonObject> reply) {
         ClientRecipeQueries.handle(query, reply);
     }
@@ -214,10 +209,6 @@ public final class ForgeNpcActor implements CompanionActor {
         try {
             payload = JsonParser.parseString(rawPayload).getAsJsonObject();
         } catch (RuntimeException ignored) {
-            return;
-        }
-        if (type.equals("book-dragon-input-reset")) {
-            BookDragonClientControl.reset(payload);
             return;
         }
         if (type.equals("recipe-query-result")) {

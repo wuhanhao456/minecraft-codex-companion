@@ -10,37 +10,6 @@ group = mod_group_id
 base { archivesName = "${mod_id}-neoforge-${minecraft_version}" }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-// Loader-neutral client bridge code is shared with the Forge 1.20.1 module.
-// The NPC runtime (forge/**), mod entrypoint and client event wiring are
-// NeoForge 1.21.1 ports kept in this module's own src/main/java.
-def sharedForgeSources = file('../forge-1.20.1/src/main/java').canonicalPath
-def neoOwnedSharedPaths = [
-    'io/github/wuhanhao456/wayfellow/WayfellowMod.java',
-    'io/github/wuhanhao456/wayfellow/client/ClientBridgeEvents.java',
-]
-sourceSets.main.java {
-    srcDir '../forge-1.20.1/src/main/java'
-    exclude { element ->
-        if (!element.file.canonicalPath.startsWith(sharedForgeSources)) return false
-        def path = element.relativePath.pathString
-        return path.startsWith('io/github/wuhanhao456/wayfellow/forge/') || neoOwnedSharedPaths.contains(path)
-    }
-}
-
-// The Forge module's unit tests cover loader-neutral policies and the shared
-// client bridge; run the same suite against the NeoForge 1.21.1 port.
-// Tests whose expectations differ on 1.21.1 (for example minecraft:scute ->
-// minecraft:turtle_scute) have NeoForge copies in this module's src/test/java.
-def sharedForgeTests = file('../forge-1.20.1/src/test/java').canonicalPath
-def neoOwnedTests = file('src/test/java')
-sourceSets.test.java {
-    srcDir '../forge-1.20.1/src/test/java'
-    exclude { element ->
-        if (!element.file.canonicalPath.startsWith(sharedForgeTests) || element.directory) return false
-        return new File(neoOwnedTests, element.relativePath.pathString).exists()
-    }
-}
-
 // Optional recipe viewer API (compile-only, never bundled). JEI is read through
 // its plugin API; EMI is read reflectively and needs no build dependency.
 // Offline builds can point -PrecipeViewerApiDir at a folder with jei-api.jar.

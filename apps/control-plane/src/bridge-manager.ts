@@ -10,7 +10,6 @@ import type { ControlService } from "./control-service.js";
 export interface BridgeManagerOptions {
   service: ControlService;
   token: string;
-  onChat?(message: Extract<BridgeMessage, { type: "chat" }>): boolean | void | Promise<boolean | void>;
   onGameEvent?(message: Extract<BridgeMessage, { type: "game-event" }>): void | Promise<void>;
   /** In-game settings screen: answers with the command sent back to that bridge. */
   onSettingsRequest?(
@@ -118,7 +117,6 @@ function tokensMatch(actual: string, expected: string): boolean {
 export class BridgeManager {
   readonly #service: ControlService;
   readonly #token: string;
-  readonly #onChat: BridgeManagerOptions["onChat"];
   readonly #onGameEvent: BridgeManagerOptions["onGameEvent"];
   readonly #onSettingsRequest: BridgeManagerOptions["onSettingsRequest"];
   readonly #onMarkEvent: BridgeManagerOptions["onMarkEvent"];
@@ -131,7 +129,6 @@ export class BridgeManager {
   constructor(options: BridgeManagerOptions) {
     this.#service = options.service;
     this.#token = options.token;
-    this.#onChat = options.onChat;
     this.#onGameEvent = options.onGameEvent;
     this.#onSettingsRequest = options.onSettingsRequest;
     this.#onMarkEvent = options.onMarkEvent;
@@ -252,7 +249,7 @@ export class BridgeManager {
             message: `${message.sender}: ${message.message}`,
             data: { sender: message.sender, direction: "incoming", forwarded },
           });
-          if (forwarded) void this.#routeChat(message);
+          if (forwarded) this.#routeChat(message);
         }
       } catch (caught) {
         this.#onDiagnostic?.(`Invalid bridge message: ${validationSummary(caught)}`);
@@ -265,6 +262,7 @@ export class BridgeManager {
       if (!backend) this.#onDiagnostic?.("Bridge connection closed before registration");
       const disconnected = backend?.disconnect(socket) === true;
       if (backend && disconnected) {
+        this.#service.noteDisconnected(backend.id);
         this.#service.events.publish({
           type: "connection",
           companionId: backend.id,
@@ -295,15 +293,14 @@ export class BridgeManager {
     await backend.sendBridgeCommand(response).catch(() => undefined);
   }
 
-  async #routeChat(message: Extract<BridgeMessage, { type: "chat" }>): Promise<void> {
+  #routeChat(message: Extract<BridgeMessage, { type: "chat" }>): void {
     try {
-      const handled = await this.#onChat?.(message);
-      if (handled !== true) await this.#service.recordIncomingChat(message);
+      this.#service.recordIncomingChat(message);
     } catch (caught) {
       this.#service.events.publish({
         type: "warning",
         companionId: message.companionId,
-        message: `游戏聊天路由失败：${caught instanceof Error ? caught.message : String(caught)}`,
+        message: `游戏聊天处理失败：${caught instanceof Error ? caught.message : String(caught)}`,
       });
     }
   }

@@ -18,7 +18,7 @@ public final class ForgeModEvents {
 
     @SubscribeEvent
     public static void createAttributes(EntityAttributeCreationEvent event) {
-        event.put(ModEntities.CODEX_NPC.get(), WayfellowNpcEntity.createAttributes().build());
+        event.put(ModEntities.COMPANION_NPC.get(), WayfellowNpcEntity.createAttributes().build());
     }
 
     /**
@@ -29,7 +29,7 @@ public final class ForgeModEvents {
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void addPlayerAttributes(EntityAttributeModificationEvent event) {
-        EntityType<WayfellowNpcEntity> npc = ModEntities.CODEX_NPC.get();
+        EntityType<WayfellowNpcEntity> npc = ModEntities.COMPANION_NPC.get();
         BuiltInRegistries.ATTRIBUTE.holders().forEach(attribute -> {
             if ("minecraft".equals(attribute.key().location().getNamespace())) return;
             if (event.has(EntityType.PLAYER, attribute) && !event.has(npc, attribute)) event.add(npc, attribute);
@@ -40,7 +40,7 @@ public final class ForgeModEvents {
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerEntity(
             Capabilities.ItemHandler.ENTITY,
-            ModEntities.CODEX_NPC.get(),
+            ModEntities.COMPANION_NPC.get(),
             (npc, context) -> npc.inventoryHandler()
         );
     }

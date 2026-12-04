@@ -19,29 +19,10 @@ const workspacePackages = [
   "packages/protocol/package.json",
   "apps/control-plane/package.json",
   "apps/dashboard/package.json",
-  "apps/mineflayer-worker/package.json",
-  "apps/portable-launcher/package.json",
 ];
 // Files that carry the version as plain text; every listed pattern must match.
-const textFiles = [
-  { path: "agent-kit/manifest.json", patterns: [(v) => `"version": "${v}"`] },
-  { path: "agent-kit/README.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
-  { path: "agent-kit/README.zh-CN.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
-  { path: "portable-docs/README.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
-  { path: "portable-docs/README.zh-CN.md", patterns: [(v) => `WusWayfellow-AgentKit-v${v}.zip`] },
-  { path: "scripts/build-portable.ps1", patterns: [(v) => `version = '${v}'`] },
-  {
-    path: "apps/portable-launcher/native/AssemblyInfo.cs",
-    patterns: [
-      (v) => `AssemblyVersion("${assemblyVersion(v)}")`,
-      (v) => `AssemblyFileVersion("${assemblyVersion(v)}")`,
-    ],
-  },
-];
-
-function assemblyVersion(version) {
-  return `${version.split("-")[0]}.0`;
-}
+// The mod keeps its own version (mods/neoforge-1.21.1/gradle.properties).
+const textFiles = [];
 
 function read(path) {
   return readFileSync(join(root, path), "utf8");

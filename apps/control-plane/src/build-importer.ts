@@ -156,6 +156,54 @@ function parseSpongeSchematic(bytes: Uint8Array, includeAir: boolean): BuildBloc
   return blocks;
 }
 
+/**
+ * Vanilla structure files, which is also what Create's schematic table and
+ * schematicannon save (`schematics/*.nbt`). Blocks are listed sparsely with a
+ * palette index; missing positions are structure void and stay untouched.
+ * Block entity NBT (chest contents, signs...) is deliberately ignored.
+ */
+function parseStructureNbt(bytes: Uint8Array, includeAir: boolean): BuildBlock[] {
+  const root = parseNbt(bytes);
+  const sizeList = root.size;
+  if (!Array.isArray(sizeList) || sizeList.length !== 3) throw new Error("Structure file has no size");
+  const [width, height, length] = sizeList.map((value, index) => nbtNumber(value as NbtValue, `size[${index}]`));
+  const volume = (width ?? 0) * (height ?? 0) * (length ?? 0);
+  if (!Number.isSafeInteger(volume) || volume < 1 || volume > MAX_SOURCE_CELLS) throw new Error("Structure dimensions are invalid or too large");
+  const paletteList = Array.isArray(root.palette)
+    ? root.palette
+    : Array.isArray(root.palettes) && Array.isArray(root.palettes[0])
+      ? root.palettes[0] as NbtValue[]
+      : null;
+  if (!paletteList || paletteList.length < 1) throw new Error("Structure file has no block palette");
+  const palette = paletteList.map((entry, index) => {
+    const state = compound(entry, `palette[${index}]`);
+    if (typeof state.Name !== "string") throw new Error(`Structure palette entry ${index} has no block name`);
+    return { blockId: normalizeBlockId(state.Name), properties: stringProperties(state.Properties) };
+  });
+  const list = root.blocks;
+  if (!Array.isArray(list)) throw new Error("Structure file has no block list");
+  if (list.length > MAX_SOURCE_CELLS) throw new Error("Structure file lists too many blocks");
+  const blocks: BuildBlock[] = [];
+  for (const [index, entry] of list.entries()) {
+    const item = compound(entry, `blocks[${index}]`);
+    const pos = item.pos;
+    if (!Array.isArray(pos) || pos.length !== 3) throw new Error(`Structure block ${index} has no position`);
+    const state = palette[nbtNumber(item.state, `blocks[${index}].state`)];
+    if (!state) throw new Error(`Structure block ${index} uses an unknown palette entry`);
+    if (!includeAir && (state.blockId === "minecraft:air" || state.blockId === "minecraft:structure_void")) continue;
+    if (state.blockId === "minecraft:structure_void") continue;
+    blocks.push({
+      position: {
+        x: nbtNumber(pos[0] as NbtValue, "pos.x"),
+        y: nbtNumber(pos[1] as NbtValue, "pos.y"),
+        z: nbtNumber(pos[2] as NbtValue, "pos.z"),
+      },
+      ...state,
+    });
+  }
+  return normalizePositions(blocks);
+}
+
 function vectorFromCompound(value: NbtValue | undefined, name: string): { x: number; y: number; z: number } {
   const source = compound(value, name);
   return {
@@ -375,6 +423,9 @@ export async function importBuildDraft(input: BuildImportRequest): Promise<Build
   } else if (request.source === "schem") {
     if (extension && extension !== ".schem") throw new Error("Sponge schematics must use a .schem file");
     blocks = parseSpongeSchematic(bytes, request.includeAir);
+  } else if (request.source === "nbt") {
+    if (extension && extension !== ".nbt") throw new Error("Structure / Create schematics must use a .nbt file");
+    blocks = parseStructureNbt(bytes, request.includeAir);
   } else if (request.source === "litematic") {
     if (extension && extension !== ".litematic") throw new Error("Litematica builds must use a .litematic file");
     blocks = parseLitematic(bytes, request.includeAir);
@@ -389,5 +440,34 @@ export async function importBuildDraft(input: BuildImportRequest): Promise<Build
     source: request.source,
     origin: request.origin,
     blocks,
+  });
+}
+
+/** Blueprint file extensions this importer understands, mapped to their source format. */
+export const BLUEPRINT_EXTENSIONS: Readonly<Record<string, "nbt" | "schem" | "litematic" | "json">> = {
+  ".nbt": "nbt",
+  ".schem": "schem",
+  ".schematic": "schem",
+  ".litematic": "litematic",
+  ".json": "json",
+};
+
+export function blueprintFormat(fileName: string): "nbt" | "schem" | "litematic" | "json" | null {
+  return BLUEPRINT_EXTENSIONS[path.extname(fileName).toLowerCase()] ?? null;
+}
+
+/** Parses one blueprint file (Create/structure .nbt, Sponge .schem, .litematic, JSON). */
+export async function importBlueprintBytes(name: string, fileName: string, bytes: Uint8Array): Promise<BuildPlanDraft> {
+  const format = blueprintFormat(fileName);
+  if (!format) throw new Error(`不支持的蓝图格式：${path.extname(fileName) || fileName}`);
+  return importBuildDraft({
+    name,
+    source: format,
+    origin: { x: 0, y: 0, z: 0 },
+    // .schematic is accepted by extension but parsed as Sponge; pass a neutral name.
+    fileName: format === "schem" ? "blueprint.schem" : fileName,
+    dataBase64: Buffer.from(bytes).toString("base64"),
+    includeAir: false,
+    image: { plane: "xy", maxWidth: 128, maxHeight: 128, alphaThreshold: 16 },
   });
 }

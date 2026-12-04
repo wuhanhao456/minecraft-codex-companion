@@ -110,7 +110,6 @@ public final class WayfellowNpcScreen extends AbstractContainerScreen<WayfellowN
             case "smelt" -> "烧炼";
             case "farm" -> "农务";
             case "build" -> "建造";
-            case "dragon" -> "骑龙";
             default -> kind;
         };
     }
