@@ -1,8 +1,6 @@
 # wu's Wayfellow
 
-<p align="center">
-  <img src="assets/branding/app-icon.png" alt="wu's Wayfellow icon" width="180">
-</p>
+
 
 <p align="center">
   <strong>A Minecraft companion driven by your own AI.</strong><br>
