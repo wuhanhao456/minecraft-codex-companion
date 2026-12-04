@@ -135,12 +135,24 @@ export class AgentWake {
       } catch {
         // No chat settings: keep the import disabled until the player turns it on.
       }
+      // Keys the old Windows build sealed with DPAPI cannot be read any more;
+      // keep only a key this version can decrypt, and ask for it again otherwise.
+      let encryptedApiKey = hermes.encryptedApiKey ?? null;
+      if (encryptedApiKey !== null) {
+        const readable = this.#protector
+          ? await this.#protector.unprotect(encryptedApiKey).then(() => true, () => false)
+          : false;
+        if (!readable) {
+          encryptedApiKey = null;
+          this.#options.onWarning?.("旧版保存的 Hermes 密钥无法读取，请在控制面板「聊天时叫醒 AI」里重新填写密钥");
+        }
+      }
       this.#state = {
         version: 1,
         enabled: freeChat && chatTarget === "hermes-agent",
         url: hermes.baseUrl?.trim() || "http://127.0.0.1:8642",
         model: hermes.model?.trim() || "hermes-agent",
-        encryptedApiKey: hermes.encryptedApiKey ?? null,
+        encryptedApiKey,
         sessionId: newSessionId(),
         updatedAt: new Date().toISOString(),
       };

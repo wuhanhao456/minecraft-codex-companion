@@ -15,7 +15,7 @@ const entrySchema = z.object({
 });
 const journalSchema = z.object({
   version: z.literal(VERSION),
-  tasks: z.array(entrySchema).max(MAX_TASKS),
+  tasks: z.array(z.unknown()).max(MAX_TASKS),
 });
 
 export interface TaskJournalEntry {
@@ -37,7 +37,14 @@ export class TaskJournal {
     try {
       if (statSync(this.#statePath).size > MAX_JOURNAL_BYTES) return [];
       const parsed = journalSchema.parse(JSON.parse(readFileSync(this.#statePath, "utf8")));
-      return parsed.tasks.map(({ task, owner, terminalNotified }) => ({ task, owner, terminalNotified }));
+      // Entries are checked one by one so a task kind an older version wrote
+      // (and this one no longer runs) drops only that entry, not the journal.
+      const entries: TaskJournalEntry[] = [];
+      for (const raw of parsed.tasks) {
+        const entry = entrySchema.safeParse(raw);
+        if (entry.success) entries.push({ task: entry.data.task, owner: entry.data.owner, terminalNotified: entry.data.terminalNotified });
+      }
+      return entries;
     } catch {
       return [];
     }

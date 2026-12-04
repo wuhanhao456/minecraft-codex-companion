@@ -162,4 +162,20 @@ describe("AgentWake", () => {
     const again = new AgentWake({ stateDirectory: directory, speak: async () => undefined, agentSpeechCount: () => 0 });
     expect(await again.migrateLegacyHermes(directory)).toBe(false);
   });
+
+  it("keeps a readable legacy key and drops one it cannot decrypt", async () => {
+    const protector = new LocalFileSecretProtector({ stateDirectory: await stateDirectory() });
+    const readable = await protector.protect("secret-key");
+    for (const [stored, kept] of [[readable, true], ["dpapi:v1:AAAA", false]] as const) {
+      const directory = await stateDirectory();
+      await writeFile(path.join(directory, "ai-providers.json"), JSON.stringify({
+        providers: [{ kind: "hermes-agent", baseUrl: "http://127.0.0.1:8642", model: "hermes-agent", encryptedApiKey: stored }],
+      }));
+      const warnings: string[] = [];
+      const wake = new AgentWake({ stateDirectory: directory, protector, speak: async () => undefined, agentSpeechCount: () => 0, onWarning: (message) => warnings.push(message) });
+      expect(await wake.migrateLegacyHermes(directory)).toBe(true);
+      expect(wake.settings().hasApiKey).toBe(kept);
+      expect(warnings.length).toBe(kept ? 0 : 1);
+    }
+  });
 });
