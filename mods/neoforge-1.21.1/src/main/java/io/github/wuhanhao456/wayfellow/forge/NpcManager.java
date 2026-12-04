@@ -144,17 +144,6 @@ public final class NpcManager {
         }
     }
 
-    @SubscribeEvent
-    public static void onLivingDeath(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide || event.getEntity().level().getServer() == null) return;
-        UUID targetId = event.getEntity().getUUID();
-        for (ServerLevel level : event.getEntity().level().getServer().getAllLevels()) {
-            for (Entity entity : level.getAllEntities()) {
-                if (entity instanceof WayfellowNpcEntity npc) npc.tasks().onLivingEntityDefeated(targetId);
-            }
-        }
-    }
-
     public static boolean shouldOwnNpc(ServerPlayer player) {
         return CompanionServerPolicy.get().mayOwnCompanion(
             player.getGameProfile().getName(),
@@ -230,7 +219,7 @@ public final class NpcManager {
             return existing;
         }
         if (!mayAddCompanion(player)) return null;
-        WayfellowNpcEntity created = ModEntities.CODEX_NPC.get().create(player.serverLevel(), null, player.blockPosition(), MobSpawnType.COMMAND, false, false);
+        WayfellowNpcEntity created = ModEntities.COMPANION_NPC.get().create(player.serverLevel(), null, player.blockPosition(), MobSpawnType.COMMAND, false, false);
         if (created == null) throw new IllegalStateException("Unable to create companion NPC");
         created.setOwner(player);
         applyConfiguredName(created);
@@ -293,7 +282,7 @@ public final class NpcManager {
         npc.saveWithoutId(saved);
         UUID uuid = npc.getUUID();
         npc.remove(Entity.RemovalReason.CHANGED_DIMENSION);
-        WayfellowNpcEntity moved = ModEntities.CODEX_NPC.get().create(player.serverLevel());
+        WayfellowNpcEntity moved = ModEntities.COMPANION_NPC.get().create(player.serverLevel());
         if (moved == null) throw new IllegalStateException("Unable to move companion NPC between dimensions");
         moved.load(saved);
         moved.setUUID(uuid);
@@ -434,7 +423,7 @@ public final class NpcManager {
         Entity loaded = targetLevel.getEntity(uuid);
         if (loaded instanceof WayfellowNpcEntity npc && npc.isOwnedBy(player)) return npc;
 
-        WayfellowNpcEntity restored = ModEntities.CODEX_NPC.get().create(targetLevel);
+        WayfellowNpcEntity restored = ModEntities.COMPANION_NPC.get().create(targetLevel);
         if (restored == null) return null;
         restored.load(saved);
         restored.setUUID(uuid);

@@ -10,8 +10,8 @@ final class FoodReserveChatPolicyTest {
         }
     }
     @Test void acceptsConfiguredNamesAndBridgePrefixes() {
-        for (String message : new String[]{"反重力 常备安全口粮关闭", "Codex: 关闭常备口粮", "伙伴，关闭自动补粮喵"}) {
-            assertEquals(0, FoodReserveChatPolicy.requestedCount(message, "伙伴").orElseThrow(), message);
+        for (String message : new String[]{"AI 常备安全口粮关闭", "Pip: 关闭常备口粮", "伙伴，关闭自动补粮喵"}) {
+            assertEquals(0, FoodReserveChatPolicy.requestedCount(message, "Pip").orElseThrow(), message);
         }
     }
     @Test void reopensWithTheDefaultReserve() {

@@ -27,7 +27,7 @@ public final class BridgeClient {
     private static final int MAX_CHAT_OUTBOX = 64;
     private static final List<String> CAPABILITIES = List.of(
         "chat", "observe", "move", "follow", "combat", "gather", "craft", "smelt",
-        "farm", "storage", "fish", "sleep", "build", "commands", "dragon-care", "multi-bot"
+        "farm", "storage", "fish", "sleep", "build", "commands"
     );
 
     private final BridgeConfig config;
@@ -47,10 +47,6 @@ public final class BridgeClient {
     private long ticks;
     private volatile long reconnectAfterTick;
     private long lastHeartbeatTick;
-
-    public BridgeClient(BridgeConfig config) {
-        this(config, LocalPlayerActor::new);
-    }
 
     public BridgeClient(BridgeConfig config, ActorFactory actorFactory) {
         this.config = config;
@@ -206,13 +202,14 @@ public final class BridgeClient {
         hello.addProperty("type", "hello");
         hello.addProperty("protocolVersion", 1);
         hello.addProperty("token", config.token);
-        // The in-game settings screen and marks exist in the NeoForge bridge only.
-        if ("neoforge-1.21.1".equals(config.backend())) {
-            JsonArray features = new JsonArray();
-            features.add("settings");
-            features.add("marks");
-            hello.add("features", features);
-        }
+        // settings: in-game settings screen; marks: marked targets; files: blueprint / model folders;
+        // packed-builds: build plans arrive with compressed blocks (see PackedBuildPlan).
+        JsonArray features = new JsonArray();
+        features.add("settings");
+        features.add("marks");
+        features.add("files");
+        features.add("packed-builds");
+        hello.add("features", features);
         JsonObject companion = new JsonObject();
         companion.addProperty("id", config.companionId);
         companion.addProperty("name", config.name);
@@ -222,16 +219,14 @@ public final class BridgeClient {
         companion.addProperty("bridgeVersion", bridgeVersion());
         JsonArray capabilities = new JsonArray();
         CAPABILITIES.forEach(capabilities::add);
-        // Modded machine tasks (AE2, Mekanism, Create, IE) are implemented by the NeoForge NPC only.
-        if ("neoforge-1.21.1".equals(config.backend())) {
-            capabilities.add("machines");
-            // Equipment inspection always works; equip-curio/unequip-curio report when Curios is missing.
-            capabilities.add("equipment");
-            // Magic and Sophisticated mods must be installed on both sides, so the client's classpath tells.
-            if (classPresent("io.redspace.ironsspellbooks.api.spells.AbstractSpell")
-                || classPresent("com.hollingsworth.arsnouveau.api.spell.Spell")) capabilities.add("magic");
-            if (classPresent("net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem")) capabilities.add("backpacks");
-        }
+        // Modded machine tasks (AE2, Mekanism, Create, IE) report clearly when the mod is missing.
+        capabilities.add("machines");
+        // Equipment inspection always works; equip-curio/unequip-curio report when Curios is missing.
+        capabilities.add("equipment");
+        // Magic and Sophisticated mods must be installed on both sides, so the client's classpath tells.
+        if (classPresent("io.redspace.ironsspellbooks.api.spells.AbstractSpell")
+            || classPresent("com.hollingsworth.arsnouveau.api.spell.Spell")) capabilities.add("magic");
+        if (classPresent("net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem")) capabilities.add("backpacks");
         companion.add("capabilities", capabilities);
         companion.add("snapshot", actor.snapshot(minecraft));
         actor.decorateDescriptor(companion);
@@ -283,20 +278,9 @@ public final class BridgeClient {
                 );
                 case "npc-control" -> actor.control(command.get("action").getAsString());
                 case "recipe-query" -> handleRecipeQuery(source, command);
-                case "live-fixture" -> {
-                    if (ClientRecoveryLiveFixture.matchesRespawn(command)) {
-                        boolean requested = ClientRecoveryLiveFixture.respawnIfDead(Minecraft.getInstance());
-                        LOGGER.info("Handled test-only client respawn fixture (requested={})", requested);
-                        sendSnapshot(Minecraft.getInstance());
-                    } else {
-                        LOGGER.info(
-                            "Forwarding live fixture {}:{} to the integrated server",
-                            command.has("suite") ? command.get("suite").getAsString() : "unknown",
-                            command.has("mode") ? command.get("mode").getAsString() : "unknown"
-                        );
-                        actor.runLiveFixture(command);
-                    }
-                }
+                case "set-profile" -> applyProfile(command);
+                case "list-files" -> handleListFiles(source, command);
+                case "read-file" -> handleReadFile(source, command);
                 case "emergency-stop" -> {
                     actor.emergencyStop();
                     if (command.has("disconnect") && command.get("disconnect").getAsBoolean()) disconnectGame();
@@ -342,6 +326,112 @@ public final class BridgeClient {
         }
     }
 
+    /** The AI chose a new name or look: keep it in the config so it survives restarts. */
+    private void applyProfile(JsonObject command) {
+        JsonObject changes = new JsonObject();
+        if (command.has("name") && command.get("name").isJsonPrimitive()) {
+            String name = command.get("name").getAsString().trim();
+            if (!name.isEmpty() && name.length() <= 32) {
+                config.name = name;
+                changes.addProperty("name", name);
+            }
+        }
+        if (command.has("model") && command.get("model").isJsonPrimitive()) {
+            String model = command.get("model").getAsString().trim();
+            if (model.length() <= 128 && !model.contains("/") && !model.contains("\\") && !model.contains("..")) {
+                config.npcModel = model;
+                changes.addProperty("npcModel", model);
+            }
+        }
+        // The NPC actor notices the changed name / model and tells the server within a few seconds.
+        if (changes.size() > 0 && !config.saveFields(changes)) LOGGER.warn("Could not save the companion profile to the config file");
+    }
+
+    private java.util.Map<String, java.nio.file.Path> blueprintRoots() {
+        java.nio.file.Path game = java.nio.file.Path.of("");
+        java.nio.file.Path structures = null;
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        if (server != null) structures = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.GENERATED_DIR);
+        return BridgeFiles.blueprintRoots(game, structures);
+    }
+
+    private void handleListFiles(BridgeChannel source, JsonObject command) {
+        if (!command.has("requestId")) return;
+        String requestId = command.get("requestId").getAsString();
+        String kind = command.has("kind") ? command.get("kind").getAsString() : "";
+        java.util.Map<String, java.nio.file.Path> roots = "blueprints".equals(kind) ? blueprintRoots() : null;
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            JsonObject message = envelope("file-list-result");
+            message.addProperty("requestId", requestId);
+            JsonArray files = new JsonArray();
+            try {
+                if ("models".equals(kind)) {
+                    for (String name : io.github.wuhanhao456.wayfellow.forge.client.model.ClientModelLibrary.available()) {
+                        JsonObject entry = new JsonObject();
+                        entry.addProperty("root", "models");
+                        entry.addProperty("path", name);
+                        entry.addProperty("size", 0);
+                        files.add(entry);
+                    }
+                } else if (roots != null) {
+                    for (BridgeFiles.Entry file : BridgeFiles.list(roots, BridgeFiles.BLUEPRINT_EXTENSIONS)) {
+                        JsonObject entry = new JsonObject();
+                        entry.addProperty("root", file.root());
+                        entry.addProperty("path", file.path());
+                        entry.addProperty("size", file.size());
+                        if (file.modifiedAt() != null) entry.addProperty("modifiedAt", file.modifiedAt());
+                        files.add(entry);
+                    }
+                } else {
+                    throw new IllegalArgumentException("unknown file kind");
+                }
+                message.addProperty("ok", true);
+            } catch (RuntimeException error) {
+                message.addProperty("ok", false);
+                message.addProperty("message", "游戏端列出文件失败");
+            }
+            message.add("files", files);
+            if (socket == source) send(message);
+        });
+    }
+
+    private void handleReadFile(BridgeChannel source, JsonObject command) {
+        if (!command.has("requestId") || !command.has("path")) return;
+        String requestId = command.get("requestId").getAsString();
+        String kind = command.has("kind") ? command.get("kind").getAsString() : "";
+        String path = command.get("path").getAsString();
+        java.util.Map<String, java.nio.file.Path> roots = "blueprints".equals(kind) ? blueprintRoots() : java.util.Map.of();
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            java.util.List<String> chunks;
+            long size;
+            try {
+                java.nio.file.Path file = BridgeFiles.resolve(roots, path, BridgeFiles.BLUEPRINT_EXTENSIONS)
+                    .orElseThrow(() -> new IOException("找不到这个文件，或它不在允许读取的文件夹里"));
+                size = java.nio.file.Files.size(file);
+                chunks = BridgeFiles.readChunks(file);
+            } catch (IOException | RuntimeException error) {
+                JsonObject failure = envelope("file-chunk");
+                failure.addProperty("requestId", requestId);
+                failure.addProperty("ok", false);
+                String reason = error.getMessage() == null ? "读取失败" : error.getMessage();
+                failure.addProperty("message", reason.length() > 300 ? reason.substring(0, 300) : reason);
+                if (socket == source) send(failure);
+                return;
+            }
+            for (int index = 0; index < chunks.size(); index++) {
+                if (socket != source) return;
+                JsonObject chunk = envelope("file-chunk");
+                chunk.addProperty("requestId", requestId);
+                chunk.addProperty("ok", true);
+                chunk.addProperty("index", index);
+                chunk.addProperty("total", chunks.size());
+                chunk.addProperty("size", size);
+                chunk.addProperty("data", chunks.get(index));
+                send(chunk);
+            }
+        });
+    }
+
     private void sendGameChat(String message, String deliveryId) {
         actor.speak(Minecraft.getInstance(), message, deliveryId);
         if (deliveryId != null && !deliveryId.isBlank() && actor.synchronousChatDelivery()) {
@@ -359,7 +449,7 @@ public final class BridgeClient {
     private void disconnectGame() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.getConnection() != null) {
-            minecraft.getConnection().getConnection().disconnect(Component.literal("Codex emergency stop"));
+            minecraft.getConnection().getConnection().disconnect(Component.literal("Wayfellow emergency stop"));
         }
     }
 

@@ -11,7 +11,7 @@ public final class ModMenus {
     public static final DeferredRegister<MenuType<?>> MENU_TYPES =
         DeferredRegister.create(Registries.MENU, WayfellowMod.MOD_ID);
 
-    public static final DeferredHolder<MenuType<?>, MenuType<WayfellowNpcMenu>> CODEX_NPC = MENU_TYPES.register(
+    public static final DeferredHolder<MenuType<?>, MenuType<WayfellowNpcMenu>> COMPANION_NPC = MENU_TYPES.register(
         "companion",
         () -> IMenuTypeExtension.create(WayfellowNpcMenu::fromNetwork)
     );

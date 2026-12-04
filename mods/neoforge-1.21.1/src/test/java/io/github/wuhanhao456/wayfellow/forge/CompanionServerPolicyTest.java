@@ -75,12 +75,12 @@ final class CompanionServerPolicyTest {
 
     @Test
     void namesAreTrimmedStrippedAndBounded() {
-        assertEquals("Codex", CompanionServerPolicy.sanitizeName(null, "Codex"));
-        assertEquals("Codex", CompanionServerPolicy.sanitizeName("  ", "Codex"));
-        assertEquals("Codex", CompanionServerPolicy.sanitizeName("???", "Codex"));
-        assertEquals("小猫Neko", CompanionServerPolicy.sanitizeName(" §c小猫\nNeko ", "Codex"));
+        assertEquals("Wayfellow", CompanionServerPolicy.sanitizeName(null, "Wayfellow"));
+        assertEquals("Wayfellow", CompanionServerPolicy.sanitizeName("  ", "Wayfellow"));
+        assertEquals("Wayfellow", CompanionServerPolicy.sanitizeName("???", "Wayfellow"));
+        assertEquals("小猫Neko", CompanionServerPolicy.sanitizeName(" §c小猫\nNeko ", "Wayfellow"));
         String longName = "名".repeat(40);
-        assertEquals("名".repeat(CompanionServerPolicy.MAX_NAME_LENGTH), CompanionServerPolicy.sanitizeName(longName, "Codex"));
+        assertEquals("名".repeat(CompanionServerPolicy.MAX_NAME_LENGTH), CompanionServerPolicy.sanitizeName(longName, "Wayfellow"));
     }
 
     @Test
@@ -98,11 +98,8 @@ final class CompanionServerPolicyTest {
     }
 
     @Test
-    void liveFixturesSpeechAndChunksFollowServerSettings() {
+    void speechAndChunksFollowServerSettings() {
         CompanionServerPolicy policy = defaults();
-        assertFalse(policy.mayRunLiveFixture(false, true));
-        assertTrue(policy.mayRunLiveFixture(true, true));
-        assertTrue(policy.mayRunLiveFixture(false, false));
         assertEquals(24, policy.speechRadius(true));
         assertEquals(0, policy.speechRadius(false));
         policy.forceLoadTaskChunks = false;

@@ -209,14 +209,6 @@ public final class WayfellowNetwork {
         }
     }
 
-    public static void sendBookDragonInputReset(ServerPlayer player, Entity dragon) {
-        if (player == null || dragon == null) return;
-        JsonObject payload = new JsonObject();
-        payload.addProperty("entityId", dragon.getId());
-        payload.addProperty("dragonId", dragon.getUUID().toString());
-        send(player, "book-dragon-input-reset", payload);
-    }
-
     private static void send(ServerPlayer player, String type, JsonObject payload) {
         send(player, new ServerMessage(type, payload.toString()));
     }
@@ -314,7 +306,16 @@ public final class WayfellowNetwork {
                     }
                     break;
                 }
-                npc.tasks().start(task, payload.getAsJsonObject("buildPlan"));
+                JsonObject buildPlan;
+                try {
+                    buildPlan = io.github.wuhanhao456.wayfellow.network.PackedBuildPlan.expand(payload.getAsJsonObject("buildPlan"));
+                } catch (RuntimeException invalid) {
+                    if (task != null && task.has("id")) {
+                        sendResult(npc, task.get("id").getAsString(), false, "蓝图数据无效：" + invalid.getMessage(), "BUILD_PLAN_INVALID");
+                    }
+                    break;
+                }
+                npc.tasks().start(task, buildPlan);
             }
             case "cancel-task" -> {
                 if (npc != null) npc.tasks().cancel(payload.get("taskId").getAsString(), payload.get("reason").getAsString());
@@ -328,7 +329,6 @@ public final class WayfellowNetwork {
                 payload.get("message").getAsString(),
                 payload.has("deliveryId") ? payload.get("deliveryId").getAsString() : null
             );
-            case "live-fixture" -> runLiveFixture(player, npc, payload);
             case "recall" -> NpcManager.recall(player);
             case "follow" -> {
                 if (npc == null) npc = NpcManager.ensure(player);
@@ -491,266 +491,6 @@ public final class WayfellowNetwork {
     private static String stringOrNull(JsonObject object, String key) {
         if (!object.has(key) || !object.get(key).isJsonPrimitive()) return null;
         return object.get(key).getAsString();
-    }
-
-    private static void runLiveFixture(ServerPlayer player, WayfellowNpcEntity npc, JsonObject request) {
-        if (!CompanionServerPolicy.get().mayRunLiveFixture(player.hasPermissions(2), NpcManager.isDedicated(player))) {
-            sendSpeech(player, "服务器上只有管理员可以运行实机测试动作");
-            return;
-        }
-        String suite = request.has("suite") ? request.get("suite").getAsString() : "unknown";
-        String mode = request.has("mode") ? request.get("mode").getAsString() : "unknown";
-        boolean hasCheats = player.hasPermissions(2);
-        LOGGER.info("Received live fixture {}:{} (cheats={})", suite, mode, hasCheats);
-        if (!hasCheats && LiveFixturePolicy.requiresCheats(request)) {
-            if (npc != null) {
-                npc.setStatus("live-fixture:denied cheats-required suite=" + suite + " mode=" + mode);
-                npc.recordLiveFixtureAck(suite, mode);
-                sendSnapshot(player, npc);
-            }
-            sendSpeech(player, "实机测试动作需要当前世界开启作弊权限");
-            return;
-        }
-        try {
-            boolean showOutput = suite.equals("dragon")
-                && (mode.equals("inspect-book-needs") || mode.equals("inspect-book-tame"));
-            var source = player.createCommandSourceStack();
-            if (!showOutput) source = source.withSuppressedOutput();
-            var commands = LiveFixturePolicy.commands(request);
-            if (hasCheats) {
-                for (String command : commands) {
-                    player.getServer().getCommands().performPrefixedCommand(source, command);
-                }
-            }
-            applyLiveFixtureState(player, npc, suite, mode);
-            WayfellowNpcEntity current = npc == null ? NpcManager.find(player) : npc;
-            if (current != null) {
-                current.recordLiveFixtureAck(suite, mode);
-                sendSnapshot(player, current);
-            }
-        } catch (RuntimeException error) {
-            LOGGER.warn("Live fixture {}:{} failed", suite, mode, error);
-            WayfellowNpcEntity current = npc == null ? NpcManager.find(player) : npc;
-            if (current != null) {
-                String diagnostic = switch (suite) {
-                    case "dragon" -> DragonLiveFixture.failureCode(error);
-                    case "dragon-care" -> DragonCareLiveFixture.failureCode(error);
-                    case "bed-sleep" -> BedSleepLiveFixture.failureCode(error);
-                    case "no-cheat-expedition" -> NoCheatExpeditionLiveFixture.failureCode(error);
-                    case "food-survival" -> FoodSurvivalLiveFixture.failureCode(error);
-                    case "deep-mining" -> DeepMiningLiveFixture.failureCode(error);
-                    case "player-state", "eating-action", "fishing-action", "farm-action", "guard-resume" ->
-                        PlayerLifeLiveFixture.failureCode(error);
-                    default -> "";
-                };
-                current.setStatus("live-fixture:failed suite=" + suite + " mode=" + mode
-                    + (diagnostic.isBlank() ? "" : " code=" + diagnostic));
-                current.recordLiveFixtureAck(suite, mode);
-                sendSnapshot(player, current);
-            }
-            sendSpeech(player, "实机测试动作被拒绝或执行失败");
-        }
-    }
-
-    private static void applyLiveFixtureState(
-        ServerPlayer player,
-        WayfellowNpcEntity npc,
-        String suite,
-        String mode
-    ) {
-        if (suite.equals("follow") && npc != null) {
-            FollowResilienceLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("damage") && npc != null) {
-            FollowResilienceLiveFixture.apply(
-                player,
-                npc,
-                mode.equals("cleanup") ? "damage-cleanup" : mode
-            );
-            return;
-        }
-        if (suite.equals("ranch")) {
-            RanchLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("food-delivery")) {
-            FoodDeliveryLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("food-survival")) {
-            FoodSurvivalLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("storage")) {
-            StorageLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("no-cheat-expedition")) {
-            NoCheatExpeditionLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("build-palette") || suite.equals("natural-tree")
-            || suite.equals("build-material-chain")) {
-            BuildGatherLiveFixture.apply(player, npc, suite, mode);
-            return;
-        }
-        if (suite.equals("build-resume")) {
-            BuildResumeLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("player-state") || suite.equals("eating-action") || suite.equals("fishing-action")
-            || suite.equals("farm-action") || suite.equals("guard-resume")) {
-            PlayerLifeLiveFixture.apply(player, npc, suite, mode);
-            return;
-        }
-        if (suite.equals("craft-chain")) {
-            CraftChainLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("resource-priority")) {
-            ResourcePriorityLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("bed-sleep")) {
-            BedSleepLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("deep-mining")) {
-            DeepMiningLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("save-and-quit")) {
-            JsonObject payload = new JsonObject();
-            payload.addProperty("leaseMillis", BACKGROUND_PAUSE_LEASE_MILLIS);
-            send(player, "background-pause-arm", payload);
-            if (npc != null) {
-                npc.setNextLiveFixtureAckStatus("save-and-quit:armed leaseMs=" + BACKGROUND_PAUSE_LEASE_MILLIS);
-            }
-            return;
-        }
-        if (suite.equals("view-npc") && mode.equals("npc")) {
-            PlayerRecoveryLiveFixture.moveNearNpc(player, npc);
-            return;
-        }
-        if (suite.equals("food-reserve-audit")) {
-            FoodReserveAuditLiveFixture.apply(npc, mode);
-            return;
-        }
-        if (suite.equals("npc-recovery")) {
-            NpcRecoveryLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (suite.equals("dragon-care")) {
-            DragonCareLiveFixture.apply(player, npc, mode);
-            return;
-        }
-        if (!suite.equals("dragon") || npc == null) return;
-        DragonLiveFixture.apply(player, npc, mode);
-    }
-
-    private static void mountFixtureDragonTogether(
-        ServerPlayer player,
-        WayfellowNpcEntity npc,
-        String fixtureTag
-    ) {
-        Entity dragon = player.serverLevel().getEntities(
-            npc,
-            npc.getBoundingBox().inflate(256.0D),
-            entity -> entity.isAlive() && entity.getTags().contains(fixtureTag)
-        ).stream().min(java.util.Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
-        if (dragon == null) throw new IllegalStateException("Fixture dragon is unavailable");
-        DragonAdapter adapter = DragonAdapters.forEntity(dragon);
-        DragonSharedRide.MountResult result = DragonSharedRide.mountTogether(player, npc, dragon, adapter);
-        if (!result.successful()) throw new IllegalStateException("Fixture shared ride failed: " + result);
-        npc.setStatus("正在与主人同骑（主人主驾）");
-    }
-
-    private static void armFixtureCombatTarget(ServerPlayer player) {
-        LivingEntity target = player.serverLevel().getEntitiesOfClass(
-            LivingEntity.class,
-            player.getBoundingBox().inflate(64.0D),
-            entity -> entity.isAlive() && entity.getTags().contains("WayfellowDragonCombatTarget")
-        ).stream().min(java.util.Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
-        if (target == null) throw new IllegalStateException("Fixture combat target is unavailable");
-        player.setLastHurtMob(target);
-        target.setLastHurtByMob(player);
-    }
-
-    private static void spawnFixtureDragon(
-        ServerPlayer player,
-        WayfellowNpcEntity npc,
-        String entityId,
-        String fixtureTag,
-        boolean maximizeHappiness
-    ) {
-        ResourceLocation id = ResourceLocation.tryParse(entityId);
-        EntityType<?> type = id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
-        if (type == null) throw new IllegalArgumentException("Fixture dragon type is unavailable");
-        Entity dragon = type.create(player.serverLevel());
-        if (dragon == null) throw new IllegalStateException("Fixture dragon could not be created");
-        dragon.moveTo(npc.getX() + 4.0D, npc.getY(), npc.getZ(), npc.getYRot(), 0.0F);
-        dragon.addTag(fixtureTag);
-        if (dragon instanceof Mob mob) {
-            mob.finalizeSpawn(
-                player.serverLevel(),
-                player.serverLevel().getCurrentDifficultyAt(dragon.blockPosition()),
-                MobSpawnType.COMMAND,
-                null
-            );
-            mob.setPersistenceRequired();
-        }
-        if (!player.serverLevel().addFreshEntity(dragon)) {
-            throw new IllegalStateException("Fixture dragon was rejected by the world");
-        }
-        if (dragon instanceof AgeableMob ageable) ageable.setAge(0);
-        if (dragon instanceof TamableAnimal tameable) {
-            // Calling a modded tame hook can run optional roost/event logic
-            // before the synthetic fixture has finished initialization. The
-            // actual persisted ownership source is the vanilla owner UUID;
-            // set it directly, then configure each mod's additional flags.
-            tameable.setOwnerUUID(player.getUUID());
-            tameable.setOrderedToSit(false);
-        }
-        ReflectiveDragonAdapter.invokeVoid(dragon, "setOwnerUUID", player.getUUID());
-        ReflectiveDragonAdapter.invokeVoid(dragon, "setTame", true);
-        ReflectiveDragonAdapter.invokeVoid(dragon, "setTamed", true);
-        if ("bookofdragons".equals(id.getNamespace())) {
-            // Book of Dragons overrides TamableAnimal#isTame: an owner UUID is
-            // not enough until its own ritual flag is complete. Give the
-            // strictly local fixture a fully bonded state so ownership,
-            // mounting, follow and combat checks exercise the real adapter.
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setTamingRitualCompleted", true);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setAwaitingTamingRitual", false);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setTamingRitualTimer", 0);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setAffection", player.getUUID(), 1000);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setGrowthStage", 2);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setGrowthProgress", 0);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setCommand", 2);
-            Object inventory = ReflectiveDragonAdapter.invoke(dragon, "getInventory");
-            if (inventory instanceof Container container && container.getContainerSize() > 0) {
-                container.setItem(0, new ItemStack(Items.SADDLE));
-                ReflectiveDragonAdapter.invokeVoid(dragon, "updateEquipment");
-            }
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setSaddled", true);
-            ReflectiveDragonAdapter.invokeVoid(dragon, "setSeatLocked", false);
-        }
-        if (maximizeHappiness) ReflectiveDragonAdapter.invokeVoid(dragon, "setHappiness", 100);
-        if (dragon instanceof LivingEntity living) living.setHealth(living.getMaxHealth());
-        DragonAdapter adapter = DragonAdapters.forEntity(dragon);
-        if (adapter == null || !adapter.isOwnedBy(dragon, player)) {
-            if (dragon instanceof TamableAnimal tameable) {
-                Object ritual = ReflectiveDragonAdapter.invoke(dragon, "isTamingRitualCompleted");
-                npc.setStatus("龙夹具所有权校验失败：ownerMatch="
-                    + player.getUUID().equals(tameable.getOwnerUUID())
-                    + "，tame=" + tameable.isTame()
-                    + "，ritual=" + ritual);
-            }
-            dragon.discard();
-            throw new IllegalStateException("Fixture dragon ownership initialization failed");
-        }
-        adapter.prepareSharedRide(dragon, player);
-        npc.rememberDragon(dragon);
     }
 
     private static void handleServerMessage(ServerMessage message, IPayloadContext context) {

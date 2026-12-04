@@ -879,11 +879,11 @@ describe("ChatRelayGuard", () => {
   it("drops companion echoes and duplicate lines within the relay window", () => {
     let now = 10_000;
     const guard = new ChatRelayGuard({ ttlMs: 1_000, now: () => now });
-    expect(guard.shouldForward("PlayerOne", "@codex follow me", ["Codex", "Worker-1"])).toBe(true);
-    expect(guard.shouldForward("PlayerOne", "  @codex   follow me ", ["Codex", "Worker-1"])).toBe(false);
-    expect(guard.shouldForward("Codex", "I am following", ["Codex", "Worker-1"])).toBe(false);
+    expect(guard.shouldForward("PlayerOne", "@pip follow me", ["Pip", "Worker-1"])).toBe(true);
+    expect(guard.shouldForward("PlayerOne", "  @pip   follow me ", ["Pip", "Worker-1"])).toBe(false);
+    expect(guard.shouldForward("Pip", "I am following", ["Pip", "Worker-1"])).toBe(false);
     now += 1_001;
-    expect(guard.shouldForward("PlayerOne", "@codex follow me", ["Codex", "Worker-1"])).toBe(true);
+    expect(guard.shouldForward("PlayerOne", "@pip follow me", ["Pip", "Worker-1"])).toBe(true);
   });
 });
 

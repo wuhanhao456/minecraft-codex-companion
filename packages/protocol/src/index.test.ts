@@ -609,7 +609,7 @@ describe("protocol schemas", () => {
         token: "0123456789abcdef0123",
         companion: {
           id: "c",
-          name: "Codex",
+          name: "Wayfellow",
           backend: "neoforge-1.21.1",
           gameVersion: "1.21.1",
           loader: "NeoForge",

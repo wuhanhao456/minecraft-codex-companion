@@ -24,13 +24,10 @@ body:
     attributes:
       label: What are you using?
       options:
-        - Windows portable app / Setup EXE
         - NeoForge 1.21.1 mod
-        - Forge 1.20.1 mod
-        - AgentKit / MCP from an external agent
-        - Source build (Windows)
-        - Source build (Linux)
-        - Mineflayer worker
+        - Control program / Dashboard
+        - MCP tools used by an AI agent
+        - Remote mode (control program on another machine)
         - Not sure
     validations:
       required: true
@@ -38,8 +35,8 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, Minecraft and loader versions, launcher, AI entry (Codex, Claude, Hermes, DSH, Antigravity) and relevant mods. No local paths.
-      placeholder: Windows 11; Minecraft 1.21.1; NeoForge 21.1.x; HMCL; Claude-compatible API; Iron's Spells 3.x
+      description: OS, Minecraft and NeoForge versions, which AI agent you connect over MCP, local or remote mode, and relevant mods. No local paths.
+      placeholder: Windows 11; Minecraft 1.21.1; NeoForge 21.1.x; agent over MCP, remote mode; Iron's Spells 3.x
     validations:
       required: true
   - type: textarea

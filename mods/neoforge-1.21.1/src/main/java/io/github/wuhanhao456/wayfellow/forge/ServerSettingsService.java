@@ -56,8 +56,6 @@ public final class ServerSettingsService {
                 SettingsSchema.options("owner", "沿用主人身份", "companion", "用伙伴自己的身份"))
             .describe("沿用主人身份时，领地模组（FTB Chunks、Open Parties and Claims）按主人的队伍权限对待伙伴。")
             .readOnlyIf(reason != null, reason);
-        dedicatedOnly(members.bool("liveFixturesRequireOp", "实机测试动作需要管理员", policy.liveFixturesRequireOp, defaults.liveFixturesRequireOp)
-            .describe("实机测试会执行命令，建议保持开启。"), dedicated, reason);
 
         SettingsSchema.Section magic = descriptor.section("magic", "魔法模组", "铁魔法、新生魔艺的施法限制。");
         magic.bool("allowSpellcasting", "允许伙伴施法", policy.allowSpellcasting, defaults.allowSpellcasting)
@@ -125,7 +123,6 @@ public final class ServerSettingsService {
                     case "speechBroadcastRadius" -> next.speechBroadcastRadius = SettingsSchema.readInt(value, 0, 128);
                     case "forceLoadTaskChunks" -> next.forceLoadTaskChunks = SettingsSchema.readBool(value);
                     case "offlineOwnerIdentity" -> next.offlineOwnerIdentity = SettingsSchema.readChoice(value, List.of("owner", "companion"));
-                    case "liveFixturesRequireOp" -> next.liveFixturesRequireOp = SettingsSchema.readBool(value);
                     case "allowSpellcasting" -> next.allowSpellcasting = SettingsSchema.readBool(value);
                     case "allowBlockAlteringSpells" -> next.allowBlockAlteringSpells = SettingsSchema.readBool(value);
                     case "maxSpellLevel" -> next.maxSpellLevel = SettingsSchema.readInt(value, 0, 100);

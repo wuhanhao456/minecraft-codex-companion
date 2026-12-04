@@ -21,8 +21,9 @@ public final class BridgeConfig {
 
     public String serverUrl = "ws://127.0.0.1:8765/bridge";
     public String token = "";
-    public String companionId = "wayfellow-forge";
-    public String name = "Codex";
+    public String companionId = "wayfellow";
+    /** Shown above the NPC. The connected AI picks it (mc_set_profile); this is only the placeholder. */
+    public String name = "Wayfellow";
     public String ownerName = "";
     public boolean autoReconnect = true;
     public int snapshotIntervalTicks = 10;
@@ -213,7 +214,6 @@ public final class BridgeConfig {
             || !Objects.equals(serverUrl, other.serverUrl)
             || !Objects.equals(token, other.token)
             || !Objects.equals(companionId, other.companionId)
-            || !Objects.equals(name, other.name)
             || !Objects.equals(ownerName, other.ownerName);
     }
 
@@ -278,15 +278,15 @@ public final class BridgeConfig {
     }
 
     public String backend() {
-        return isNeoForge() ? "neoforge-1.21.1" : "forge-1.20.1";
+        return "neoforge-1.21.1";
     }
 
     public String gameVersion() {
-        return isNeoForge() ? "1.21.1" : "1.20.1";
+        return "1.21.1";
     }
 
     public String loader() {
-        return isNeoForge() ? "NeoForge 21.1.182" : "Forge 47.4.21";
+        return "NeoForge";
     }
 
     private void normalize() {
@@ -303,7 +303,7 @@ public final class BridgeConfig {
         if (npcSkinPath == null || npcSkinPath.isBlank()) npcSkinPath = "config/wayfellow-skin.png";
         npcModel = npcModel == null ? "" : npcModel.trim();
         if (hostileEntityAllowlist == null) hostileEntityAllowlist = new ArrayList<>();
-        if (companionId == null || companionId.isBlank()) companionId = "wayfellow-forge";
+        if (companionId == null || companionId.isBlank()) companionId = "wayfellow";
         name = normalizeName(name);
         if (ownerName == null) ownerName = "";
     }
@@ -313,16 +313,7 @@ public final class BridgeConfig {
     }
 
     static String normalizeName(String value) {
-        if (value == null || value.isBlank() || value.matches("^(?:\\?|？|\\uFFFD)+$")) return "Codex";
+        if (value == null || value.isBlank() || value.matches("^(?:\\?|？|\\uFFFD)+$")) return "Wayfellow";
         return value;
-    }
-
-    private static boolean isNeoForge() {
-        try {
-            Class.forName("net.neoforged.fml.loading.FMLLoader", false, BridgeConfig.class.getClassLoader());
-            return true;
-        } catch (ClassNotFoundException | LinkageError ignored) {
-            return false;
-        }
     }
 }

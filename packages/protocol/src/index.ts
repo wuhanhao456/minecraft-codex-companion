@@ -1080,7 +1080,19 @@ export const markEventMessageSchema = z.object({
 export type MarkEvent = z.infer<typeof markEventMessageSchema>;
 
 /** Features the control program announces right after a bridge registers. */
-export const BRIDGE_FEATURES = ["settings", "marks", "files"] as const;
+export const BRIDGE_FEATURES = ["settings", "marks", "files", "packed-builds"] as const;
+
+/**
+ * A build plan's blocks in transport form: palette + gzip(int32 x, y, z,
+ * palette index) as base64. Bridges announcing "packed-builds" receive this
+ * instead of the plain block list, so large blueprints fit in one message.
+ */
+export interface PackedBuildBlocks {
+  palette: Array<{ blockId: string; properties: Record<string, string> }>;
+  count: number;
+  data: string;
+}
+export type PackedBuildPlan = Omit<BuildPlan, "blocks"> & { packedBlocks: PackedBuildBlocks };
 
 // ---------------------------------------------------------------------------
 // Files on the game computer. In remote mode the control program runs on
@@ -1179,7 +1191,7 @@ export const bridgeMessageSchema = z.discriminatedUnion("type", [
 export type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
 
 export type BridgeCommand =
-  | { type: "run-task"; task: TaskRecord; buildPlan?: BuildPlan }
+  | { type: "run-task"; task: TaskRecord; buildPlan?: BuildPlan | PackedBuildPlan }
   | { type: "cancel-task"; taskId: string; reason: string }
   | { type: "chat"; message: string; deliveryId?: string }
   | { type: "npc-control"; action: CompanionAction }

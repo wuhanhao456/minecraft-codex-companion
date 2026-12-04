@@ -67,9 +67,6 @@ public interface CompanionActor {
     default void control(String action) {
     }
 
-    default void runLiveFixture(JsonObject request) {
-    }
-
     /**
      * Control-program commands this bridge core does not handle itself (for
      * example answers for the in-game settings screen). Runs on the client thread.

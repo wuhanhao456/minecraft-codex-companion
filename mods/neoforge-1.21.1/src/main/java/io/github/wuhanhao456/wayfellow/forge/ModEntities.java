@@ -11,7 +11,7 @@ public final class ModEntities {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
         DeferredRegister.create(Registries.ENTITY_TYPE, WayfellowMod.MOD_ID);
 
-    public static final DeferredHolder<EntityType<?>, EntityType<WayfellowNpcEntity>> CODEX_NPC = ENTITY_TYPES.register(
+    public static final DeferredHolder<EntityType<?>, EntityType<WayfellowNpcEntity>> COMPANION_NPC = ENTITY_TYPES.register(
         "companion",
         () -> EntityType.Builder.of(WayfellowNpcEntity::new, MobCategory.CREATURE)
             .sized(0.6F, 1.8F)

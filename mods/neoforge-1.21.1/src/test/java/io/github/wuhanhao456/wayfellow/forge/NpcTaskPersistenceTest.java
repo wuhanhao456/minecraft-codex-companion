@@ -146,38 +146,6 @@ final class NpcTaskPersistenceTest {
     }
 
     @Test
-    void preservesLockedDragonTargetsAndObservationProgress() {
-        JsonObject checkpoint = new JsonObject();
-        checkpoint.addProperty("stableTicks", 4);
-        checkpoint.addProperty("dragonTargetId", "11111111-1111-1111-1111-111111111111");
-        checkpoint.addProperty("dragonCombatTargetId", "22222222-2222-2222-2222-222222222222");
-        NpcTaskPersistence.WorkState dragon = new NpcTaskPersistence.WorkState(
-            "dragon-assist",
-            "dragon",
-            spec("dragon"),
-            new JsonObject(),
-            "FOLLOW",
-            80,
-            "被玩家防御打断",
-            checkpoint
-        );
-
-        NpcTaskPersistence.SchedulerState restored = NpcTaskPersistence.decode(NpcTaskPersistence.encode(
-            new NpcTaskPersistence.SchedulerState(1, "ready", dragon, List.of())
-        ));
-
-        assertEquals(4, restored.active().checkpoint().get("stableTicks").getAsInt());
-        assertEquals(
-            "11111111-1111-1111-1111-111111111111",
-            restored.active().checkpoint().get("dragonTargetId").getAsString()
-        );
-        assertEquals(
-            "22222222-2222-2222-2222-222222222222",
-            restored.active().checkpoint().get("dragonCombatTargetId").getAsString()
-        );
-    }
-
-    @Test
     void preservesNestedBuildMaterialGoalsAndRouteProgress() {
         JsonObject checkpoint = new JsonObject();
         checkpoint.addProperty("buildIndex", 17);

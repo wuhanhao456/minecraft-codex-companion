@@ -67,7 +67,9 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
     public static final int LEGS_SLOT = 31;
     public static final int FEET_SLOT = 32;
     public static final int INVENTORY_SIZE = 33;
-    private static final int DRAGON_DISMOUNT_PROTECTION_TICKS = 40;
+    /** Saved task queue. Worlds from older versions used the legacy key; both are read. */
+    private static final String TASK_SCHEDULER_TAG = "WayfellowTaskSchedulerV2";
+    private static final String LEGACY_TASK_SCHEDULER_TAG = "CodexTaskSchedulerV2";
     private static final int WORK_ANIMATION_DURATION_TICKS = 12;
 
     private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(WayfellowNpcEntity.class, EntityDataSerializers.OPTIONAL_UUID);
@@ -110,18 +112,9 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
     private int clientSpeechTicks;
     private int observedWorkAnimationSequence;
     private int clientWorkAnimationTicks;
-    private int dragonDismountProtectionTicks;
     private long lastServerCompanionGameTime = Long.MIN_VALUE;
     private String inventoryTransactionTaskOverride = "";
     private String inventoryTransactionActionOverride = "";
-    private UUID boundDragonUuid;
-    private String boundDragonDimension = "";
-    private BlockPos boundDragonPosition;
-    private long liveFixtureSequence;
-    private String liveFixtureSuite = "";
-    private String liveFixtureMode = "";
-    private String liveFixtureStatus = "";
-    private String nextLiveFixtureAckStatus;
     private io.github.wuhanhao456.wayfellow.forge.magic.CompanionMagic magic;
     private int magicResolutionDepth;
     private CompoundTag pendingMagicTag;
@@ -318,26 +311,6 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
         return tasks;
     }
 
-    public void rememberDragon(Entity dragon) {
-        boundDragonUuid = dragon.getUUID();
-        boundDragonDimension = dragon.level().dimension().location().toString();
-        boundDragonPosition = dragon.blockPosition();
-    }
-
-    @Nullable
-    public UUID boundDragonUuid() {
-        return boundDragonUuid;
-    }
-
-    public String boundDragonDimension() {
-        return boundDragonDimension;
-    }
-
-    @Nullable
-    public BlockPos boundDragonPosition() {
-        return boundDragonPosition;
-    }
-
     public ItemStackHandler inventory() {
         return inventory;
     }
@@ -392,53 +365,6 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
 
     public void setStatus(String value) {
         entityData.set(STATUS, value == null || value.isBlank() ? "待命" : value.substring(0, Math.min(120, value.length())));
-    }
-
-    public void recordLiveFixtureAck(String suite, String mode) {
-        liveFixtureSequence++;
-        liveFixtureSuite = boundedFixtureToken(suite);
-        liveFixtureMode = boundedFixtureToken(mode);
-        liveFixtureStatus = nextLiveFixtureAckStatus == null ? status() : nextLiveFixtureAckStatus;
-        nextLiveFixtureAckStatus = null;
-    }
-
-    public void setNextLiveFixtureAckStatus(String value) {
-        nextLiveFixtureAckStatus = value == null
-            ? null
-            : value.substring(0, Math.min(120, value.length()));
-    }
-
-    /**
-     * Registry-matrix evidence can contain several complete resource
-     * locations.  Keep it out of the 120-character entity display status,
-     * but still apply a strict bound before exposing it through the local
-     * loopback snapshot acknowledgement.
-     */
-    public void setNextLiveFixtureAckEvidence(String value) {
-        nextLiveFixtureAckStatus = value == null
-            ? null
-            : value.substring(0, Math.min(2048, value.length()));
-    }
-
-    public long liveFixtureSequence() {
-        return liveFixtureSequence;
-    }
-
-    public String liveFixtureSuite() {
-        return liveFixtureSuite;
-    }
-
-    public String liveFixtureMode() {
-        return liveFixtureMode;
-    }
-
-    public String liveFixtureStatus() {
-        return liveFixtureStatus;
-    }
-
-    private static String boundedFixtureToken(String value) {
-        if (value == null) return "";
-        return value.substring(0, Math.min(64, value.length()));
     }
 
     public String activeTaskKindForDisplay() {
@@ -547,10 +473,6 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
         String ledgerAction = tasks.activeTaskKind();
         if (ledgerAction.isBlank()) ledgerAction = isManagedEating() ? "auto-eat" : "inventory-change";
         try {
-            if (dragonDismountProtectionTicks > 0) {
-                dragonDismountProtectionTicks--;
-                fallDistance = 0.0F;
-            }
             if (isDowned()) {
                 getNavigation().stop();
                 setDeltaMovement(0, getDeltaMovement().y, 0);
@@ -619,28 +541,10 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
         return totals;
     }
 
-    void protectAfterDragonDismount() {
-        dragonDismountProtectionTicks = Math.max(
-            dragonDismountProtectionTicks,
-            DRAGON_DISMOUNT_PROTECTION_TICKS
-        );
-        fallDistance = 0.0F;
-    }
-
-    @Override
-    public boolean causeFallDamage(float distance, float damageMultiplier, DamageSource source) {
-        if (dragonDismountProtectionTicks > 0) {
-            fallDistance = 0.0F;
-            return false;
-        }
-        return super.causeFallDamage(distance, damageMultiplier, source);
-    }
-
     @Override
     public void rideTick() {
         super.rideTick();
         tickServerCompanion();
-        DragonSharedRide.positionRearSeat(this);
     }
 
     private void syncTaskPresentation() {
@@ -856,12 +760,10 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
         Entity causingEntity = source.getEntity();
         UUID ownerUuid = ownerUuid().orElse(null);
         ServerPlayer owner = owner();
-        if (OwnerDamagePolicy.isOwnerOrOwnedDragonDamage(
+        if (ownerUuid != null && OwnerDamagePolicy.isOwnerDamage(
             ownerUuid,
             directEntity == null ? null : directEntity.getUUID(),
-            causingEntity == null ? null : causingEntity.getUUID(),
-            isOwnedDragon(directEntity, owner),
-            isOwnedDragon(causingEntity, owner)
+            causingEntity == null ? null : causingEntity.getUUID()
         )) return false;
         if (isDowned()) return false;
         if (!level().isClientSide && amount >= getHealth()) {
@@ -869,12 +771,6 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
             return true;
         }
         return super.hurt(source, amount);
-    }
-
-    private static boolean isOwnedDragon(@Nullable Entity entity, @Nullable ServerPlayer owner) {
-        if (entity == null || owner == null) return false;
-        DragonAdapter adapter = DragonAdapters.forEntity(entity);
-        return adapter != null && adapter.isOwnedBy(entity, owner);
     }
 
     private void enterDowned() {
@@ -1001,7 +897,7 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (!isOwnedBy(player)) {
-            if (!level().isClientSide) player.displayClientMessage(Component.literal("只有绑定的玩家可以管理 Codex"), true);
+            if (!level().isClientSide) player.displayClientMessage(Component.literal("只有绑定的玩家可以管理 " + getName().getString()), true);
             return InteractionResult.sidedSuccess(level().isClientSide);
         }
         if (player.isShiftKeyDown()) {
@@ -1011,7 +907,7 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
                     : NpcTaskEngine.Stance.FOLLOW;
                 if (next == NpcTaskEngine.Stance.FOLLOW) tasks.followOwner();
                 else tasks.stay();
-                player.displayClientMessage(Component.literal(next == NpcTaskEngine.Stance.FOLLOW ? "Codex 开始跟随" : "Codex 在这里等待"), true);
+                player.displayClientMessage(Component.literal(getName().getString() + (next == NpcTaskEngine.Stance.FOLLOW ? " 开始跟随" : " 在这里等待")), true);
             }
             return InteractionResult.sidedSuccess(level().isClientSide);
         }
@@ -1080,20 +976,17 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
         tag.put("WayfellowItemTransactionLedger", itemTransactions.save());
         try {
             tag.putByteArray(
-                "CodexTaskSchedulerV2",
+                TASK_SCHEDULER_TAG,
                 taskCheckpointCache.remember(tasks.savePersistentStateBytes())
             );
         } catch (IllegalArgumentException ignored) {
             String fallbackStatus = "当前任务存档过大或无效，已回退至上一次有效任务检查点";
             tag.putString("WayfellowStatus", fallbackStatus);
-            tag.putByteArray("CodexTaskSchedulerV2", taskCheckpointCache.lastValid());
+            tag.putByteArray(TASK_SCHEDULER_TAG, taskCheckpointCache.lastValid());
         }
         tasks.saveOwnedForcedChunk(tag);
         if (magic != null) magic.save(tag);
         else if (pendingMagicTag != null) tag.put("WayfellowMagic", pendingMagicTag.copy());
-        if (boundDragonUuid != null) tag.putUUID("WayfellowBoundDragon", boundDragonUuid);
-        if (!boundDragonDimension.isBlank()) tag.putString("WayfellowBoundDragonDimension", boundDragonDimension);
-        if (boundDragonPosition != null) tag.putLong("WayfellowBoundDragonPosition", boundDragonPosition.asLong());
     }
 
     @Override
@@ -1133,8 +1026,9 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
         }
         syncEquipment();
         try {
-            if (tag.contains("CodexTaskSchedulerV2", Tag.TAG_BYTE_ARRAY)) {
-                byte[] checkpoint = tag.getByteArray("CodexTaskSchedulerV2");
+            String schedulerTag = tag.contains(TASK_SCHEDULER_TAG, Tag.TAG_BYTE_ARRAY) ? TASK_SCHEDULER_TAG : LEGACY_TASK_SCHEDULER_TAG;
+            if (tag.contains(schedulerTag, Tag.TAG_BYTE_ARRAY)) {
+                byte[] checkpoint = tag.getByteArray(schedulerTag);
                 tasks.loadPersistentState(checkpoint);
                 taskCheckpointCache.remember(checkpoint);
             } else if (tag.contains("WayfellowTaskScheduler", Tag.TAG_STRING)) {
@@ -1150,11 +1044,6 @@ public final class WayfellowNpcEntity extends PathfinderMob implements MenuProvi
             pendingMagicTag = tag.getCompound("WayfellowMagic").copy();
             magic().load(tag);
         }
-        boundDragonUuid = tag.hasUUID("WayfellowBoundDragon") ? tag.getUUID("WayfellowBoundDragon") : null;
-        boundDragonDimension = tag.getString("WayfellowBoundDragonDimension");
-        boundDragonPosition = tag.contains("WayfellowBoundDragonPosition")
-            ? BlockPos.of(tag.getLong("WayfellowBoundDragonPosition"))
-            : null;
         if (isDowned() && recoveryTicks <= 0) recoveryTicks = settings.npcRecoveryTicks;
     }
 

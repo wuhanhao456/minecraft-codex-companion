@@ -10,16 +10,16 @@ final class BridgeConfigTest {
     @Test
     void newCompanionUsesTheConfiguredDefaultName() {
         BridgeConfig config = new BridgeConfig();
-        assertEquals("Codex", config.name);
+        assertEquals("Wayfellow", config.name);
         assertEquals("", config.ownerName);
         assertEquals("survival", config.npcMaterialMode);
     }
 
     @Test
     void migratesLegacyEncodingReplacementNamesWithoutChangingCustomNames() {
-        assertEquals("Codex", BridgeConfig.normalizeName("?"));
-        assertEquals("Codex", BridgeConfig.normalizeName("？？"));
-        assertEquals("Codex", BridgeConfig.normalizeName("\uFFFD"));
+        assertEquals("Wayfellow", BridgeConfig.normalizeName("?"));
+        assertEquals("Wayfellow", BridgeConfig.normalizeName("？？"));
+        assertEquals("Wayfellow", BridgeConfig.normalizeName("\uFFFD"));
         assertEquals("红瞳猫娘", BridgeConfig.normalizeName("红瞳猫娘"));
     }
 

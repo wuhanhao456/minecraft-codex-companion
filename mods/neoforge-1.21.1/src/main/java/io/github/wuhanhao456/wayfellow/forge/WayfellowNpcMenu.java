@@ -15,7 +15,7 @@ public final class WayfellowNpcMenu extends AbstractContainerMenu {
     private final WayfellowNpcEntity npc;
 
     public WayfellowNpcMenu(int containerId, Inventory playerInventory, WayfellowNpcEntity npc) {
-        super(ModMenus.CODEX_NPC.get(), containerId);
+        super(ModMenus.COMPANION_NPC.get(), containerId);
         this.npc = npc;
 
         for (int row = 0; row < 3; row++) {

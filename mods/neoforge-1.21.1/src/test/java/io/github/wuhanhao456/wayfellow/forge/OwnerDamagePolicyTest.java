@@ -29,19 +29,4 @@ final class OwnerDamagePolicyTest {
         assertFalse(OwnerDamagePolicy.isOwnerDamage(null, OWNER, OWNER));
     }
 
-    @Test
-    void blocksDirectAndIndirectDamageFromTheOwnersDragon() {
-        assertTrue(OwnerDamagePolicy.isOwnerOrOwnedDragonDamage(
-            OWNER, OTHER, OTHER, true, false
-        ));
-        assertTrue(OwnerDamagePolicy.isOwnerOrOwnedDragonDamage(
-            OWNER, PROJECTILE, OTHER, false, true
-        ));
-        assertFalse(OwnerDamagePolicy.isOwnerOrOwnedDragonDamage(
-            OWNER, PROJECTILE, OTHER, false, false
-        ));
-        assertFalse(OwnerDamagePolicy.isOwnerOrOwnedDragonDamage(
-            null, PROJECTILE, OTHER, true, true
-        ));
-    }
 }

@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { BackendTaskFailure, type CompanionBackend, type TaskCallbacks } from "./backend.js";
 import { buildContentHash } from "./build-plan-store.js";
+import { packBuildPlan } from "./build-transport.js";
 
 type BridgeHello = Extract<BridgeMessage, { type: "hello" }>;
 type TaskProgress = Extract<BridgeMessage, { type: "task-progress" }>;
@@ -292,10 +293,12 @@ export class WebSocketBridgeBackend implements CompanionBackend {
     const buildPlan = task.spec.kind === "build" && unresolvedBuildPlan
       ? positionBuildPlanForTask(unresolvedBuildPlan, task.spec, this.#snapshot)
       : undefined;
+    // Newer bridges take blocks packed, so large blueprints fit in one bridge message.
+    const transported = buildPlan && this.#features?.includes("packed-builds") ? packBuildPlan(buildPlan) : buildPlan;
     return {
       type: "run-task",
       task,
-      ...(buildPlan ? { buildPlan } : {}),
+      ...(transported ? { buildPlan: transported } : {}),
     };
   }
 

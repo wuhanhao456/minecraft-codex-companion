@@ -16,18 +16,4 @@ final class OwnerDamagePolicy {
         return ownerUuid != null
             && (ownerUuid.equals(directEntityUuid) || ownerUuid.equals(causingEntityUuid));
     }
-
-    static boolean isOwnerOrOwnedDragonDamage(
-        @Nullable UUID ownerUuid,
-        @Nullable UUID directEntityUuid,
-        @Nullable UUID causingEntityUuid,
-        boolean directEntityIsOwnedDragon,
-        boolean causingEntityIsOwnedDragon
-    ) {
-        return ownerUuid != null && (
-            isOwnerDamage(ownerUuid, directEntityUuid, causingEntityUuid)
-                || directEntityIsOwnedDragon
-                || causingEntityIsOwnedDragon
-        );
-    }
 }

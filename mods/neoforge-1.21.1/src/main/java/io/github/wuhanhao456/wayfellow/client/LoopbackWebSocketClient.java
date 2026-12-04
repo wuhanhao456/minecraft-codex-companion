@@ -49,7 +49,7 @@ final class LoopbackWebSocketClient {
         CompletableFuture<BridgeChannel> result = new CompletableFuture<>();
         Thread thread = new Thread(
             () -> connectAndRead(uri, timeout, listener, result),
-            "minecraft-codex-loopback-websocket"
+            "wayfellow-loopback-websocket"
         );
         thread.setDaemon(true);
         thread.start();

@@ -18,7 +18,8 @@ final class FoodReserveChatPolicy {
 
     static OptionalInt requestedCount(String message, String companionName) {
         if (message == null || message.isBlank()) return OptionalInt.empty();
-        String names = "反重力|antigravity|codex|claude";
+        // The companion's own name, or simply "伙伴" / "AI", may address it.
+        String names = "伙伴|ai";
         if (companionName != null && !companionName.isBlank()) names += "|" + Pattern.quote(companionName.trim());
         String text = message.trim().replaceFirst("(?iu)^(?:" + names + ")\\s*[:：,，]?\\s*", "");
         if (DISABLE.matcher(text).matches()) return OptionalInt.of(0);

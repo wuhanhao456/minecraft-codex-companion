@@ -36,7 +36,7 @@ export function describeBridgeSettings(dependencies: BridgeSettingsDependencies)
     field(WAKE_KEY, "聊天时唤醒 AI", "bool", wake.enabled, {
       description: wake.url
         ? "开启后，你在游戏里说话会立刻叫醒 AI 来回应。地址和密钥在控制面板里填。"
-        : "还没填唤醒地址：请先在控制面板“连接 AI”里填写。自己会循环等待消息的 AI（例如 Claude Code、Codex）不需要这个。",
+        : "还没填唤醒地址：请先在控制面板“连接 AI”里填写。会自己循环等待游戏消息（mc_wait_events）的 AI 不需要这个。",
       defaultValue: false,
       ...(wake.url ? {} : { readOnly: true, readOnlyReason: "先在控制面板填写唤醒地址" }),
     }),

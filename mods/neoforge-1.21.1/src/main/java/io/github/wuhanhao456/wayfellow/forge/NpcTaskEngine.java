@@ -142,10 +142,9 @@ public final class NpcTaskEngine {
     private static final int HOME_COMPOUND_MAX_CANDIDATE_PROBES = 8_192;
     private static final int HOME_COMPOUND_MAX_BLOCK_PROBES = 131_072;
     private static final int HOME_COMPOUND_MAX_HORIZONTAL_COORDINATE = 30_000_000;
-    private static final String HOME_COMPOUND_LOCK_KEY = "_codexHomeCompoundPlacement";
+    private static final String HOME_COMPOUND_LOCK_KEY = "_wayfellowHomeCompoundPlacement";
     private static final String OWNER_DEATH_PAUSE_REASON = "等待玩家重生";
     private static final String TASK_DIMENSION_PAUSE_REASON = "任务属于其他维度，等待返回后继续";
-    private static final double DRAGON_MOUNTED_FLIGHT_STEP = 0.55D;
     private static final TicketType<UUID> TASK_CHUNK_TICKET = TicketType.create(
         "wayfellow_task",
         Comparator.comparing(UUID::toString),
@@ -292,7 +291,6 @@ public final class NpcTaskEngine {
     }
 
     public void assistOwnerAgainst(ServerPlayer owner, LivingEntity target) {
-        if (DragonCareLiveFixture.suppressesAutonomousWork(npc)) return;
         if (!npc.isOwnedBy(owner) || owner.level() != npc.level() || target.level() != npc.level()) return;
         if (!isValidAssistTarget(owner, target)) return;
         UUID targetId = target.getUUID();
@@ -475,7 +473,6 @@ public final class NpcTaskEngine {
     }
 
     public boolean canStartAutomaticEating() {
-        if (DragonCareLiveFixture.suppressesAutonomousWork(npc)) return false;
         if (assistTarget != null || active != null && "combat".equals(active.kind)) return false;
         if (active != null && "provision-food".equals(active.kind) && active.foodCookingInputId != null) return false;
         return nearestHostile(npc, 8.0D, "hostile") == null;
@@ -711,7 +708,6 @@ public final class NpcTaskEngine {
     }
 
     private void maybeStartAutonomousStorage() {
-        if (DragonCareLiveFixture.suppressesAutonomousWork(npc)) return;
         int occupied = 0;
         for (int slot = 0; slot < WayfellowNpcEntity.BACKPACK_SIZE; slot++) {
             if (!npc.inventory().getStackInSlot(slot).isEmpty()) occupied++;
@@ -728,8 +724,6 @@ public final class NpcTaskEngine {
     }
 
     private void maybeStartAutonomousFoodReserve() {
-        if (DragonCareLiveFixture.suppressesAutonomousWork(npc)) return;
-        if (FoodSurvivalLiveFixture.suppressesAutonomousFoodReserve(npc)) return;
         String activeKind = active == null ? "" : active.kind;
         int reserve = safeProvisioningFoodCount();
         int provisioningTarget = autonomousFoodProvisionTarget();
@@ -824,16 +818,6 @@ public final class NpcTaskEngine {
         reconcileDeepMiningCheckpoint(work, checkpoint);
         restoreDeepMiningCheckpoint(work, checkpoint);
         return true;
-    }
-
-    public void onLivingEntityDefeated(UUID targetId) {
-        if (targetId == null) return;
-        if (active != null && targetId.equals(active.dragonCombatTargetId)) {
-            active.dragonCombatTargetDefeated = true;
-        }
-        for (ActiveWork work : pausedWorks) {
-            if (targetId.equals(work.dragonCombatTargetId)) work.dragonCombatTargetDefeated = true;
-        }
     }
 
     public void onOwnerOffline() {
@@ -976,13 +960,7 @@ public final class NpcTaskEngine {
             npc.distanceToSqr(owner),
             config.npcRecallDistance
         )) {
-            Entity dragon = ridingDragon();
-            DragonAdapter adapter = dragon == null ? null : DragonAdapters.forEntity(dragon);
-            if (adapter != null && adapter.recall(dragon, owner, owner.hasPermissions(2))) {
-                npc.setStatus("正在骑龙返回主人身边");
-            } else {
-                NpcManager.recall(owner, npc);
-            }
+            NpcManager.recall(owner, npc);
             return;
         }
         if (npc.isManagedEating() && !isExplicitEating()) {
@@ -1029,7 +1007,6 @@ public final class NpcTaskEngine {
                     case "sleep" -> tickSleep(work);
                     case "combat" -> tickCombat(work);
                     case "build" -> tickBuild(work);
-                    case "dragon" -> tickDragon(work);
                     case "inspect-machine", "machine-collect", "machine-feed", "me-request", "logistics-stock", "logistics-request" -> tickMachineTask(work);
                     case "inspect-magic", "cast-spell" -> tickMagicTask(work);
                     case "inspect-backpack", "backpack-store", "backpack-take" -> tickBackpackTask(work);
@@ -1041,12 +1018,12 @@ public final class NpcTaskEngine {
                 fail(work, error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage(), "TASK_EXCEPTION");
             }
         } else if (npc.stance() == Stance.FOLLOW) {
-            if (!tickRidingFollow(owner)) tickFollow(owner);
+            tickFollow(owner);
         } else if (npc.stance() == Stance.GUARD) {
             LivingEntity hostile = nearestHostile(owner, guardRadius, "hostile");
             if (hostile != null) {
-                if (!tickRidingAssist(owner, hostile)) attack(hostile);
-            } else if (!tickRidingFollow(owner)) tickFollow(owner);
+                attack(hostile);
+            } else tickFollow(owner);
         }
 
         if (npc.tickCount % Math.max(2, config.snapshotIntervalTicks) == 0) WayfellowNetwork.sendSnapshot(owner, npc);
@@ -1140,7 +1117,7 @@ public final class NpcTaskEngine {
         equipBestWeapon();
         npc.setTarget(target);
         npc.setStatus("正在协助主人攻击 " + target.getDisplayName().getString());
-        if (!tickRidingAssist(owner, target)) attack(target);
+        attack(target);
         return true;
     }
 
@@ -1152,35 +1129,6 @@ public final class NpcTaskEngine {
             case GUARD -> "护卫待命";
             case WORK -> "空闲待命";
         });
-    }
-
-    private Entity ridingDragon() {
-        Entity vehicle = npc.getVehicle();
-        return vehicle != null && isDragon(vehicle) ? vehicle : null;
-    }
-
-    private boolean tickRidingFollow(ServerPlayer owner) {
-        Entity dragon = ridingDragon();
-        DragonAdapter adapter = dragon == null ? null : DragonAdapters.forEntity(dragon);
-        if (adapter == null) return false;
-        rememberDragon(dragon);
-        if (owner.getVehicle() == dragon) {
-            npc.getNavigation().stop();
-            npc.fallDistance = 0.0F;
-            owner.fallDistance = 0.0F;
-            dragon.fallDistance = 0.0F;
-            npc.setStatus("正在与主人同骑（主人主驾）");
-            return true;
-        }
-        npc.setStatus("正在骑龙跟随主人");
-        return adapter.tickMountedFollow(dragon, owner);
-    }
-
-    private boolean tickRidingAssist(ServerPlayer owner, LivingEntity target) {
-        Entity dragon = ridingDragon();
-        DragonAdapter adapter = dragon == null ? null : DragonAdapters.forEntity(dragon);
-        if (adapter != null) rememberDragon(dragon);
-        return adapter != null && adapter.assistCombat(dragon, target, owner);
     }
 
     private boolean isValidAssistTarget(ServerPlayer owner, LivingEntity target) {
@@ -1262,7 +1210,6 @@ public final class NpcTaskEngine {
     }
 
     private void suspendLifeInteraction(ActiveWork work) {
-        releaseDragonAutopilot(work);
         if ("fish".equals(work.kind) && work.fishingCast) {
             proxy.cancelFishing();
             work.fishingCast = false;
@@ -1288,30 +1235,6 @@ public final class NpcTaskEngine {
             discardTemporaryRanchKnot(work);
         }
         if ("combat".equals(work.kind)) lowerShield();
-    }
-
-    private void releaseDragonAutopilot(ActiveWork work) {
-        if (!"dragon".equals(work.kind)) return;
-        ServerPlayer owner = npc.owner();
-        if (owner == null) return;
-        Entity rootVehicle = owner.getRootVehicle();
-        Entity dragon = rootVehicle != owner && isDragon(rootVehicle) ? rootVehicle : npc.getVehicle();
-        if (dragon == null && work.dragonTargetId != null) {
-            dragon = findDragonByUuid(work.dragonTargetId, false);
-        }
-        if (dragon != null) {
-            DragonAdapter adapter = DragonAdapters.forEntity(dragon);
-            String action = string(work.spec, "action", "");
-            if (adapter != null && DragonActionPolicy.shouldHaltTravel(action)) {
-                if ("fly-to".equals(action)) adapter.haltAirborneTravel(dragon, owner);
-                else adapter.haltTravel(dragon, owner);
-            }
-            DragonAutopilotControl.sync(dragon, owner);
-        }
-        // A task owns at most one player control lease. Ending with a live
-        // vehicle starts the stale-packet drain handshake; a missing target
-        // removes the owner lease immediately.
-        DragonAutopilotControl.end(dragon, owner);
     }
 
     private void tickFollow(ServerPlayer owner) {
@@ -2219,7 +2142,6 @@ public final class NpcTaskEngine {
             }
             ItemStack suppliedFuel = extractFuel();
             if (suppliedFuel.isEmpty()) return;
-            CraftChainLiveFixture.recordFurnaceFuelSupply(npc, work.workstation, suppliedFuel);
             recordTaskFurnaceFuel(work, work.workstation, suppliedFuel);
             furnace.setItem(1, suppliedFuel);
             furnace.setChanged();
@@ -3338,7 +3260,6 @@ public final class NpcTaskEngine {
                 fail(work, "NPC 背包中没有熔炉燃料", "MISSING_FUEL");
                 return;
             }
-            CraftChainLiveFixture.recordFurnaceFuelSupply(npc, work.workstation, fuel);
             recordTaskFurnaceFuel(work, work.workstation, fuel);
             furnace.setItem(1, fuel);
             furnace.setChanged();
@@ -5942,7 +5863,6 @@ public final class NpcTaskEngine {
             fail(work, "熔炉产物槽被其他物品占用；已有物品保持原样", "FOOD_COOK_OUTPUT_CONFLICT");
             return;
         }
-        FoodSurvivalLiveFixture.observeFurnace(npc, work.workstation, furnace, inputId, outputId);
         if (!furnaceOutput.isEmpty()) {
             if (!canInsert(furnaceOutput)) {
                 fail(work, "NPC 背包没有空间接收熟食", "INVENTORY_FULL");
@@ -5956,7 +5876,6 @@ public final class NpcTaskEngine {
             furnace.setChanged();
             work.foodCookedCount += moved;
             work.lastProgressTick = work.ticks;
-            FoodSurvivalLiveFixture.recordCookedWithdrawal(npc, work.workstation, moved);
         }
         if (work.foodCookedCount >= work.foodCookingTargetCount) {
             String cooked = work.foodCookingOutputId;
@@ -6006,7 +5925,6 @@ public final class NpcTaskEngine {
                 fail(work, "NPC 背包中没有可用的安全燃料", "FOOD_COOK_FUEL_MISSING");
                 return;
             }
-            CraftChainLiveFixture.recordFurnaceFuelSupply(npc, work.workstation, supplied);
             recordTaskFurnaceFuel(work, work.workstation, supplied);
             furnace.setItem(1, supplied);
             furnace.setChanged();
@@ -6671,7 +6589,6 @@ public final class NpcTaskEngine {
             stack.shrink(count);
             npc.inventory().setStackInSlot(source, stack);
             spawnThrownStack(transfer, recipient);
-            FoodSurvivalLiveFixture.recordDelivery(npc, recipient, transfer);
             moved += count;
         }
         if (moved > 0) npc.swing(InteractionHand.MAIN_HAND);
@@ -8693,8 +8610,6 @@ public final class NpcTaskEngine {
                 fail(work, "无法取得熔炼任务材料所需燃料", "BUILD_MATERIAL_FUEL_MISSING");
                 return;
             }
-            CraftChainLiveFixture.recordFurnaceFuelSupply(npc, work.workstation, fuel);
-            BuildGatherLiveFixture.recordMaterialFurnaceFuelSupply(npc, work.workstation, fuel);
             recordTaskFurnaceFuel(work, work.workstation, fuel);
             furnace.setItem(1, fuel);
             furnace.setChanged();
@@ -9414,1102 +9329,6 @@ public final class NpcTaskEngine {
         return false;
     }
 
-    private void tickDragon(ActiveWork work) {
-        String action = string(work.spec, "action", "observe");
-        if (action.equals("dismount")) {
-            tickDragonDismount(work);
-            return;
-        }
-        if (action.equals("care-for-egg")) {
-            tickDragonEggCare(work);
-            return;
-        }
-        Entity target = resolveDragonTarget(work);
-        if (target == null) {
-            fail(work, action.equals("care-for-egg") ? "附近没有找到龙蛋" : "附近没有找到龙", "DRAGON_NOT_FOUND");
-            return;
-        }
-        if (action.equals("observe")) {
-            String health = target instanceof LivingEntity living ? "，生命 " + Math.round(living.getHealth()) + "/" + Math.round(living.getMaxHealth()) : "";
-            Object command = invokeNoArg(target, "getCommand");
-            DragonAdapter adapter = DragonAdapters.forEntity(target);
-            String mod = adapter == null ? "" : "，模组 " + adapter.modId();
-            Object needs = invokeNoArg(target, "getNeedsSystem");
-            Object hunger = needs == null ? null : invokeNoArg(needs, "getFoodLevel");
-            ServerPlayer owner = npc.owner();
-            boolean tamed = !(target instanceof TamableAnimal tameable) || tameable.isTame();
-            boolean owned = adapter != null && owner != null && adapter.isOwnedBy(target, owner);
-            complete(work, "已观察 " + target.getDisplayName().getString() + health + mod
-                + "，驯服=" + tamed + "，属于主人=" + owned
-                + (hunger instanceof Number n ? "，饱食 " + n.intValue() : "")
-                + (command instanceof Number n ? "，指令 " + n.intValue() : ""));
-            return;
-        }
-        boolean needsApproach = DragonActionPolicy.requiresApproach(action);
-        if (needsApproach && !approach(work, target.blockPosition(), action.equals("mount") ? 3.5 : 3.0, 1.08)) return;
-        DragonAdapter adapter = DragonAdapters.forEntity(target);
-        if (adapter == null && !action.equals("care-for-egg")) {
-            fail(work, "只支持 bookofdragons 与 saintsdragons 的龙", "DRAGON_MOD_UNSUPPORTED");
-            return;
-        }
-        ServerPlayer owner = npc.owner();
-        if (owner == null) {
-            fail(work, "主人当前不在线", "OWNER_OFFLINE");
-            return;
-        }
-        switch (action) {
-            case "follow" -> tickDragonCommand(work, target, adapter, owner, true);
-            case "stay" -> tickDragonCommand(work, target, adapter, owner, false);
-            case "mount" -> tickDragonMount(work, target, adapter, owner);
-            case "share-ride" -> tickDragonSharedRide(work, target, adapter, owner);
-            case "recall" -> {
-                tickDragonRecall(work, target, adapter, owner);
-            }
-            case "assist-combat" -> tickDragonAssistCombat(work, target, adapter, owner);
-            case "land" -> {
-                tickDragonLand(work, target, adapter, owner);
-            }
-            case "fly-to" -> {
-                tickDragonFlyTo(work, target, adapter, owner);
-            }
-            case "tame" -> tickDragonTame(work, target, adapter, owner);
-            case "feed", "heal" -> interactWithDragon(work, target, action);
-            default -> fail(work, "不支持的养龙动作 " + action, "DRAGON_ACTION_UNSUPPORTED");
-        }
-    }
-
-    private void tickDragonCommand(
-        ActiveWork work,
-        Entity dragon,
-        DragonAdapter adapter,
-        ServerPlayer owner,
-        boolean follow
-    ) {
-        int desiredCommand = follow ? adapter.followCommand() : adapter.stayCommand();
-        Object observed = invokeNoArg(dragon, "getCommand");
-        boolean matches = observed instanceof Number number && number.intValue() == desiredCommand;
-        work.stableTicks = matches ? work.stableTicks + 1 : 0;
-        DragonActionPolicy.Decision decision = DragonActionPolicy.command(
-            matches, work.stableTicks, dragonActionElapsedTicks(work)
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            complete(work, follow ? "龙已开始跟随" : "龙已在原地停留");
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "龙没有进入请求的指令状态", "DRAGON_COMMAND_TIMEOUT");
-            return;
-        }
-        if (!matches && DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            boolean accepted = follow
-                ? adapter.setFollow(dragon, owner)
-                : adapter.setStay(dragon, owner);
-            if (accepted) work.failedActions = 0;
-            else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                fail(work, "这只龙不属于主人或不支持该指令", "DRAGON_COMMAND_UNSUPPORTED");
-                return;
-            }
-        }
-        if (work.ticks % 20 == 0) {
-            progress(work, matches ? 0.9D : 0.4D, follow
-                ? "已发送跟随指令，正在确认龙的状态"
-                : "已发送停留指令，正在确认龙的状态");
-        }
-    }
-
-    private void tickDragonMount(ActiveWork work, Entity dragon, DragonAdapter adapter, ServerPlayer owner) {
-        DragonActionPolicy.Decision decision = DragonActionPolicy.mounting(
-            npc.getVehicle() == dragon, dragonActionElapsedTicks(work)
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            complete(work, "Codex 已骑乘 " + dragon.getDisplayName().getString());
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "骑乘指令已超时，NPC 没有实际骑上这只龙", "DRAGON_MOUNT_TIMEOUT");
-            return;
-        }
-        double distance = entityBodyGap(npc, dragon);
-        if (work.startDistance < 0.0D) {
-            work.startDistance = Math.max(distance, DragonActionPolicy.MOUNT_REACH + 1.0D);
-        }
-        if (distance > DragonActionPolicy.MOUNT_REACH) {
-            if (dragon.level() != owner.level() || dragon.level() != npc.level()) {
-                fail(work, "龙位于其他维度，无法召回后骑乘", "DRAGON_DIMENSION_UNREACHABLE");
-                return;
-            }
-            if (DragonActionPolicy.shouldRepathMountApproach(
-                npc.getNavigation().isDone(), work.ticks
-            )) {
-                navigateTowardBlock(dragon.blockPosition(), 1.15D);
-            }
-            npc.getLookControl().setLookAt(dragon, 30.0F, 30.0F);
-            npc.addExhaustion(0.002F);
-            trackDragonMountApproach(work, distance);
-            if (DragonTerrainAvoidancePolicy.shouldUseMountApproachRecovery(
-                owner.hasPermissions(2), work.stalledTicks
-            ) && adapter instanceof ReflectiveDragonAdapter reflective
-                && reflective.recoverStalledRecall(dragon, owner)) {
-                work.stalledTicks = 0;
-                work.lastDistance = -1.0D;
-                work.initialized = false;
-                npc.setStatus("龙召回持续受阻，已移到主人附近的安全落点");
-                return;
-            }
-            if (DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-                work.initialized = true;
-                work.lastActionTick = work.ticks;
-                boolean accepted = adapter.recall(dragon, owner, owner.hasPermissions(2));
-                if (distance > 12.0D) {
-                    accepted = adapter.flyTo(dragon, npc.getEyePosition(), owner) || accepted;
-                }
-                if (accepted) work.failedActions = 0;
-                else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                    fail(work, "无法先把龙召回到可骑乘距离", "DRAGON_MOUNT_RECALL_FAILED");
-                    return;
-                }
-            }
-            if (work.ticks % 20 == 0) {
-                progress(work, DragonActionPolicy.progress(
-                    work.startDistance, distance, DragonActionPolicy.MOUNT_REACH
-                ), "NPC 正在走向龙，同时召回龙，距离 " + Math.round(distance) + " 格");
-            }
-            return;
-        }
-        npc.getNavigation().stop();
-        npc.getLookControl().setLookAt(dragon, 30.0F, 30.0F);
-        adapter.haltTravel(dragon, owner);
-        if (DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            if (adapter.mount(npc, dragon, owner)) work.failedActions = 0;
-            else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                fail(work, "无法骑乘这只龙", "DRAGON_MOUNT_FAILED");
-                return;
-            }
-        }
-        if (work.ticks % 20 == 0) progress(work, 0.5D, "正在确认 NPC 已实际骑上龙");
-    }
-
-    private void tickDragonSharedRide(ActiveWork work, Entity dragon, DragonAdapter adapter, ServerPlayer owner) {
-        boolean coRiding = DragonSharedRide.isCoRiding(owner, npc, dragon) && dragon.getFirstPassenger() == owner;
-        DragonActionPolicy.Decision decision = DragonActionPolicy.mounting(
-            coRiding,
-            dragonActionElapsedTicks(work)
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            DragonSharedRide.positionRearSeat(npc);
-            complete(work, "玩家与 Codex 已同骑 " + dragon.getDisplayName().getString());
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "共骑指令已超时，玩家与 NPC 没有稳定坐在同一只龙上", "DRAGON_SHARED_RIDE_TIMEOUT");
-            return;
-        }
-
-        double companionDistance = entityBodyGap(npc, dragon);
-        double ownerDistance = entityBodyGap(owner, dragon);
-        double distance = Math.max(companionDistance, ownerDistance);
-        if (work.startDistance < 0.0D) {
-            work.startDistance = Math.max(distance, DragonActionPolicy.MOUNT_REACH + 1.0D);
-        }
-        if (distance > DragonActionPolicy.MOUNT_REACH) {
-            if (dragon.level() != owner.level() || dragon.level() != npc.level()) {
-                fail(work, "龙位于其他维度，无法建立共骑", "DRAGON_DIMENSION_UNREACHABLE");
-                return;
-            }
-            if (companionDistance > DragonActionPolicy.MOUNT_REACH
-                && DragonActionPolicy.shouldRepathMountApproach(npc.getNavigation().isDone(), work.ticks)) {
-                navigateTowardBlock(dragon.blockPosition(), 1.15D);
-            }
-            npc.getLookControl().setLookAt(dragon, 30.0F, 30.0F);
-            npc.addExhaustion(0.002F);
-            trackDragonMountApproach(work, distance);
-            if (DragonTerrainAvoidancePolicy.shouldUseMountApproachRecovery(
-                owner.hasPermissions(2), work.stalledTicks
-            ) && adapter instanceof ReflectiveDragonAdapter reflective
-                && reflective.recoverStalledRecall(dragon, owner)) {
-                work.stalledTicks = 0;
-                work.lastDistance = -1.0D;
-                work.initialized = false;
-                npc.setStatus("共骑前龙召回受阻，已移到主人附近的安全落点");
-                return;
-            }
-            if (DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-                work.initialized = true;
-                work.lastActionTick = work.ticks;
-                boolean accepted = adapter.recall(dragon, owner, owner.hasPermissions(2));
-                if (distance > 12.0D) {
-                    accepted = adapter.flyTo(dragon, owner.getEyePosition(), owner) || accepted;
-                }
-                if (accepted) work.failedActions = 0;
-                else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                    fail(work, "无法先把龙召回到玩家和 NPC 的共骑距离", "DRAGON_SHARED_RIDE_RECALL_FAILED");
-                    return;
-                }
-            }
-            if (work.ticks % 20 == 0) {
-                progress(work, DragonActionPolicy.progress(
-                    work.startDistance, distance, DragonActionPolicy.MOUNT_REACH
-                ), "正在建立共骑距离，最远距离 " + Math.round(distance) + " 格");
-            }
-            return;
-        }
-
-        npc.getNavigation().stop();
-        npc.getLookControl().setLookAt(dragon, 30.0F, 30.0F);
-        adapter.haltTravel(dragon, owner);
-        if (DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            DragonSharedRide.MountResult result = DragonSharedRide.mountTogether(owner, npc, dragon, adapter);
-            if (result.successful()) {
-                work.failedActions = 0;
-                DragonSharedRide.positionRearSeat(npc);
-            } else if (result == DragonSharedRide.MountResult.NOT_READY) {
-                fail(work, "这只龙尚未满足玩家共骑条件，请确认已驯服、成年、可骑乘且座位未锁定", "DRAGON_SHARED_RIDE_NOT_READY");
-                return;
-            } else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                fail(work, "无法让玩家与 NPC 同骑这只龙", "DRAGON_SHARED_RIDE_FAILED");
-                return;
-            }
-        }
-        if (work.ticks % 20 == 0) progress(work, 0.6D, "正在确认玩家前座、NPC 后座的共骑状态");
-    }
-
-    private void trackDragonMountApproach(ActiveWork work, double distance) {
-        if (work.ticks % 20 != 0) return;
-        DragonActionPolicy.MountApproachSample sample = DragonActionPolicy.sampleMountApproach(
-            work.stalledTicks, work.lastDistance, distance
-        );
-        work.stalledTicks = sample.stalledSamples();
-        work.lastDistance = sample.bestDistance();
-    }
-
-    private static double entityBodyGap(Entity first, Entity second) {
-        AABB a = first.getBoundingBox();
-        AABB b = second.getBoundingBox();
-        double x = axisGap(a.minX, a.maxX, b.minX, b.maxX);
-        double y = axisGap(a.minY, a.maxY, b.minY, b.maxY);
-        double z = axisGap(a.minZ, a.maxZ, b.minZ, b.maxZ);
-        return Math.sqrt(x * x + y * y + z * z);
-    }
-
-    private static double axisGap(double firstMin, double firstMax, double secondMin, double secondMax) {
-        if (firstMax < secondMin) return secondMin - firstMax;
-        if (secondMax < firstMin) return firstMin - secondMax;
-        return 0.0D;
-    }
-
-    private void tickDragonAssistCombat(
-        ActiveWork work,
-        Entity dragon,
-        DragonAdapter adapter,
-        ServerPlayer owner
-    ) {
-        LivingEntity combatTarget = resolveDragonCombatTarget(work, owner);
-        if (DragonActionPolicy.combatComplete(
-            work.dragonCombatTargetDefeated,
-            combatTarget != null,
-            combatTarget != null && combatTarget.isAlive()
-        )) {
-            complete(work, "龙已协助击败目标");
-            return;
-        }
-        if (combatTarget == null) {
-            fail(work, work.dragonCombatTargetId == null
-                ? "没有可协助攻击的有效目标"
-                : "协战目标已丢失，无法确认目标是否被击败",
-                work.dragonCombatTargetId == null ? "DRAGON_COMBAT_TARGET_MISSING" : "DRAGON_COMBAT_TARGET_LOST");
-            return;
-        }
-        if (work.dragonCombatTargetId == null) work.dragonCombatTargetId = combatTarget.getUUID();
-        DragonActionPolicy.Decision decision = DragonActionPolicy.combat(
-            combatTarget.isAlive(), dragonActionElapsedTicks(work)
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            complete(work, "龙已协助击败 " + combatTarget.getDisplayName().getString());
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "龙协助战斗超时，目标仍然存活", "DRAGON_COMBAT_TIMEOUT");
-            return;
-        }
-        if (!isValidAssistTarget(owner, combatTarget) || combatTarget.level() != dragon.level()) {
-            fail(work, "协战目标不在龙所在的维度或不是有效敌人", "DRAGON_COMBAT_TARGET_INVALID");
-            return;
-        }
-        double distance = dragon.distanceTo(combatTarget);
-        double reach = DragonActionPolicy.combatReach(
-            dragon.getBbWidth(), dragon.getBbHeight(), combatTarget.getBbWidth()
-        );
-        boolean companionRiding = npc.getVehicle() == dragon || owner.getVehicle() == dragon;
-        if (distance > reach) trackNavigation(work, distance);
-        else {
-            work.stalledTicks = 0;
-            work.lastDistance = distance;
-        }
-        if (DragonActionPolicy.shouldSteerRiddenCombat(companionRiding, distance, reach)) {
-            steerMountedDragonToward(work, dragon, combatTarget.getEyePosition(), true);
-        } else if (!companionRiding && adapter.isFlying(dragon) && distance > reach
-            && work.ticks % DragonActionPolicy.COMBAT_COMMAND_INTERVAL_TICKS == 0) {
-            adapter.flyTo(dragon, combatTarget.getEyePosition(), owner);
-        }
-        if (DragonActionPolicy.shouldIssueCombatCommand(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            if (adapter.assistCombat(dragon, combatTarget, owner)) work.failedActions = 0;
-            else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                fail(work, "这只龙没有接受协战指令", "DRAGON_COMBAT_COMMAND_FAILED");
-                return;
-            }
-        }
-        if (work.ticks % 20 == 0) {
-            progress(work, 0.5D, "龙正在协助攻击 " + combatTarget.getDisplayName().getString()
-                + "，目标生命 " + Math.round(combatTarget.getHealth()) + "/" + Math.round(combatTarget.getMaxHealth()));
-        }
-    }
-
-    private boolean steerMountedDragonToward(
-        ActiveWork work,
-        Entity dragon,
-        Vec3 destination,
-        boolean allowCanopyEscape
-    ) {
-        ServerPlayer owner = npc.owner();
-        if (npc.getVehicle() != dragon && (owner == null || owner.getVehicle() != dragon)) return false;
-        if (owner != null && owner.getVehicle() == dragon
-            && !DragonAutopilotControl.begin(dragon, owner)) return false;
-        DragonAdapter mountedAdapter = DragonAdapters.forEntity(dragon);
-        if (allowCanopyEscape && mountedAdapter != null && owner != null) {
-            mountedAdapter.maintainMountedAirborneState(dragon, owner);
-        }
-        Vec3 offset = destination.subtract(dragon.position());
-        double distance = offset.length();
-        if (distance < 0.01D) {
-            if (owner != null) DragonAutopilotControl.sync(dragon, owner);
-            return true;
-        }
-        Vec3 step = offset.scale(Math.min(DRAGON_MOUNTED_FLIGHT_STEP, distance) / distance);
-        if (!dragon.level().noCollision(dragon, dragon.getBoundingBox().move(step))) {
-            step = mountedCollisionRecoveryStep(dragon, destination, step, allowCanopyEscape);
-            if (step == null && allowCanopyEscape && work != null && owner != null
-                && DragonTerrainAvoidancePolicy.shouldUseMountedTerrainRecovery(
-                    owner.hasPermissions(2), work.stalledTicks
-                )) {
-                Vec3 recovered = findMountedVerticalRecovery(dragon);
-                if (recovered != null) {
-                    dragon.setPos(recovered.x, recovered.y, recovered.z);
-                    dragon.setDeltaMovement(Vec3.ZERO);
-                    dragon.hasImpulse = true;
-                    resetMountedFallDistance(dragon);
-                    DragonAutopilotControl.sync(dragon, owner);
-                    work.stalledTicks = 0;
-                    work.lastDistance = -1.0D;
-                    npc.setStatus("骑龙路线受阻，已使用作弊权限垂直脱离地形");
-                    return true;
-                }
-            }
-            if (step == null) return false;
-        }
-        Vec3 next = dragon.position().add(step);
-        double horizontal = Math.sqrt(offset.x * offset.x + offset.z * offset.z);
-        float yaw = (float) (Math.toDegrees(Math.atan2(offset.z, offset.x)) - 90.0D);
-        float pitch = (float) -Math.toDegrees(Math.atan2(offset.y, horizontal));
-        dragon.setPos(next.x, next.y, next.z);
-        dragon.setDeltaMovement(step);
-        dragon.setYRot(yaw);
-        dragon.setXRot(pitch);
-        dragon.hasImpulse = true;
-        resetMountedFallDistance(dragon);
-        if (dragon instanceof LivingEntity living) {
-            living.yBodyRot = yaw;
-            living.setYHeadRot(yaw);
-        }
-        if (owner != null) DragonAutopilotControl.sync(dragon, owner);
-        return true;
-    }
-
-    private Vec3 mountedCollisionRecoveryStep(
-        Entity dragon,
-        Vec3 destination,
-        Vec3 requestedStep,
-        boolean allowCanopyEscape
-    ) {
-        double liftAmount = DragonTerrainAvoidancePolicy.mountedLiftStep(dragon.getBbHeight());
-        if (allowCanopyEscape) {
-            Vec3 lift = new Vec3(
-                requestedStep.x * 0.18D,
-                Math.max(liftAmount, Math.max(0.0D, requestedStep.y)),
-                requestedStep.z * 0.18D
-            );
-            AABB liftedBox = dragon.getBoundingBox().move(lift);
-            if (dragon.level().noCollision(dragon, liftedBox) || collisionIsOnlyLeaves(dragon, liftedBox)) {
-                return lift;
-            }
-        }
-
-        double horizontal = Math.hypot(destination.x - dragon.getX(), destination.z - dragon.getZ());
-        double baseAngle = horizontal < 0.01D
-            ? Math.toRadians(dragon.getYRot() + 90.0F)
-            : Math.atan2(destination.z - dragon.getZ(), destination.x - dragon.getX());
-        double detourLength = Math.max(0.30D, Math.min(DRAGON_MOUNTED_FLIGHT_STEP, requestedStep.length()));
-        double detourY = allowCanopyEscape ? Math.max(0.18D, Math.max(0.0D, requestedStep.y * 0.35D)) : requestedStep.y;
-        for (int degrees : new int[] {30, -30, 60, -60, 90, -90, 120, -120, 180}) {
-            double angle = baseAngle + Math.toRadians(degrees);
-            Vec3 detour = new Vec3(
-                Math.cos(angle) * detourLength,
-                detourY,
-                Math.sin(angle) * detourLength
-            );
-            if (dragon.level().noCollision(dragon, dragon.getBoundingBox().move(detour))) return detour;
-        }
-        return null;
-    }
-
-    private boolean collisionIsOnlyLeaves(Entity dragon, AABB candidateBox) {
-        int minX = Mth.floor(candidateBox.minX + 1.0E-7D);
-        int minY = Mth.floor(candidateBox.minY + 1.0E-7D);
-        int minZ = Mth.floor(candidateBox.minZ + 1.0E-7D);
-        int maxX = Mth.floor(candidateBox.maxX - 1.0E-7D);
-        int maxY = Mth.floor(candidateBox.maxY - 1.0E-7D);
-        int maxZ = Mth.floor(candidateBox.maxZ - 1.0E-7D);
-        boolean foundLeaves = false;
-        BlockPos.MutableBlockPos position = new BlockPos.MutableBlockPos();
-        for (int x = minX; x <= maxX; x++) {
-            for (int y = minY; y <= maxY; y++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    position.set(x, y, z);
-                    BlockState state = dragon.level().getBlockState(position);
-                    if (state.getCollisionShape(dragon.level(), position).isEmpty()) continue;
-                    boolean intersects = false;
-                    for (AABB blockBox : state.getCollisionShape(dragon.level(), position).toAabbs()) {
-                        if (candidateBox.intersects(blockBox.move(x, y, z))) {
-                            intersects = true;
-                            break;
-                        }
-                    }
-                    if (!intersects) continue;
-                    if (!state.is(BlockTags.LEAVES)) return false;
-                    foundLeaves = true;
-                }
-            }
-        }
-        return foundLeaves;
-    }
-
-    private Vec3 findMountedVerticalRecovery(Entity dragon) {
-        double maximumLift = DragonTerrainAvoidancePolicy.mountedEscapeSearchHeight(
-            dragon.getBbWidth(), dragon.getBbHeight()
-        );
-        double increment = Math.max(0.5D, Math.min(1.5D, dragon.getBbHeight() * 0.20D));
-        for (double lift = increment; lift <= maximumLift + 1.0E-7D; lift += increment) {
-            if (dragon.level().noCollision(dragon, dragon.getBoundingBox().move(0.0D, lift, 0.0D))) {
-                return dragon.position().add(0.0D, lift, 0.0D);
-            }
-        }
-        return null;
-    }
-
-    private void resetMountedFallDistance(Entity dragon) {
-        dragon.fallDistance = 0.0F;
-        for (Entity passenger : dragon.getPassengers()) passenger.fallDistance = 0.0F;
-    }
-
-    private void tickDragonRecall(ActiveWork work, Entity dragon, DragonAdapter adapter, ServerPlayer owner) {
-        if (dragon.level() != owner.level()) {
-            fail(work, "龙位于其他维度，当前无法安全召回", "DRAGON_DIMENSION_UNREACHABLE");
-            return;
-        }
-        double distance = dragon.distanceTo(owner);
-        double physicalRecallReach = DragonActionPolicy.recallReach(dragon.getBbWidth());
-        if (work.startDistance < 0) {
-            work.startDistance = Math.max(distance, physicalRecallReach + 1.0D);
-        }
-        boolean longRangeTeleportStaged = DragonActionPolicy.shouldTeleportRecall(
-            owner.hasPermissions(2), work.startDistance
-        );
-        double recallReach = DragonActionPolicy.recallReach(
-            dragon.getBbWidth(), longRangeTeleportStaged
-        );
-        boolean withinReach = !DragonActionPolicy.shouldSteerMovement(distance, recallReach);
-        work.stableTicks = withinReach ? work.stableTicks + 1 : 0;
-        if (withinReach) {
-            adapter.haltTravel(dragon, owner);
-            settleMountedDragonAt(dragon, work.destination, owner);
-            DragonAutopilotControl.sync(dragon, owner);
-        }
-        trackNavigation(work, distance);
-        DragonActionPolicy.Decision decision = DragonActionPolicy.movement(
-            distance,
-            recallReach,
-            work.stableTicks,
-            work.stalledTicks,
-            dragonActionElapsedTicks(work),
-            DragonActionPolicy.RECALL_TIMEOUT_TICKS
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            complete(work, "已召回 " + dragon.getDisplayName().getString() + " 到主人身边");
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.STALLED) {
-            fail(work, "龙的召回移动长时间没有进展", "DRAGON_RECALL_STALLED");
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "召回龙超时", "DRAGON_RECALL_TIMEOUT");
-            return;
-        }
-        if (withinReach) return;
-        if (DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            if (adapter.recall(dragon, owner, owner.hasPermissions(2))) work.failedActions = 0;
-            else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                fail(work, "这只龙没有接受召回指令", "DRAGON_RECALL_FAILED");
-                return;
-            }
-        }
-        steerMountedDragonToward(work, dragon, owner.position().add(0.0D, 2.0D, 0.0D), true);
-        if (work.ticks % 20 == 0) {
-            progress(work, DragonActionPolicy.progress(work.startDistance, distance, recallReach),
-                "正在召回龙，距离主人 " + Math.round(distance) + " 格");
-        }
-    }
-
-    private void tickDragonFlyTo(ActiveWork work, Entity dragon, DragonAdapter adapter, ServerPlayer owner) {
-        if (!work.spec.has("target")) {
-            fail(work, "飞行任务缺少目标坐标", "DRAGON_TARGET_MISSING");
-            return;
-        }
-        if (dragon.level() != owner.level()) {
-            fail(work, "龙位于其他维度，无法飞向当前目标", "DRAGON_DIMENSION_UNREACHABLE");
-            return;
-        }
-        if (work.destination == null) work.destination = target(work.spec.getAsJsonObject("target"));
-        double distance = dragon.position().distanceTo(work.destination);
-        if (work.startDistance < 0) work.startDistance = Math.max(distance, DragonActionPolicy.FLIGHT_REACH + 1.0D);
-        boolean withinReach = !DragonActionPolicy.shouldSteerMovement(
-            distance, DragonActionPolicy.FLIGHT_REACH
-        );
-        work.stableTicks = withinReach ? work.stableTicks + 1 : 0;
-        if (withinReach) {
-            adapter.haltTravel(dragon, owner);
-            DragonAutopilotControl.sync(dragon, owner);
-        }
-        trackNavigation(work, distance);
-        DragonActionPolicy.Decision decision = DragonActionPolicy.movement(
-            distance,
-            DragonActionPolicy.FLIGHT_REACH,
-            work.stableTicks,
-            work.stalledTicks,
-            dragonActionElapsedTicks(work),
-            DragonActionPolicy.FLIGHT_TIMEOUT_TICKS
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            complete(work, "龙已到达目标位置");
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.STALLED) {
-            fail(work, "龙飞行长时间没有接近目标", "DRAGON_FLIGHT_STALLED");
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "龙飞向目标超时", "DRAGON_FLIGHT_TIMEOUT");
-            return;
-        }
-        if (withinReach) return;
-        if (DragonActionPolicy.shouldIssueCommand(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            if (adapter.flyTo(dragon, work.destination, owner)) work.failedActions = 0;
-            else if (DragonActionPolicy.commandFailed(++work.failedActions)) {
-                fail(work, "这只龙没有接受飞行导航指令", "DRAGON_FLIGHT_FAILED");
-                return;
-            }
-        }
-        steerMountedDragonToward(work, dragon, work.destination, true);
-        if (work.ticks % 20 == 0) {
-            progress(work, DragonActionPolicy.progress(work.startDistance, distance, DragonActionPolicy.FLIGHT_REACH),
-                "龙正在飞向目标，剩余 " + Math.round(distance) + " 格");
-        }
-    }
-
-    private void settleMountedDragonAt(Entity dragon, Vec3 destination, ServerPlayer owner) {
-        boolean mounted = npc.getVehicle() == dragon || owner.getVehicle() == dragon;
-        if (!mounted) return;
-        Vec3 offset = destination.subtract(dragon.position());
-        if (offset.lengthSqr() > DragonActionPolicy.FLIGHT_REACH * DragonActionPolicy.FLIGHT_REACH) return;
-        if (!dragonCanOccupy(dragon, destination)) return;
-        dragon.setPos(destination.x, destination.y, destination.z);
-        dragon.setDeltaMovement(Vec3.ZERO);
-        dragon.hasImpulse = true;
-        resetMountedFallDistance(dragon);
-    }
-
-    private boolean dragonCanOccupy(Entity dragon, Vec3 destination) {
-        Vec3 offset = destination.subtract(dragon.position());
-        return dragon.level().noCollision(dragon, dragon.getBoundingBox().move(offset));
-    }
-
-    private void tickDragonLand(ActiveWork work, Entity dragon, DragonAdapter adapter, ServerPlayer owner) {
-        if (dragon.level() != owner.level()) {
-            fail(work, "龙位于其他维度，无法在主人附近降落", "DRAGON_DIMENSION_UNREACHABLE");
-            return;
-        }
-        boolean companionRiding = npc.getVehicle() == dragon || owner.getVehicle() == dragon;
-        boolean landingApproachPhase = false;
-        boolean canopyEscapePhase = false;
-        boolean finalizingLanding = work.dragonLandingCommitted;
-        Vec3 landingNavigationTarget = null;
-        double landingDistance = Double.NaN;
-        double landingHorizontalDistance = Double.NaN;
-        double landingVerticalDistance = Double.NaN;
-        if (companionRiding) {
-            if (work.destination == null) work.destination = adapter.safeLandingTarget(dragon, owner);
-            if (work.destination == null) {
-                if (work.ticks % 20 == 0) {
-                    progress(work, 0.25D, "正在扩大范围寻找可容纳巨龙的安全落地点");
-                }
-            } else {
-                landingHorizontalDistance = Math.hypot(
-                    dragon.getX() - work.destination.x,
-                    dragon.getZ() - work.destination.z
-                );
-                landingVerticalDistance = work.destination.y - dragon.getY();
-                landingApproachPhase = landingHorizontalDistance
-                    > DragonTerrainAvoidancePolicy.landingApproachReach(dragon.getBbWidth());
-                landingNavigationTarget = landingApproachPhase
-                    ? dragonLandingApproach(dragon, work.destination)
-                    : work.destination;
-                landingDistance = dragon.position().distanceTo(landingNavigationTarget);
-                // A dragon can begin a landing while its body is already
-                // embedded in a tree canopy. Once horizontally centred, the
-                // perch is above the current body position, so the same
-                // leaves-only upward escape used by the approach phase must
-                // remain enabled until the body clears the canopy.
-                canopyEscapePhase = DragonTerrainAvoidancePolicy.shouldAllowCanopyEscape(
-                    landingApproachPhase, work.destination.y, dragon.getY()
-                );
-                if (work.dragonLandingCommitted) {
-                    finalizingLanding = true;
-                } else if (landingDistance > 0.75D) {
-                    steerMountedDragonToward(
-                        work, dragon, landingNavigationTarget,
-                        landingApproachPhase || canopyEscapePhase
-                    );
-                    trackNavigation(work, landingDistance);
-                    if (DragonTerrainAvoidancePolicy.shouldRecoverStalledLanding(work.stalledTicks)) {
-                        boolean recovered = owner.hasPermissions(2)
-                            && forceDragonGrounded(dragon, work.destination, owner, adapter);
-                        if (recovered) {
-                            work.dragonLandingCommitted = true;
-                            finalizingLanding = true;
-                            work.stalledTicks = 0;
-                            work.lastDistance = -1.0D;
-                            npc.setStatus("降落路线持续受阻，已安全落到验证过的落点");
-                        } else {
-                            work.destination = null;
-                            work.initialized = false;
-                            work.stalledTicks = 0;
-                            work.lastDistance = -1.0D;
-                            npc.setStatus("降落路线持续受阻，正在重新寻找可达落点");
-                        }
-                    }
-                }
-                else {
-                    work.dragonLandingCommitted = forceDragonGrounded(
-                        dragon, work.destination, owner, adapter
-                    );
-                    finalizingLanding = work.dragonLandingCommitted;
-                    if (!work.dragonLandingCommitted) {
-                        trackNavigation(work, landingDistance);
-                        if (DragonTerrainAvoidancePolicy.shouldRecoverStalledLanding(work.stalledTicks)) {
-                            work.destination = null;
-                            work.initialized = false;
-                            work.stalledTicks = 0;
-                            work.lastDistance = -1.0D;
-                            npc.setStatus("贴近的落点无法形成真实支撑，正在重新寻找安全落点");
-                        }
-                    }
-                }
-            }
-        }
-        boolean flying = adapter.isFlying(dragon);
-        boolean onGround = dragon.onGround();
-        boolean landed = !flying && onGround;
-        work.stableTicks = landed ? work.stableTicks + 1 : 0;
-        DragonActionPolicy.Decision decision = DragonActionPolicy.landing(
-            flying, onGround, work.stableTicks, dragonActionElapsedTicks(work)
-        );
-        if (decision == DragonActionPolicy.Decision.COMPLETE) {
-            complete(work, "龙已安全落地");
-            return;
-        }
-        if (decision == DragonActionPolicy.Decision.TIMED_OUT) {
-            fail(work, "龙降落超时", "DRAGON_LAND_TIMEOUT");
-            return;
-        }
-        boolean landingSiteReady = !companionRiding || work.destination != null;
-        if (landingSiteReady
-            && DragonActionPolicy.shouldIssueLandingCommand(
-                finalizingLanding, work.initialized, work.ticks, work.lastActionTick
-            )) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            boolean accepted = landingApproachPhase
-                ? adapter.flyTo(dragon, landingNavigationTarget, owner)
-                : adapter.land(dragon, owner);
-            if (accepted) work.failedActions = 0;
-            else work.failedActions++;
-        }
-        if (work.ticks % 20 == 0) {
-            String phase = finalizingLanding
-                ? "正在确认落地"
-                : landingApproachPhase
-                    ? "正在飞向安全落点上方"
-                    : canopyEscapePhase
-                        ? "正在向上脱离树冠后落稳"
-                        : "正在垂直降落";
-            String distance = Double.isFinite(landingDistance)
-                ? "，距导航点 " + String.format(Locale.ROOT, "%.1f", landingDistance)
-                    + " 格（水平 " + String.format(Locale.ROOT, "%.1f", landingHorizontalDistance)
-                    + "，高差 " + String.format(Locale.ROOT, "%.1f", landingVerticalDistance) + "）"
-                : "";
-            progress(work, finalizingLanding ? 0.9D : 0.5D, "龙" + phase + distance);
-        }
-    }
-
-    private Vec3 dragonLandingTarget(ServerPlayer owner) {
-        Vec3 look = owner.getLookAngle();
-        double horizontalLength = Math.sqrt(look.x * look.x + look.z * look.z);
-        double offsetX = horizontalLength > 0.01D ? -look.x / horizontalLength * 4.0D : 0.0D;
-        double offsetZ = horizontalLength > 0.01D ? -look.z / horizontalLength * 4.0D : 4.0D;
-        double x = owner.getX() + offsetX;
-        double z = owner.getZ() + offsetZ;
-        double y = owner.onGround()
-            ? owner.getY()
-            : owner.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                (int) Math.floor(x), (int) Math.floor(z));
-        return new Vec3(x, y, z);
-    }
-
-    private Vec3 dragonLandingApproach(Entity dragon, Vec3 landingTarget) {
-        if (!(dragon.level() instanceof ServerLevel level)) {
-            return new Vec3(landingTarget.x, Math.max(dragon.getY(), landingTarget.y + 4.0D), landingTarget.z);
-        }
-        double horizontalDistance = Math.hypot(
-            landingTarget.x - dragon.getX(),
-            landingTarget.z - dragon.getZ()
-        );
-        int samples = DragonTerrainAvoidancePolicy.routeSamples(horizontalDistance, dragon.getBbWidth());
-        double highestTerrain = landingTarget.y;
-        for (int sample = 0; sample <= samples; sample++) {
-            double alpha = sample / (double) samples;
-            double x = dragon.getX() + (landingTarget.x - dragon.getX()) * alpha;
-            double z = dragon.getZ() + (landingTarget.z - dragon.getZ()) * alpha;
-            highestTerrain = Math.max(highestTerrain, level.getHeight(
-                Heightmap.Types.MOTION_BLOCKING,
-                (int) Math.floor(x),
-                (int) Math.floor(z)
-            ));
-        }
-        double clearance = DragonTerrainAvoidancePolicy.clearance(
-            dragon.getBbWidth(), dragon.getBbHeight()
-        );
-        double maximumBottomY = level.getMaxBuildHeight() - dragon.getBbHeight() - 2.0D;
-        double approachY = DragonTerrainAvoidancePolicy.safeAltitude(
-            landingTarget.y + clearance,
-            highestTerrain,
-            clearance,
-            maximumBottomY
-        );
-        return new Vec3(landingTarget.x, Math.max(dragon.getY(), approachY), landingTarget.z);
-    }
-
-    private boolean forceDragonGrounded(
-        Entity dragon,
-        Vec3 destination,
-        ServerPlayer owner,
-        DragonAdapter adapter
-    ) {
-        if (owner != null && owner.getVehicle() == dragon
-            && !DragonAutopilotControl.begin(dragon, owner)) return false;
-        if (dragon instanceof Mob mob) mob.getNavigation().stop();
-        Object aiMovement = invokeNoArg(dragon, "getAIMovement");
-        if (aiMovement != null) invokeNoArg(aiMovement, "clearAllWaypoints");
-        Vec3 supported = supportedLandingPosition(dragon, destination);
-        if (supported == null) return false;
-        dragon.setPos(supported.x, supported.y, supported.z);
-        dragon.setNoGravity(false);
-        dragon.setDeltaMovement(Vec3.ZERO);
-        dragon.hasImpulse = true;
-        dragon.fallDistance = 0.0F;
-        for (Entity passenger : dragon.getPassengers()) passenger.fallDistance = 0.0F;
-        boolean collisionBelow = !dragon.level().noCollision(
-            dragon, dragon.getBoundingBox().move(0.0D, -0.125D, 0.0D)
-        );
-        BlockPos feet = dragon.blockPosition();
-        boolean feetInFluid = !dragon.level().getFluidState(feet).isEmpty()
-            || !dragon.level().getFluidState(feet.below()).isEmpty();
-        boolean grounded = DragonActionPolicy.shouldCommitGroundContact(collisionBelow, feetInFluid);
-        if (!grounded) {
-            dragon.setOnGround(false);
-            if (owner != null) DragonAutopilotControl.sync(dragon, owner);
-            return false;
-        }
-        // Saints rejects a request to clear flying while a ridden dragon is
-        // still marked airborne. Commit the verified support first, then let
-        // each mod transition its public flight state to grounded.
-        dragon.setOnGround(true);
-        invokeOneArg(dragon, "setGoingUp", false);
-        invokeOneArg(dragon, "setGoingDown", false);
-        invokeOneArg(dragon, "setThrottleLevel", 0.0F);
-        invokeOneArg(dragon, "setAccelerating", false);
-        invokeOneArg(dragon, "setDecelerating", false);
-        invokeOneArg(dragon, "setLanding", false);
-        invokeOneArg(dragon, "setFlying", false);
-        invokeOneArg(dragon, "setIsOnSolidGround", true);
-        invokeEnumOneArg(dragon, "setTransportMode", "GROUNDED");
-        invokeEnumOneArg(dragon, "setGroundStance", "IDLE");
-        Object stateContext = invokeNoArg(dragon, "getStateContext");
-        if (stateContext != null) {
-            invokeEnumOneArg(stateContext, "setTransportMode", "GROUNDED");
-            invokeEnumOneArg(stateContext, "setGroundStance", "IDLE");
-        }
-        adapter.commitSupportedLanding(dragon, owner);
-        dragon.setOnGround(true);
-        if (owner != null) DragonAutopilotControl.sync(dragon, owner);
-        return DragonActionPolicy.supportedLandingComplete(
-            collisionBelow,
-            feetInFluid,
-            adapter.isFlying(dragon),
-            dragon.onGround()
-        );
-    }
-
-    private Vec3 supportedLandingPosition(Entity dragon, Vec3 destination) {
-        AABB destinationBox = dragon.getBoundingBox().move(
-            destination.x - dragon.getX(),
-            destination.y - dragon.getY(),
-            destination.z - dragon.getZ()
-        );
-
-        // A heightmap landing target can sit a fraction inside carpet, slabs,
-        // leaves or a modded collision shape. Search upward for the closest
-        // body-clear box, then probe down to the first real support surface.
-        // This still requires physical collision and never commits a floating
-        // position merely because the mod reports an on-ground state.
-        for (int liftStep = 0;
-             liftStep <= DragonTerrainAvoidancePolicy.LANDING_SUPPORT_SEARCH_STEPS;
-             liftStep++) {
-            double lift = liftStep * DragonTerrainAvoidancePolicy.LANDING_SUPPORT_STEP;
-            AABB clearBox = destinationBox.move(0.0D, lift, 0.0D);
-            if (!dragon.level().noCollision(dragon, clearBox)) continue;
-            double lastClearDrop = 0.0D;
-            for (int dropStep = 1;
-                 dropStep <= DragonTerrainAvoidancePolicy.LANDING_SUPPORT_SEARCH_STEPS;
-                 dropStep++) {
-                double drop = dropStep * DragonTerrainAvoidancePolicy.LANDING_SUPPORT_STEP;
-                if (!dragon.level().noCollision(dragon, clearBox.move(0.0D, -drop, 0.0D))) {
-                    return destination.add(0.0D, lift - lastClearDrop, 0.0D);
-                }
-                lastClearDrop = drop;
-            }
-        }
-        return null;
-    }
-
-    private void interactWithDragon(ActiveWork work, Entity target, String action) {
-        if (!work.initialized && work.ticks - work.lastActionTick < 8) return;
-        int slot = work.initialized ? work.sourceSlot : findDragonFoodSlot(target, action.equals("heal"));
-        ItemStack stack = slot >= 0 ? npc.inventory().getStackInSlot(slot) : ItemStack.EMPTY;
-        if (slot < 0 && !npc.creativeResources()) {
-            fail(work, "NPC 背包中没有适合这只龙的食物", "DRAGON_FOOD_MISSING");
-            return;
-        }
-        if (npc.creativeResources() && stack.isEmpty()) stack = new ItemStack(Items.SALMON);
-
-        ServerPlayer owner = npc.owner();
-        if (!work.initialized) {
-            DragonCareAcceptancePolicy.State before = dragonCareState(target, slot, owner);
-            work.sourceSlot = slot;
-            work.dragonCareItemCount = before.itemCount();
-            work.dragonCareHealth = before.health();
-            work.dragonCareFood = before.food();
-            work.dragonCareHappiness = before.happiness();
-            work.dragonCareOwned = before.owned();
-            work.dragonCareIdentity = before.identity();
-            InteractionResult result = proxy.interact(target, stack, slot);
-            npc.swing(InteractionHand.MAIN_HAND);
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            work.failedActions = result.consumesAction() ? 0 : 1;
-            return;
-        }
-
-        DragonCareAcceptancePolicy.State before = dragonCareBefore(work);
-        DragonCareAcceptancePolicy.State after = dragonCareState(target, slot, owner);
-        boolean requireItemConsumption = !npc.creativeResources();
-        boolean accepted = action.equals("heal")
-            ? DragonCareAcceptancePolicy.healed(before, after, requireItemConsumption)
-            : DragonCareAcceptancePolicy.fed(before, after, requireItemConsumption);
-        if (accepted) {
-            complete(work, action.equals("heal")
-                ? "已为龙喂食并确认生命恢复"
-                : "已喂养龙并确认饱食状态改善");
-            return;
-        }
-        DragonAdapter adapter = DragonAdapters.forEntity(target);
-        String modId = adapter == null ? "" : adapter.modId();
-        int ticksSinceLastAction = work.ticks - work.lastActionTick;
-        if (action.equals("heal") && DragonCareAcceptancePolicy.shouldRefillForHealing(
-            modId,
-            rawDragonFoodLevel(target),
-            !stack.isEmpty(),
-            ticksSinceLastAction
-        )) {
-            InteractionResult result = proxy.interact(target, stack, slot);
-            npc.swing(InteractionHand.MAIN_HAND);
-            work.lastActionTick = work.ticks;
-            if (result.consumesAction()) work.failedActions = 0;
-            else work.failedActions++;
-            return;
-        }
-        int confirmationTicks = action.equals("heal")
-            ? DragonCareAcceptancePolicy.healingConfirmationTicks(modId)
-            : 40;
-        if (ticksSinceLastAction >= confirmationTicks) {
-            fail(work, "龙互动未产生可验证的物品消耗和状态变化（"
-                + dragonInteractionDiagnostic(target, stack, InteractionResult.PASS) + "）",
-                "DRAGON_INTERACTION_NOT_CONFIRMED");
-        }
-    }
-
-    private void tickDragonEggCare(ActiveWork work) {
-        Entity egg = findDragonEggEntity(work);
-        if (egg != null) {
-            if (!approach(work, egg.blockPosition(), 3.0D, 1.08D)) return;
-            tickDragonEggProgress(work, egg, egg.getUUID().toString(), dragonEggProgress(egg), () -> {
-                proxy.interact(egg, ItemStack.EMPTY, -1);
-                npc.swing(InteractionHand.MAIN_HAND);
-            });
-            return;
-        }
-
-        BlockPos eggPosition = findDragonEggBlock(work);
-        if (eggPosition == null) {
-            fail(work, "附近没有找到龙蛋实体或龙蛋方块", "DRAGON_EGG_NOT_FOUND");
-            return;
-        }
-        if (!approach(work, eggPosition, 3.0D, 1.08D)) return;
-        BlockState state = npc.level().getBlockState(eggPosition);
-        BlockEntity blockEntity = npc.level().getBlockEntity(eggPosition);
-        String identity = id(state.getBlock()) + "@" + eggPosition.asLong();
-        tickDragonEggProgress(work, blockEntity, identity, dragonEggProgress(blockEntity), () -> {
-            proxy.useItemOn(eggPosition, Direction.UP, ItemStack.EMPTY, -1);
-            npc.swing(InteractionHand.MAIN_HAND);
-        });
-    }
-
-    private void tickDragonEggProgress(
-        ActiveWork work,
-        Object target,
-        String identity,
-        double progressValue,
-        Runnable inspectAction
-    ) {
-        boolean present = target != null && Double.isFinite(progressValue) && progressValue >= 0.0D;
-        if (!work.initialized) {
-            if (!present) {
-                fail(work, "龙蛋没有可验证的孵化状态", "DRAGON_EGG_STATE_UNAVAILABLE");
-                return;
-            }
-            work.initialized = true;
-            work.startDistance = progressValue;
-            work.dragonCareIdentity = identity;
-            work.lastActionTick = work.ticks;
-            inspectAction.run();
-            return;
-        }
-        DragonCareAcceptancePolicy.State before = eggCareState(
-            work.dragonCareIdentity, true, work.startDistance
-        );
-        DragonCareAcceptancePolicy.State after = eggCareState(identity, present, progressValue);
-        if (DragonCareAcceptancePolicy.eggAdvanced(before, after)) {
-            complete(work, "已照料龙蛋并确认孵化进度向前");
-            return;
-        }
-        if (work.ticks - work.lastActionTick >= 200) {
-            fail(work, "龙蛋孵化进度未向前，请检查孵化条件", "DRAGON_EGG_PROGRESS_STALLED");
-        }
-    }
-
-    private void tickDragonTame(
-        ActiveWork work,
-        Entity target,
-        DragonAdapter adapter,
-        ServerPlayer owner
-    ) {
-        if (!(target instanceof TamableAnimal tameable)) {
-            fail(work, "这只龙没有可用的驯服接口", "DRAGON_TAME_UNSUPPORTED");
-            return;
-        }
-        if (tameable.isTame()) {
-            if (adapter.isOwnedBy(target, owner)) complete(work, "龙已经属于主人，无需重复驯服");
-            else fail(work, "这只龙已经属于其他主人", "DRAGON_ALREADY_OWNED");
-            return;
-        }
-        int slot = findDragonFoodSlot(target, true);
-        ItemStack food = slot >= 0 ? npc.inventory().getStackInSlot(slot) : ItemStack.EMPTY;
-        if (slot < 0 && !npc.creativeResources()) {
-            fail(work, "NPC 背包中没有可用于驯服的龙食", "DRAGON_FOOD_MISSING");
-            return;
-        }
-        if (food.isEmpty()) food = new ItemStack(Items.SALMON);
-        DragonCareAcceptancePolicy.State before = dragonCareState(target, slot, owner);
-
-        // Both supported mods extend TamableAnimal. Use their real ownership
-        // state, then finish Book of Dragons' crouch ritual flags so later
-        // follow, feeding, saddle and riding checks observe a coherent tame.
-        tameable.tame(owner);
-        tameable.setOrderedToSit(false);
-        invokeOneArg(target, "setAwaitingTamingRitual", false);
-        invokeOneArg(target, "setTamingRitualCompleted", true);
-        invokeOneArg(target, "setTamingRitualTimer", 0);
-        invokeOneArg(target, "setCommand", adapter.followCommand());
-        if (!npc.creativeResources() && slot >= 0) {
-            food.shrink(1);
-            npc.inventory().setStackInSlot(slot, food);
-        }
-        npc.swing(InteractionHand.MAIN_HAND);
-        DragonCareAcceptancePolicy.State after = dragonCareState(target, slot, owner);
-        if (!DragonCareAcceptancePolicy.tamed(before, after, !npc.creativeResources())) {
-            fail(work, "驯服后没有同时确认龙的所有权与驯服物品消耗", "DRAGON_TAME_NOT_CONFIRMED");
-            return;
-        }
-        complete(work, "龙已完成驯服并绑定给主人");
-    }
-
-    private String dragonInteractionDiagnostic(Entity target, ItemStack stack, InteractionResult result) {
-        Object needs = invokeNoArg(target, "getNeedsSystem");
-        Object hunger = needs == null ? null : invokeNoArg(needs, "getFoodLevel");
-        ServerPlayer owner = npc.owner();
-        DragonAdapter adapter = DragonAdapters.forEntity(target);
-        boolean owned = owner != null && adapter != null && adapter.isOwnedBy(target, owner);
-        return "结果=" + result
-            + "，物品=" + itemId(stack)
-            + "，已驯服=" + Boolean.TRUE.equals(invokeNoArg(target, "isTame"))
-            + "，属于主人=" + owned
-            + "，可食用=" + invokeBoolean(target, "isFood", stack)
-            + "，偏爱=" + invokeBoolean(target, "isFavoriteFood", stack)
-            + "，特殊=" + invokeBoolean(target, "isSpecialFood", stack)
-            + "，普通=" + invokeBoolean(target, "isGeneralFood", stack)
-            + (hunger instanceof Number number ? "，饱食=" + number.intValue() : "");
-    }
-
     private boolean approach(ActiveWork work, BlockPos target, double reach, double speed) {
         double distance = npc.position().distanceTo(Vec3.atCenterOf(target));
         if (distance <= reach) {
@@ -10676,11 +9495,6 @@ public final class NpcTaskEngine {
         }
         work.gatherStandPathCursor = GatherRetryPolicy.nextCandidateCursor(cursor, attemptCount, candidateCount);
         return null;
-    }
-
-    private int dragonActionElapsedTicks(ActiveWork work) {
-        if (work.dragonActionStartedTick < 0) work.dragonActionStartedTick = work.ticks;
-        return Math.max(0, work.ticks - work.dragonActionStartedTick);
     }
 
     private boolean pathGetsWithinGatherReach(Path path, BlockPos target, double reach) {
@@ -13263,46 +12077,6 @@ public final class NpcTaskEngine {
         }
     }
 
-    private void tickDragonDismount(ActiveWork work) {
-        boolean passenger = npc.isPassenger();
-        work.stableTicks = passenger ? 0 : work.stableTicks + 1;
-        DragonDismountPolicy.Decision decision = DragonDismountPolicy.verify(
-            passenger,
-            work.stableTicks,
-            dragonActionElapsedTicks(work)
-        );
-        if (decision == DragonDismountPolicy.Decision.COMPLETE) {
-            npc.getNavigation().stop();
-            npc.setNoGravity(false);
-            npc.setDeltaMovement(Vec3.ZERO);
-            npc.fallDistance = 0.0F;
-            complete(work, "Codex 已下龙并稳定落地");
-            return;
-        }
-        if (decision == DragonDismountPolicy.Decision.TIMED_OUT) {
-            fail(work, "下龙后仍检测到骑乘状态", "DRAGON_DISMOUNT_TIMEOUT");
-            return;
-        }
-        if (passenger && DragonDismountPolicy.shouldAttempt(work.initialized, work.ticks, work.lastActionTick)) {
-            work.initialized = true;
-            work.lastActionTick = work.ticks;
-            Entity vehicle = npc.getVehicle();
-            DragonAdapter mountedAdapter = vehicle == null ? null : DragonAdapters.forEntity(vehicle);
-            if (mountedAdapter != null) mountedAdapter.dismount(npc);
-            else DragonDismountSafety.dismountCompanion(npc);
-        }
-        if (!npc.isPassenger()) {
-            npc.getNavigation().stop();
-            npc.setNoGravity(false);
-            npc.setDeltaMovement(Vec3.ZERO);
-            npc.fallDistance = 0.0F;
-        }
-        if (work.ticks % 5 == 0) {
-            progress(work, npc.isPassenger() ? 0.4D : 0.9D,
-                npc.isPassenger() ? "正在解除骑乘状态" : "已下龙，正在确认稳定落地");
-        }
-    }
-
     private boolean requeueVerifiedNaturalTree(ActiveWork work, ResourceSelector selector) {
         if (!work.gatherTreeCluster || !work.gatherClusterReached || work.gatherTreeTargets.isEmpty()) {
             return false;
@@ -13652,7 +12426,6 @@ public final class NpcTaskEngine {
             if (work.workstation == null) return false;
         }
         boolean ready = approachCraftingWorkstation(work, work.workstation, 3.5, 1.1);
-        if (ready) ResourcePriorityLiveFixture.recordCraftingTableUse(npc, work.workstation);
         return ready;
     }
 
@@ -15077,7 +13850,6 @@ public final class NpcTaskEngine {
         work.taskOwnedWorkstation = placement.immutable();
         work.taskOwnedWorkstationId = workstationId;
         work.pendingWorkstationPlacement = null;
-        StorageLiveFixture.recordTaskWorkstationPlacement(npc, placement, placedDirectly);
         npc.swing(InteractionHand.MAIN_HAND);
         progress(work, activeProgress(work), "已制作并安全放置 " + workstationId);
         return placement;
@@ -15505,271 +14277,10 @@ public final class NpcTaskEngine {
         return WeaponSelectionPolicy.score(damage, speed, enchantments, durability);
     }
 
-    private int findDragonFoodSlot(Entity target, boolean healing) {
-        int fallback = -1;
-        for (int slot = 0; slot < WayfellowNpcEntity.INVENTORY_SIZE; slot++) {
-            ItemStack stack = npc.inventory().getStackInSlot(slot);
-            if (stack.isEmpty()) continue;
-            if ((healing && itemId(stack).equals("saintsdragons:hearty_dragon_meal"))
-                || invokeBoolean(target, "isFood", stack)
-                || invokeBoolean(target, healing ? "isFavoriteFood" : "isGeneralFood", stack)
-                || invokeBoolean(target, "isSpecialFood", stack)
-                || invokeBoolean(target, "isFavoriteFood", stack)) return slot;
-            if (fallback < 0 && stack.getFoodProperties(npc) != null) fallback = slot;
-        }
-        return fallback;
-    }
-
-    private DragonCareAcceptancePolicy.State dragonCareBefore(ActiveWork work) {
-        return new DragonCareAcceptancePolicy.State(
-            work.dragonCareIdentity,
-            true,
-            work.dragonCareItemCount,
-            work.dragonCareHealth,
-            work.dragonCareFood,
-            work.dragonCareHappiness,
-            work.dragonCareOwned,
-            -1.0D
-        );
-    }
-
-    private DragonCareAcceptancePolicy.State dragonCareState(
-        Entity target,
-        int slot,
-        ServerPlayer owner
-    ) {
-        int items = slot >= 0 ? npc.inventory().getStackInSlot(slot).getCount() : 0;
-        double health = target instanceof LivingEntity living ? living.getHealth() : -1.0D;
-        double food = numberValue(invokeNoArg(target, "getHunger"));
-        if (food < 0.0D) {
-            Object needs = invokeNoArg(target, "getNeedsSystem");
-            food = numberValue(needs == null ? null : invokeNoArg(needs, "getFoodLevel"));
-            double saturation = numberValue(needs == null ? null : invokeNoArg(needs, "getSaturationLevel"));
-            if (food >= 0.0D && saturation >= 0.0D) food += saturation;
-        }
-        double happiness = numberValue(invokeNoArg(target, "getHappiness"));
-        DragonAdapter adapter = DragonAdapters.forEntity(target);
-        boolean owned = adapter != null && owner != null && adapter.isOwnedBy(target, owner);
-        return new DragonCareAcceptancePolicy.State(
-            target.getUUID().toString(),
-            target.isAlive(),
-            items,
-            health,
-            food,
-            happiness,
-            owned,
-            -1.0D
-        );
-    }
-
-    private double rawDragonFoodLevel(Entity target) {
-        double food = numberValue(invokeNoArg(target, "getHunger"));
-        if (food >= 0.0D) return food;
-        Object needs = invokeNoArg(target, "getNeedsSystem");
-        return numberValue(needs == null ? null : invokeNoArg(needs, "getFoodLevel"));
-    }
-
-    private DragonCareAcceptancePolicy.State eggCareState(
-        String identity,
-        boolean present,
-        double progressValue
-    ) {
-        return new DragonCareAcceptancePolicy.State(
-            identity, present, 0, -1.0D, -1.0D, -1.0D, false, progressValue
-        );
-    }
-
-    private double dragonEggProgress(Object egg) {
-        if (egg == null) return -1.0D;
-        Object current = invokeNoArg(egg, "getCurrentHatchTime");
-        Object total = invokeNoArg(egg, "getTotalHatchTime");
-        if (current instanceof Number currentNumber && total instanceof Number totalNumber) {
-            double currentValue = currentNumber.doubleValue();
-            double totalValue = totalNumber.doubleValue();
-            return Double.isFinite(currentValue) && Double.isFinite(totalValue)
-                ? Math.max(0.0D, totalValue - currentValue)
-                : -1.0D;
-        }
-        return numberValue(invokeNoArg(egg, "getHatchProgress"));
-    }
-
     private double numberValue(Object value) {
         if (!(value instanceof Number number)) return -1.0D;
         double result = number.doubleValue();
         return Double.isFinite(result) ? result : -1.0D;
-    }
-
-    private Entity findDragonEggEntity(ActiveWork work) {
-        String targetId = string(work.spec, "targetId", "");
-        if (work.dragonTargetId != null && npc.level().getServer() != null) {
-            for (ServerLevel level : npc.level().getServer().getAllLevels()) {
-                Entity locked = level.getEntity(work.dragonTargetId);
-                if (locked != null && locked.isAlive() && isDragonEgg(locked)) return locked;
-            }
-            work.dragonTargetId = null;
-        }
-        UUID explicitId = parseUuid(targetId);
-        double radius = Math.max(24.0D, config.observeRadius);
-        Entity result = npc.level().getEntities(
-            npc,
-            npc.getBoundingBox().inflate(radius),
-            entity -> entity.isAlive()
-                && isDragonEgg(entity)
-                && (targetId.isBlank()
-                    || entity.getUUID().equals(explicitId)
-                    || id(entity).equalsIgnoreCase(targetId)
-                    || entity.getName().getString().equalsIgnoreCase(targetId))
-        ).stream().min(Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
-        if (result != null) work.dragonTargetId = result.getUUID();
-        return result;
-    }
-
-    private BlockPos findDragonEggBlock(ActiveWork work) {
-        String targetId = string(work.spec, "targetId", "");
-        if (work.workstation != null && dragonEggBlockMatches(work.workstation, targetId)) {
-            return work.workstation;
-        }
-        work.workstation = null;
-        int radius = Math.max(8, Math.min(64, (int) Math.ceil(config.observeRadius)));
-        int vertical = 12;
-        BlockPos center = npc.blockPosition();
-        BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (BlockPos candidate : BlockPos.betweenClosed(
-            center.offset(-radius, -vertical, -radius),
-            center.offset(radius, vertical, radius)
-        )) {
-            if (!dragonEggBlockMatches(candidate, targetId)) continue;
-            double distance = candidate.distSqr(center);
-            if (distance < bestDistance) {
-                best = candidate.immutable();
-                bestDistance = distance;
-            }
-        }
-        work.workstation = best;
-        return best;
-    }
-
-    private boolean dragonEggBlockMatches(BlockPos position, String targetId) {
-        BlockState state = npc.level().getBlockState(position);
-        String blockId = id(state.getBlock());
-        BlockEntity blockEntity = npc.level().getBlockEntity(position);
-        String value = (blockId + " " + (blockEntity == null ? "" : blockEntity.getClass().getName()))
-            .toLowerCase(Locale.ROOT);
-        boolean egg = value.contains("egg")
-            && (value.contains("dragon") || blockId.startsWith("saintsdragons:"));
-        return egg && (targetId.isBlank() || blockId.equalsIgnoreCase(targetId));
-    }
-
-    private Entity resolveDragonTarget(ActiveWork work) {
-        String action = string(work.spec, "action", "observe");
-        String targetId = work.spec.has("targetId") ? work.spec.get("targetId").getAsString() : "";
-        ServerPlayer owner = npc.owner();
-        boolean ownerOnly = DragonTargetSelectionPolicy.requiresOwner(action);
-        if (!action.equals("care-for-egg") && work.dragonTargetId != null) {
-            Entity locked = findDragonByUuid(work.dragonTargetId, true);
-            if (locked != null && (!ownerOnly || owner == null || isOwnedDragon(locked, owner))) {
-                if (isOwnedDragon(locked, owner)) rememberDragon(locked);
-                return locked;
-            }
-            work.dragonTargetId = null;
-        }
-        Entity mounted = ridingDragon();
-        if (mounted != null && (targetId.isBlank() || mounted.getUUID().toString().equalsIgnoreCase(targetId))) {
-            return selectDragonTarget(work, mounted);
-        }
-        Entity explicit = findDragonByUuid(parseUuid(targetId), true);
-        if (explicit != null) {
-            return selectDragonTarget(work, explicit);
-        }
-        UUID rememberedId = npc.boundDragonUuid();
-        Entity remembered = targetId.isBlank() && !action.equals("care-for-egg")
-            ? findDragonByUuid(rememberedId, true)
-            : null;
-        if (remembered != null && ownerOnly && isOwnedDragon(remembered, owner)) {
-            return selectDragonTarget(work, remembered);
-        }
-        double radius = action.equals("recall") ? Math.max(128.0, config.observeRadius) : config.observeRadius;
-        Entity nearby = npc.level().getEntities(npc, npc.getBoundingBox().inflate(radius), Entity::isAlive).stream()
-            .filter(entity -> action.equals("care-for-egg") ? isDragonEgg(entity) : isDragon(entity))
-            .filter(entity -> targetId.isBlank() || entity.getUUID().toString().equalsIgnoreCase(targetId)
-                || id(entity).equalsIgnoreCase(targetId) || entity.getName().getString().equalsIgnoreCase(targetId))
-            .filter(entity -> !ownerOnly || owner == null || isOwnedDragon(entity, owner))
-            .min(Comparator
-                .comparingInt((Entity entity) -> DragonTargetSelectionPolicy.rank(
-                    rememberedId != null && rememberedId.equals(entity.getUUID()),
-                    isOwnedDragon(entity, owner)
-                ))
-                .thenComparingDouble(npc::distanceToSqr))
-            .orElse(null);
-        if (nearby != null) {
-            return selectDragonTarget(work, nearby);
-        }
-        if (remembered != null && (!ownerOnly || owner == null || isOwnedDragon(remembered, owner))) {
-            return selectDragonTarget(work, remembered);
-        }
-        return null;
-    }
-
-    private boolean isOwnedDragon(Entity dragon, ServerPlayer owner) {
-        DragonAdapter adapter = DragonAdapters.forEntity(dragon);
-        return adapter != null && owner != null && adapter.isOwnedBy(dragon, owner);
-    }
-
-    private Entity selectDragonTarget(ActiveWork work, Entity target) {
-        if (isDragon(target)) {
-            if (work.dragonTargetId == null) work.dragonTargetId = target.getUUID();
-            if (isOwnedDragon(target, npc.owner())) rememberDragon(target);
-        }
-        return target;
-    }
-
-    private LivingEntity resolveDragonCombatTarget(ActiveWork work, ServerPlayer owner) {
-        LivingEntity lastHurt = owner.getLastHurtMob();
-        LivingEntity lastAttacker = owner.getLastHurtByMob();
-        if (work.dragonCombatTargetId == null) {
-            if (isInitialDragonCombatTarget(lastHurt, owner)) return lastHurt;
-            return isInitialDragonCombatTarget(lastAttacker, owner) ? lastAttacker : null;
-        }
-        if (lastHurt != null && work.dragonCombatTargetId.equals(lastHurt.getUUID())) return lastHurt;
-        if (lastAttacker != null && work.dragonCombatTargetId.equals(lastAttacker.getUUID())) return lastAttacker;
-        if (npc.level().getServer() == null) return null;
-        for (ServerLevel level : npc.level().getServer().getAllLevels()) {
-            Entity entity = level.getEntity(work.dragonCombatTargetId);
-            if (entity instanceof LivingEntity living) return living;
-        }
-        return null;
-    }
-
-    private boolean isInitialDragonCombatTarget(LivingEntity target, ServerPlayer owner) {
-        return target != null && isValidAssistTarget(owner, target);
-    }
-
-    private Entity findDragonByUuid(UUID uuid, boolean loadRememberedChunk) {
-        if (uuid == null || npc.level().getServer() == null) return null;
-        for (ServerLevel level : npc.level().getServer().getAllLevels()) {
-            Entity entity = level.getEntity(uuid);
-            if (entity != null && entity.isAlive() && isDragon(entity)) return entity;
-        }
-        if (!loadRememberedChunk || !uuid.equals(npc.boundDragonUuid())) return null;
-        ResourceLocation dimensionId = ResourceLocation.tryParse(npc.boundDragonDimension());
-        BlockPos rememberedPosition = npc.boundDragonPosition();
-        if (dimensionId == null || rememberedPosition == null) return null;
-        ResourceKey<net.minecraft.world.level.Level> dimension = ResourceKey.create(Registries.DIMENSION, dimensionId);
-        ServerLevel level = npc.level().getServer().getLevel(dimension);
-        if (level == null) return null;
-        ChunkPos chunk = new ChunkPos(rememberedPosition);
-        level.getChunk(rememberedPosition);
-        level.getChunkSource().addRegionTicket(TASK_CHUNK_TICKET, chunk, 2, npc.getUUID());
-        Entity entity = level.getEntity(uuid);
-        return entity != null && entity.isAlive() && isDragon(entity) ? entity : null;
-    }
-
-    private void rememberDragon(Entity dragon) {
-        npc.rememberDragon(dragon);
-        if (dragon.level() instanceof ServerLevel level) {
-            level.getChunkSource().addRegionTicket(TASK_CHUNK_TICKET, new ChunkPos(dragon.blockPosition()), 2, npc.getUUID());
-        }
     }
 
     private static UUID parseUuid(String value) {
@@ -15779,16 +14290,6 @@ public final class NpcTaskEngine {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
-    }
-
-    private boolean isDragon(Entity entity) {
-        String value = (id(entity) + " " + entity.getClass().getName()).toLowerCase(Locale.ROOT);
-        return value.contains("dragon") && !value.contains("egg");
-    }
-
-    private boolean isDragonEgg(Entity entity) {
-        String value = (id(entity) + " " + entity.getClass().getName()).toLowerCase(Locale.ROOT);
-        return value.contains("dragon") && value.contains("egg");
     }
 
     private Object invokeNoArg(Object target, String name) {
@@ -16208,7 +14709,6 @@ public final class NpcTaskEngine {
         checkpoint.addProperty("failedActions", work.failedActions);
         checkpoint.addProperty("stalledTicks", work.stalledTicks);
         checkpoint.addProperty("stableTicks", work.stableTicks);
-        checkpoint.addProperty("dragonActionStartedTick", work.dragonActionStartedTick);
         checkpoint.addProperty("gatherPathFailures", work.gatherPathFailures);
         checkpoint.addProperty("lastGatherPathAttemptTick", work.lastGatherPathAttemptTick);
         checkpoint.addProperty("gatherStandPathCursor", work.gatherStandPathCursor);
@@ -16263,15 +14763,6 @@ public final class NpcTaskEngine {
         checkpoint.addProperty("buildIndex", work.buildIndex);
         checkpoint.addProperty("startDistance", work.startDistance);
         checkpoint.addProperty("lastDistance", work.lastDistance);
-        checkpoint.addProperty("dragonCareItemCount", work.dragonCareItemCount);
-        checkpoint.addProperty("dragonCareHealth", work.dragonCareHealth);
-        checkpoint.addProperty("dragonCareFood", work.dragonCareFood);
-        checkpoint.addProperty("dragonCareHappiness", work.dragonCareHappiness);
-        checkpoint.addProperty("dragonCareOwned", work.dragonCareOwned);
-        checkpoint.addProperty("dragonCombatTargetDefeated", work.dragonCombatTargetDefeated);
-        if (work.dragonCareIdentity != null) {
-            checkpoint.addProperty("dragonCareIdentity", work.dragonCareIdentity);
-        }
         checkpoint.addProperty("initialized", work.initialized);
         checkpoint.addProperty("requiresTable", work.requiresTable);
         checkpoint.addProperty("storageExpanded", work.storageExpanded);
@@ -16282,8 +14773,6 @@ public final class NpcTaskEngine {
         checkpoint.addProperty("craftDelivered", work.craftDelivered);
         if (work.outputItemId != null) checkpoint.addProperty("outputItemId", work.outputItemId);
         if (work.craftGatherItemId != null) checkpoint.addProperty("craftGatherItemId", work.craftGatherItemId);
-        if (work.dragonTargetId != null) checkpoint.addProperty("dragonTargetId", work.dragonTargetId.toString());
-        if (work.dragonCombatTargetId != null) checkpoint.addProperty("dragonCombatTargetId", work.dragonCombatTargetId.toString());
         if (work.bedSheepTargetId != null) checkpoint.addProperty("bedSheepTargetId", work.bedSheepTargetId.toString());
         if (work.foodAnimalTargetId != null) checkpoint.addProperty("foodAnimalTargetId", work.foodAnimalTargetId.toString());
         if (work.ranchAnimalTargetId != null) checkpoint.addProperty("ranchAnimalTargetId", work.ranchAnimalTargetId.toString());
@@ -16371,7 +14860,6 @@ public final class NpcTaskEngine {
         work.failedActions = integer(value, "failedActions", 0);
         work.stalledTicks = integer(value, "stalledTicks", 0);
         work.stableTicks = integer(value, "stableTicks", 0);
-        work.dragonActionStartedTick = integer(value, "dragonActionStartedTick", -1);
         work.gatherPathFailures = integer(value, "gatherPathFailures", 0);
         work.lastGatherPathAttemptTick = integer(value, "lastGatherPathAttemptTick", -1);
         work.gatherStandPathCursor = Math.max(0, integer(value, "gatherStandPathCursor", 0));
@@ -16444,14 +14932,6 @@ public final class NpcTaskEngine {
         work.buildIndex = integer(value, "buildIndex", 0);
         work.startDistance = number(value, "startDistance", -1);
         work.lastDistance = number(value, "lastDistance", -1);
-        work.dragonCareItemCount = integer(value, "dragonCareItemCount", -1);
-        work.dragonCareHealth = number(value, "dragonCareHealth", -1);
-        work.dragonCareFood = number(value, "dragonCareFood", -1);
-        work.dragonCareHappiness = number(value, "dragonCareHappiness", -1);
-        work.dragonCareOwned = value.has("dragonCareOwned") && value.get("dragonCareOwned").getAsBoolean();
-        work.dragonCombatTargetDefeated = value.has("dragonCombatTargetDefeated")
-            && value.get("dragonCombatTargetDefeated").getAsBoolean();
-        work.dragonCareIdentity = string(value, "dragonCareIdentity", null);
         work.initialized = value.has("initialized") && value.get("initialized").getAsBoolean();
         work.requiresTable = value.has("requiresTable") && value.get("requiresTable").getAsBoolean();
         work.storageExpanded = value.has("storageExpanded") && value.get("storageExpanded").getAsBoolean();
@@ -16463,8 +14943,6 @@ public final class NpcTaskEngine {
         work.craftDelivered = integer(value, "craftDelivered", 0);
         work.outputItemId = string(value, "outputItemId", null);
         work.craftGatherItemId = string(value, "craftGatherItemId", null);
-        work.dragonTargetId = parseUuid(string(value, "dragonTargetId", null));
-        work.dragonCombatTargetId = parseUuid(string(value, "dragonCombatTargetId", null));
         work.bedSheepTargetId = parseUuid(string(value, "bedSheepTargetId", null));
         work.foodAnimalTargetId = parseUuid(string(value, "foodAnimalTargetId", null));
         work.ranchAnimalTargetId = parseUuid(string(value, "ranchAnimalTargetId", null));
@@ -16964,7 +15442,6 @@ public final class NpcTaskEngine {
         private int failedActions;
         private int stalledTicks;
         private int stableTicks;
-        private int dragonActionStartedTick = -1;
         private int gatherPathFailures;
         private int lastGatherPathAttemptTick = -1;
         private int gatherStandPathCursor;
@@ -16997,20 +15474,13 @@ public final class NpcTaskEngine {
         private int completed;
         private int loaded;
         private int sourceSlot = -1;
-        private int dragonCareItemCount = -1;
         private int buildIndex;
         private int buildPhaseStartedTick;
         private int buildLastProgressTick;
         private double startDistance = -1;
         private double lastDistance = -1;
         private double gatherTargetBestDistance = -1;
-        private double dragonCareHealth = -1;
-        private double dragonCareFood = -1;
-        private double dragonCareHappiness = -1;
         private boolean initialized;
-        private boolean dragonCareOwned;
-        private boolean dragonCombatTargetDefeated;
-        private boolean dragonLandingCommitted;
         private boolean gatherTreeCluster;
         private boolean gatherClusterReached;
         private boolean gatherAccessTarget;
@@ -17027,7 +15497,6 @@ public final class NpcTaskEngine {
         private boolean bedPlacementPending;
         private boolean buildCheckpointInvalid;
         private String outputItemId;
-        private String dragonCareIdentity;
         private String craftGatherItemId;
         private String deepMiningPhase = "";
         private String deepMiningItemId = "";
@@ -17035,8 +15504,6 @@ public final class NpcTaskEngine {
         private String buildPhase = "scan";
         private String failureCode;
         private String failureMessage;
-        private UUID dragonTargetId;
-        private UUID dragonCombatTargetId;
         private UUID bedSheepTargetId;
         private UUID foodAnimalTargetId;
         private UUID ranchAnimalTargetId;
