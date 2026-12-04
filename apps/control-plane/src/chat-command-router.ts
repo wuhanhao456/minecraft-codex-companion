@@ -743,13 +743,17 @@ export class ChatCommandRouter {
       return { metadata: { addressed: false, triggered: false, handledLocally: false } };
     }
 
+    const companion = this.#service.companion();
+    if (!companion?.connected || companion.id !== input.companionId) {
+      return { metadata: { addressed: false, triggered: false, handledLocally: false } };
+    }
+
     const settings = this.#settings();
     const linkStatus = this.#linkStatus();
-    const companion = this.#service.companion();
     const profile = this.#service.getProfile();
     const names = [
       ...(this.#service.profile.needsSetup() ? [] : [profile.name]),
-      ...(companion ? [companion.name] : []),
+      companion.name,
     ];
 
     const trigger = matchChatTrigger(input.text, settings, names, ownerDistanceOf(companion));
@@ -759,7 +763,7 @@ export class ChatCommandRouter {
 
     const localActive = settings.localCommands === "always"
       || (settings.localCommands === "offline-only" && !linkStatus.aiConnected);
-    if (!localActive || !companion?.connected) {
+    if (!localActive) {
       return { metadata: { addressed: trigger.addressed, triggered: true, handledLocally: false } };
     }
 
@@ -770,6 +774,7 @@ export class ChatCommandRouter {
     });
     if (!parsed) {
       if (!linkStatus.aiConnected && trigger.addressed) {
+        const expectedCompanionId = companion.id;
         return {
           metadata: {
             addressed: trigger.addressed,
@@ -780,6 +785,7 @@ export class ChatCommandRouter {
           run: () => {
             this.#speakInBackground(
               "收到了，但 AI 聊天未接通（未开唤醒也无事件轮询），复杂需求暂时无法处理。目前可用本地指令：挖矿/砍树/炼铁/合成/去坐标/跟随/待命/护卫/回家/停下。",
+              expectedCompanionId,
             );
           },
         };
@@ -792,6 +798,7 @@ export class ChatCommandRouter {
         return { metadata: { addressed: trigger.addressed, triggered: true, handledLocally: false } };
       }
       const reply = offlinePingReply(companion, linkStatus);
+      const expectedCompanionId = companion.id;
       return {
         metadata: {
           addressed: trigger.addressed,
@@ -800,7 +807,7 @@ export class ChatCommandRouter {
           localAction: "status-ping",
         },
         run: () => {
-          this.#speakInBackground(reply);
+          this.#speakInBackground(reply, expectedCompanionId);
         },
       };
     }
@@ -817,6 +824,7 @@ export class ChatCommandRouter {
       : parsed.kind === "control"
         ? `control:${parsed.action}`
         : parsed.kind;
+    const expectedCompanionId = companion.id;
 
     return {
       metadata: {
@@ -827,8 +835,8 @@ export class ChatCommandRouter {
       },
       run: () => {
         void this.#enqueueMutation(async () => {
-          const reply = await this.#execute(parsed);
-          if (reply) this.#speakInBackground(reply);
+          const reply = await this.#execute(parsed, expectedCompanionId);
+          if (reply) this.#speakInBackground(reply, expectedCompanionId);
         });
       },
     };
@@ -845,7 +853,9 @@ export class ChatCommandRouter {
     return run;
   }
 
-  #speakInBackground(message: string): void {
+  #speakInBackground(message: string, expectedCompanionId: string): void {
+    const current = this.#service.companion();
+    if (!current?.connected || current.id !== expectedCompanionId) return;
     const pending = this.#service.say(message, "chat-command")
       .catch(() => undefined)
       .finally(() => {
@@ -854,7 +864,12 @@ export class ChatCommandRouter {
     this.#pendingSpeeches.add(pending);
   }
 
-  async #execute(command: Exclude<ParsedChatCommand, { kind: "ping" }>): Promise<string | null> {
+  async #execute(
+    command: Exclude<ParsedChatCommand, { kind: "ping" }>,
+    expectedCompanionId: string,
+  ): Promise<string | null> {
+    const current = this.#service.companion();
+    if (!current?.connected || current.id !== expectedCompanionId) return null;
     try {
       switch (command.kind) {
         case "stop": {
@@ -891,7 +906,7 @@ export class ChatCommandRouter {
             kind: "move",
             target: home.position,
             dimension: home.dimension,
-            requestedBy: this.#service.companion()?.ownerName ?? "player",
+            requestedBy: current.ownerName ?? "player",
           }, "chat-command");
           return `${prefix}好，我回家（${Math.round(home.position.x)}, ${Math.round(home.position.y)}, ${Math.round(home.position.z)}）。`;
         }

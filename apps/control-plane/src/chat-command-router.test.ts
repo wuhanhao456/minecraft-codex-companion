@@ -329,4 +329,68 @@ describe("ChatCommandRouter", () => {
     });
     expect(strangerItem).toMatchObject({ fromOwner: false, addressed: false, triggered: false, handledLocally: false });
   });
+
+  it("excludes untriggered owner chat from polling queue and inbox sequence", async () => {
+    const { service } = makeHarness({ settings: { triggerMode: "mention" }, aiConnected: true });
+    const after = service.inboxSequence();
+    const pending = service.waitEvents(after, 5);
+
+    const excluded = service.recordIncomingChat({
+      companionId: "wayfellow",
+      sender: "wuhanhao",
+      message: "今天天气不错",
+    });
+    expect(excluded).toMatchObject({ fromOwner: true, addressed: false, triggered: false, handledLocally: false });
+    expect(service.inboxSequence()).toBe(after);
+    await expect(service.waitEvents(after, 0)).resolves.toEqual([]);
+
+    service.recordIncomingChat({
+      companionId: "wayfellow",
+      sender: "wuhanhao",
+      message: "@wu 今天天气不错",
+    });
+    const events = await pending;
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ text: "@wu 今天天气不错", addressed: true, triggered: true });
+  });
+
+  it("ignores local commands from an inactive companion bridge when another bridge is active", async () => {
+    const { service, router } = makeHarness({ settings: { triggerMode: "mention", localCommands: "always" }, aiConnected: false });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = new ChatTestBackend("bridge-2", "Second", "bob");
+    service.registerBackend(second);
+    expect(service.companion()?.id).toBe("bridge-2");
+
+    service.assignTask({ kind: "follow", player: "bob", distance: 3, requestedBy: "agent" });
+    const after = service.inboxSequence();
+
+    const stopOld = service.recordIncomingChat({
+      companionId: "wayfellow",
+      sender: "wuhanhao",
+      message: "@wu 停下",
+    });
+    const mineOld = service.recordIncomingChat({
+      companionId: "wayfellow",
+      sender: "wuhanhao",
+      message: "@wu 挖矿",
+    });
+    expect(stopOld).toMatchObject({ fromOwner: true, addressed: false, triggered: false, handledLocally: false });
+    expect(mineOld).toMatchObject({ fromOwner: true, addressed: false, triggered: false, handledLocally: false });
+
+    await router.whenIdle();
+    expect(second.abortedIds).toEqual([]);
+    expect(second.started).toHaveLength(1);
+    expect(second.said).toEqual([]);
+    await expect(service.waitEvents(after, 0)).resolves.toEqual([]);
+
+    const stopCurrent = service.recordIncomingChat({
+      companionId: "bridge-2",
+      sender: "bob",
+      message: "@wu 停下",
+    });
+    expect(stopCurrent).toMatchObject({ fromOwner: true, triggered: true, handledLocally: true, localAction: "stop" });
+    await router.whenIdle();
+    expect(second.abortedIds).toHaveLength(1);
+    expect(second.said).toHaveLength(1);
+  });
 });

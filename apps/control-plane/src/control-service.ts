@@ -349,8 +349,9 @@ export class ControlService {
       fromOwner,
       text,
     });
-    const item = this.#pushInbox({
-      kind: "chat",
+    const shouldEnqueue = !(fromOwner && prepared?.metadata?.triggered === false);
+    const payload = {
+      kind: "chat" as const,
       from,
       fromOwner,
       text,
@@ -359,7 +360,10 @@ export class ControlService {
       ...(prepared?.metadata?.handledLocally !== undefined ? { handledLocally: prepared.metadata.handledLocally } : {}),
       ...(prepared?.metadata?.localAction !== undefined ? { localAction: prepared.metadata.localAction } : {}),
       ...(input.at ? { at: input.at } : {}),
-    });
+    };
+    const item: InboxItem = shouldEnqueue
+      ? this.#pushInbox(payload)
+      : { ...payload, sequence: this.#inboxSequence, at: payload.at ?? new Date().toISOString() };
     for (const listener of this.#playerMessageListeners) listener(item);
     if (prepared?.run) {
       const reportError = (caught: unknown) => {

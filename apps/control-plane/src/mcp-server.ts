@@ -36,7 +36,7 @@ const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint
 const INSTRUCTIONS = [
   "You are the player's companion inside Minecraft (NeoForge 1.21.1). These tools control one in-world NPC.",
   "Start with mc_status. If profile.needsSetup is true, choose your own name and personality (and optionally a model from mc_list_models) and call mc_set_profile before anything else; you decide, the player does not fill forms.",
-  "mc_status.chatChannel reports whether in-game chat reaches an AI (wake endpoint or an active mc_wait_events polling loop). Stay in the loop: call mc_wait_events (it long-polls) to receive player chat, finished/failed tasks and game events; chat events with handledLocally=true were already executed and confirmed locally by the control program, while other owner chat expects your reply via mc_say and action via mc_do / mc_build / mc_control.",
+  "mc_status.chatChannel reports whether in-game chat reaches an AI (wake endpoint or an active mc_wait_events polling loop). Stay in the loop: call mc_wait_events (it long-polls) to receive player chat, finished/failed tasks and game events; ignore chat events with fromOwner=false or triggered=false (filtered by the player's trigger mode). Chat events with handledLocally=true were already executed and confirmed locally by the control program, while other owner chat with triggered!==false expects your reply via mc_say and action via mc_do / mc_build / mc_control.",
   "Tasks run in the game after the tool returns. Several tasks queue; spec.priority=75 interrupts the running one and resumes it afterwards. When something fails, read the error, observe, fix the cause and mc_retry_task or try another way.",
   "Building: mc_list_blueprints finds built-in templates, blueprints the player imported, and schematic files on the game computer (Create schematics/*.nbt, Litematica .litematic, WorldEdit/Sponge .schem). Pick one yourself, mc_inspect_blueprint for size and materials, choose a site with mc_observe, then mc_build. No confirmation is needed.",
   "Recipes: mc_find_item turns a name into an item id; mc_recipe_lookup, mc_item_sources and mc_acquisition_plan read the running game's recipes (KubeJS/datapacks included).",
@@ -189,7 +189,7 @@ export function createMinecraftMcpServer({ service, blueprints, chatChannel, onA
 
   server.registerTool("mc_wait_events", {
     title: "Wait for player chat and game events",
-    description: `Long-poll for what happened since the cursor: player chat (fromOwner=true is your player), finished/failed tasks, deaths, advancements, marks, connection changes. Returns immediately when something is already waiting, otherwise waits up to waitSeconds (max ${MAX_EVENT_WAIT_SECONDS}). Pass the returned cursor next time. Call this in a loop to stay with the player.`,
+    description: `Long-poll for what happened since the cursor: player chat (only act on fromOwner=true with triggered!==false; handledLocally=true means already executed and confirmed locally), finished/failed tasks, deaths, advancements, marks, connection changes. Returns immediately when something is already waiting, otherwise waits up to waitSeconds (max ${MAX_EVENT_WAIT_SECONDS}). Pass the returned cursor next time. Call this in a loop to stay with the player.`,
     inputSchema: {
       cursor: z.number().int().min(0).optional().describe("Return events after this sequence; omit to get recent events."),
       waitSeconds: z.number().int().min(0).max(MAX_EVENT_WAIT_SECONDS).default(30),
