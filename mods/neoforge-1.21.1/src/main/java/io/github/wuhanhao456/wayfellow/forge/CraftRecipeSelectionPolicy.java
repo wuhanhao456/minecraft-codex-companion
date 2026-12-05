@@ -10,14 +10,14 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Deterministic, data-only safety policy for runtime crafting recipes.
+ * Deterministic, data-only safety and preference policy for runtime crafting recipes.
  *
- * <p>Forge packs may add multiple recipes for a vanilla output. Selecting the
- * first recipe returned by the recipe manager is unsafe: an alternative can
- * consume unrelated or reversible materials and make the dependency planner
- * oscillate forever. Player-facing vanilla equipment and core utility items
- * therefore accept only their vanilla recipe id and canonical ingredient
- * signature. Unknown/modded outputs retain the stable score-based fallback.</p>
+ * <p>{@code RecipeManager} (the server's loaded vanilla, datapack, and modded
+ * recipes) is the source of truth for what can be crafted. Canonical vanilla
+ * signatures rank preferred vanilla/standard recipes ahead of modpack
+ * alternatives, while safety invariants reject empty-ingredient recipes and
+ * direct self-consuming loops. Dependency recursion separately guards against
+ * reversible-form oscillation.</p>
  */
 final class CraftRecipeSelectionPolicy {
     record Candidate(
@@ -51,8 +51,8 @@ final class CraftRecipeSelectionPolicy {
             if (count <= 0) throw new IllegalArgumentException("count must be positive");
         }
 
-        boolean acceptsEvery(List<String> options) {
-            return !options.isEmpty() && options.stream().allMatch(acceptedItem);
+        boolean accepts(List<String> options) {
+            return !options.isEmpty() && options.stream().anyMatch(acceptedItem);
         }
     }
 
@@ -65,39 +65,6 @@ final class CraftRecipeSelectionPolicy {
     private static final Set<String> WOOL_COLORS = Set.of(
         "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
         "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
-    );
-
-    private static final Set<String> FIXED_STRICT_TARGETS = Set.of(
-        "minecraft:fishing_rod",
-        "minecraft:bow",
-        "minecraft:crossbow",
-        "minecraft:arrow",
-        "minecraft:shield",
-        "minecraft:torch",
-        "minecraft:soul_torch",
-        "minecraft:crafting_table",
-        "minecraft:chest",
-        "minecraft:barrel",
-        "minecraft:furnace",
-        "minecraft:hopper",
-        "minecraft:dispenser",
-        "minecraft:dropper",
-        "minecraft:shears",
-        "minecraft:bucket",
-        "minecraft:flint_and_steel",
-        "minecraft:compass",
-        "minecraft:clock",
-        "minecraft:spyglass",
-        "minecraft:brush",
-        "minecraft:lead",
-        "minecraft:item_frame",
-        "minecraft:painting",
-        "minecraft:ladder",
-        "minecraft:tripwire_hook",
-        "minecraft:campfire",
-        "minecraft:turtle_helmet",
-        // These deliberately have no crafting-table signature in 1.20.1.
-        "minecraft:trident"
     );
 
     private static final Map<String, ResourceForm> REVERSIBLE_FORMS = reversibleForms();
@@ -139,31 +106,31 @@ final class CraftRecipeSelectionPolicy {
         return score;
     }
 
+    /**
+     * Enforces basic safety invariants on any candidate recipe from {@code RecipeManager}:
+     * it must have at least one non-empty ingredient slot and must not directly
+     * require its own output as a sole slot ingredient (repair/re-tag loops).
+     */
     static boolean candidateAllowed(String outputItemId, Candidate candidate) {
         String outputId = normalize(outputItemId);
-        if (candidate == null) return false;
-        if (!isStrictVanillaTarget(outputId)) return true;
-        return isCanonicalVanillaRecipe(outputId, candidate);
-    }
-
-    /** Returns true for vanilla outputs whose normal recipe must never be replaced by a mod recipe. */
-    static boolean isStrictVanillaTarget(String outputItemId) {
-        String itemId = normalize(outputItemId);
-        return FIXED_STRICT_TARGETS.contains(itemId)
-            || vanillaToolParts(itemId) != null
-            || vanillaArmorParts(itemId) != null
-            || bedColor(itemId) != null;
+        if (outputId.isBlank() || candidate == null) return false;
+        List<List<String>> slots = nonEmptySlotsList(candidate.ingredientOptions());
+        if (slots.isEmpty()) return false;
+        for (List<String> slot : slots) {
+            if (slot.size() == 1 && slot.get(0).equals(outputId)) return false;
+        }
+        return true;
     }
 
     /**
-     * Verifies the official vanilla recipe id and its material counts. Shape
-     * is intentionally left to Minecraft's own recipe implementation; the
-     * exact official id prevents a shapeless/modded look-alike from passing.
+     * Verifies the canonical vanilla material counts and ingredient categories.
+     * Shape is intentionally left to Minecraft's own recipe implementation, and
+     * recipe id is scored separately in {@link #preferenceScore} so datapack/mod
+     * rewrites with canonical ingredients still receive the canonical bonus.
      */
     static boolean isCanonicalVanillaRecipe(String outputItemId, Candidate candidate) {
         if (candidate == null) return false;
         String itemId = normalize(outputItemId);
-        if (!candidate.recipeId().equals(itemId)) return false;
         List<List<String>> slots = nonEmptySlotsList(candidate.ingredientOptions());
 
         String[] tool = vanillaToolParts(itemId);
@@ -359,11 +326,26 @@ final class CraftRecipeSelectionPolicy {
         int requiredSlots = 0;
         for (IngredientRule rule : rules) requiredSlots += rule.count();
         if (slots.size() != requiredSlots) return false;
-        for (IngredientRule rule : rules) {
-            long actual = slots.stream().filter(rule::acceptsEvery).count();
-            if (actual != rule.count()) return false;
+        int[] remaining = new int[rules.length];
+        for (int index = 0; index < rules.length; index++) remaining[index] = rules[index].count();
+        return assignSlots(slots, 0, rules, remaining);
+    }
+
+    private static boolean assignSlots(
+        List<List<String>> slots,
+        int slotIndex,
+        IngredientRule[] rules,
+        int[] remaining
+    ) {
+        if (slotIndex == slots.size()) return true;
+        List<String> options = slots.get(slotIndex);
+        for (int ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
+            if (remaining[ruleIndex] <= 0 || !rules[ruleIndex].accepts(options)) continue;
+            remaining[ruleIndex]--;
+            if (assignSlots(slots, slotIndex + 1, rules, remaining)) return true;
+            remaining[ruleIndex]++;
         }
-        return true;
+        return false;
     }
 
     private static IngredientRule exact(int count, String itemId) {

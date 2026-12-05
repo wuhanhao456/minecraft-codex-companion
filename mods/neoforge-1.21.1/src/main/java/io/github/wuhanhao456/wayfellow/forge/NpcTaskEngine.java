@@ -12352,7 +12352,7 @@ public final class NpcTaskEngine {
         List<Recipe<?>> recipes = new ArrayList<>();
         List<CraftRecipeSelectionPolicy.Candidate> policyCandidates = new ArrayList<>();
         for (Recipe<?> recipe : RecipeCompat.recipes(npc.level().getRecipeManager())) {
-            if (recipe.getType() != RecipeType.CRAFTING) continue;
+            if (recipe.getType() != RecipeType.CRAFTING || recipe.isSpecial()) continue;
             ItemStack output = recipe.getResultItem(npc.level().registryAccess());
             if (output.isEmpty() || !itemId(output).equals(outputId) || !recipe.canCraftInDimensions(3, 3)) continue;
             List<List<String>> options = recipeIngredientOptions(recipe);
@@ -12386,9 +12386,10 @@ public final class NpcTaskEngine {
     private Recipe<?> findBasicBedCraftRecipe(String outputId) {
         Recipe<?> fallback = null;
         for (Recipe<?> recipe : RecipeCompat.recipes(npc.level().getRecipeManager())) {
-            if (recipe.getType() != RecipeType.CRAFTING || !recipe.canCraftInDimensions(3, 3)) continue;
+            if (recipe.getType() != RecipeType.CRAFTING || recipe.isSpecial() || !recipe.canCraftInDimensions(3, 3)) continue;
             ItemStack output = recipe.getResultItem(npc.level().registryAccess());
             if (output.isEmpty() || !itemId(output).equals(outputId)) continue;
+            if (recipeIngredientOptions(recipe).stream().allMatch(List::isEmpty)) continue;
             if (fallback == null) fallback = recipe;
             int woolSlots = countRecipeIngredientSlots(recipe, id -> id.startsWith("minecraft:") && id.endsWith("_wool"));
             int plankSlots = countRecipeIngredientSlots(recipe, CraftPrerequisitePolicy::isWoodCraftingIngredient);
@@ -12907,7 +12908,7 @@ public final class NpcTaskEngine {
         List<List<String>> parentIngredientOptions = recipeIngredientOptions(parent);
 
         List<Recipe<?>> candidates = RecipeCompat.recipes(npc.level().getRecipeManager()).stream()
-            .filter(candidate -> candidate.getType() == RecipeType.CRAFTING)
+            .filter(candidate -> candidate.getType() == RecipeType.CRAFTING && !candidate.isSpecial())
             .filter(candidate -> candidate.canCraftInDimensions(3, 3))
             .filter(candidate -> {
                 ItemStack output = candidate.getResultItem(npc.level().registryAccess());
@@ -12926,10 +12927,11 @@ public final class NpcTaskEngine {
             .toList();
 
         for (Recipe<?> candidate : candidates) {
-            if (candidate.getType() != RecipeType.CRAFTING || !candidate.canCraftInDimensions(3, 3)) continue;
+            if (candidate.getType() != RecipeType.CRAFTING || candidate.isSpecial() || !candidate.canCraftInDimensions(3, 3)) continue;
             ItemStack output = candidate.getResultItem(npc.level().registryAccess()).copy();
             if (output.isEmpty() || !missing.test(output)) continue;
             List<List<String>> candidateIngredientOptions = recipeIngredientOptions(candidate);
+            if (candidateIngredientOptions.stream().allMatch(List::isEmpty)) continue;
             if (!BuildMaterialPrerequisitePolicy.recipePreservesWoodFamily(
                 targetItemId,
                 candidateIngredientOptions
