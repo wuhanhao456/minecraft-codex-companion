@@ -1,6 +1,7 @@
 import type {
   Capability,
   Companion,
+  CompanionAction,
   InventoryItem,
   TaskRecord,
   TaskSpec,
@@ -45,6 +46,8 @@ export class SimulatorBackend implements CompanionBackend {
   readonly #name: string;
   #sequence = 0;
   #position = { x: -156, y: 76, z: -62 };
+  #ownerPosition = { x: -153, y: 76, z: -60 };
+  #stance: WorldSnapshot["stance"] = "follow";
   #food = 18;
   #status = "待命";
   #inventory: InventoryItem[] = [
@@ -64,12 +67,19 @@ export class SimulatorBackend implements CompanionBackend {
 
   snapshot(): WorldSnapshot {
     this.#sequence += 1;
+    const ownerDistance = Math.hypot(
+      this.#position.x - this.#ownerPosition.x,
+      this.#position.y - this.#ownerPosition.y,
+      this.#position.z - this.#ownerPosition.z,
+    );
     return {
       sequence: this.#sequence,
       capturedAt: new Date().toISOString(),
       worldId: "simulated-world",
       dimension: "minecraft:overworld",
       position: { ...this.#position },
+      ownerPosition: { ...this.#ownerPosition },
+      ownerDistance,
       yaw: 42,
       pitch: 0,
       health: 20,
@@ -91,8 +101,8 @@ export class SimulatorBackend implements CompanionBackend {
           id: "player-owner",
           type: "minecraft:player",
           name: "Player",
-          position: { x: -153, y: 76, z: -60 },
-          distance: 3.6,
+          position: { ...this.#ownerPosition },
+          distance: ownerDistance,
           health: 18,
           disposition: "owner",
         },
@@ -106,6 +116,7 @@ export class SimulatorBackend implements CompanionBackend {
           disposition: "ally",
         },
       ],
+      stance: this.#stance,
       status: this.#status,
     };
   }
@@ -129,6 +140,7 @@ export class SimulatorBackend implements CompanionBackend {
 
   async runTask(task: TaskRecord, callbacks: TaskCallbacks, signal: AbortSignal): Promise<string> {
     const labels = this.#taskLabels(task.spec);
+    this.#stance = task.spec.kind === "guard" ? "guard" : task.spec.kind === "follow" ? "follow" : "work";
     this.#status = labels.start;
     const steps = 8;
     for (let step = 1; step <= steps; step += 1) {
@@ -144,6 +156,7 @@ export class SimulatorBackend implements CompanionBackend {
       callbacks.onProgress(step / steps, `${labels.progress} ${Math.round((step / steps) * 100)}%`);
     }
     this.#applyResult(task.spec);
+    if (task.spec.kind !== "guard" && task.spec.kind !== "follow") this.#stance = "follow";
     this.#status = "待命";
     return labels.done;
   }
@@ -154,7 +167,28 @@ export class SimulatorBackend implements CompanionBackend {
     this.#status = "待命";
   }
 
+  async control(action: CompanionAction): Promise<void> {
+    if (action === "follow") {
+      this.#stance = "follow";
+      this.#status = "正在跟随";
+      return;
+    }
+    if (action === "stay") {
+      this.#stance = "stay";
+      this.#status = "原地等待";
+      return;
+    }
+    this.#position = {
+      x: this.#ownerPosition.x - 2,
+      y: this.#ownerPosition.y,
+      z: this.#ownerPosition.z - 1,
+    };
+    this.#stance = "follow";
+    this.#status = "已回到主人身边";
+  }
+
   async stop(): Promise<void> {
+    this.#stance = "stay";
     this.#status = "已急停";
   }
 

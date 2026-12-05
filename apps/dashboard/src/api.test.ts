@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchOverview, importSourceFor, mcpClientConfig, mcpStdioCommand, updateWake } from "./api.js";
+import { fetchOverview, importSourceFor, mcpClientConfig, mcpStdioCommand, updateChatSettings, updateWake } from "./api.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -17,14 +17,18 @@ describe("dashboard API", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/overview", expect.objectContaining({ headers: expect.any(Headers) }));
   });
 
-  it("sends wake settings as JSON and surfaces server errors", async () => {
+  it("sends wake and chat settings as JSON and surfaces server errors", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ enabled: true }))
-      .mockResolvedValueOnce(jsonResponse({ error: { message: "唤醒地址不是有效的 URL" } }, 400));
+      .mockResolvedValueOnce(jsonResponse({ error: { message: "唤醒地址不是有效的 URL" } }, 400))
+      .mockResolvedValueOnce(jsonResponse({ triggerMode: "mention", nearbyRadius: 16, localCommands: "always", updatedAt: null }));
     vi.stubGlobal("fetch", fetchMock);
     await updateWake({ enabled: true, url: "http://127.0.0.1:8642" });
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "PUT", body: JSON.stringify({ enabled: true, url: "http://127.0.0.1:8642" }) });
     await expect(updateWake({ url: "nope" })).rejects.toThrow("唤醒地址不是有效的 URL");
+    await updateChatSettings({ triggerMode: "mention", localCommands: "always" });
+    expect(fetchMock.mock.calls[2]![0]).toBe("/api/chat-settings");
+    expect(fetchMock.mock.calls[2]![1]).toMatchObject({ method: "PUT", body: JSON.stringify({ triggerMode: "mention", localCommands: "always" }) });
   });
 
   it("builds one generic MCP config for every agent", () => {

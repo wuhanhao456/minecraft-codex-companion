@@ -1,6 +1,9 @@
 import type {
   BuildImportRequest,
   BuildPlan,
+  ChatControlSettings,
+  ChatControlSettingsDraft,
+  ChatLinkStatus,
   Companion,
   CompanionAction,
   CompanionEvent,
@@ -39,6 +42,8 @@ export interface Overview {
   profile: CompanionProfile & { needsSetup: boolean };
   agent: { lastSeenAt: string | null; client: string | null };
   wake: WakeSettings & { status: WakeStatus };
+  chat?: ChatControlSettings;
+  chatChannel?: ChatLinkStatus;
   tasks: TaskRecord[];
 }
 
@@ -69,6 +74,7 @@ export const resetProfile = () => request<CompanionProfile>("/api/profile/reset"
 export const updateWake = (draft: WakeSettingsDraft) => request<WakeSettings>("/api/wake", { method: "PUT", body: JSON.stringify(draft) });
 export const testWake = () => request<{ ok: boolean; message: string }>("/api/wake/test", { method: "POST" });
 export const resetWakeSession = () => request<{ ok: true }>("/api/wake/reset-session", { method: "POST" });
+export const updateChatSettings = (draft: ChatControlSettingsDraft) => request<ChatControlSettings>("/api/chat-settings", { method: "PUT", body: JSON.stringify(draft) });
 
 export const say = (message: string) => request<{ ok: true }>("/api/say", { method: "POST", body: JSON.stringify({ message }) });
 export const control = (action: CompanionAction) => request<Companion>("/api/control", { method: "POST", body: JSON.stringify({ action }) });

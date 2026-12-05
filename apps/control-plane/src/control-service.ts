@@ -117,8 +117,28 @@ export interface InboxItem {
   /** chat: who spoke; owner = the player this companion belongs to. */
   from?: string;
   fromOwner?: boolean;
+  /** chat: whether the player addressed the companion by name/@mention. */
+  addressed?: boolean;
+  /** chat: whether the message passed the configured chat trigger mode. */
+  triggered?: boolean;
+  /** chat: true when the built-in local chat command router handled it immediately. */
+  handledLocally?: boolean;
+  /** chat: concise description of the local action taken, if any. */
+  localAction?: string;
   taskId?: string;
   taskStatus?: TaskRecord["status"];
+}
+
+export interface IncomingChatInput {
+  companionId: string;
+  from: string;
+  fromOwner: boolean;
+  text: string;
+}
+
+export interface IncomingChatDecision {
+  metadata?: Pick<InboxItem, "addressed" | "triggered" | "handledLocally" | "localAction">;
+  run?: (item: InboxItem) => Promise<void> | void;
 }
 
 const MAX_INBOX = 500;
@@ -140,6 +160,9 @@ export class ControlService {
   readonly #taskJournal: TaskJournal;
   readonly #inbox: InboxItem[] = [];
   readonly #playerMessageListeners = new Set<(item: InboxItem) => void>();
+  #incomingChatHandler: ((input: IncomingChatInput) => IncomingChatDecision | void) | null = null;
+  #activeEventWaiters = 0;
+  #lastEventPollAt: number | null = null;
   /**
    * Starts at the wall clock (ms) so every restart begins above any cursor an
    * agent kept from the previous process; otherwise it would wait for events
@@ -311,17 +334,51 @@ export class ControlService {
     return () => this.#playerMessageListeners.delete(listener);
   }
 
+  setIncomingChatHandler(handler: ((input: IncomingChatInput) => IncomingChatDecision | void) | null): void {
+    this.#incomingChatHandler = handler;
+  }
+
   recordIncomingChat(input: { companionId: string; sender: string; message: string; at?: string }): InboxItem {
     const owner = this.#companions.get(input.companionId)?.backend.describe().ownerName;
-    const fromOwner = !owner || owner.trim().toLocaleLowerCase("en-US") === input.sender.trim().toLocaleLowerCase("en-US");
-    const item = this.#pushInbox({
-      kind: "chat",
-      from: input.sender.trim().slice(0, 64),
+    const from = input.sender.trim().slice(0, 64);
+    const fromOwner = !owner || owner.trim().toLocaleLowerCase("en-US") === from.toLocaleLowerCase("en-US");
+    const text = redactSensitiveText(input.message.trim()).slice(0, 256);
+    const prepared = this.#incomingChatHandler?.({
+      companionId: input.companionId,
+      from,
       fromOwner,
-      text: redactSensitiveText(input.message.trim()).slice(0, 256),
-      ...(input.at ? { at: input.at } : {}),
+      text,
     });
+    const shouldEnqueue = !(fromOwner && prepared?.metadata?.triggered === false);
+    const payload = {
+      kind: "chat" as const,
+      from,
+      fromOwner,
+      text,
+      ...(prepared?.metadata?.addressed !== undefined ? { addressed: prepared.metadata.addressed } : {}),
+      ...(prepared?.metadata?.triggered !== undefined ? { triggered: prepared.metadata.triggered } : {}),
+      ...(prepared?.metadata?.handledLocally !== undefined ? { handledLocally: prepared.metadata.handledLocally } : {}),
+      ...(prepared?.metadata?.localAction !== undefined ? { localAction: prepared.metadata.localAction } : {}),
+      ...(input.at ? { at: input.at } : {}),
+    };
+    const item: InboxItem = shouldEnqueue
+      ? this.#pushInbox(payload)
+      : { ...payload, sequence: this.#inboxSequence, at: payload.at ?? new Date().toISOString() };
     for (const listener of this.#playerMessageListeners) listener(item);
+    if (prepared?.run) {
+      const reportError = (caught: unknown) => {
+        this.events.publish({
+          type: "warning",
+          companionId: input.companionId,
+          message: `本地聊天指令处理失败：${caught instanceof Error ? caught.message : String(caught)}`,
+        });
+      };
+      try {
+        void Promise.resolve(prepared.run(item)).catch(reportError);
+      } catch (caught) {
+        reportError(caught);
+      }
+    }
     return item;
   }
 
@@ -333,18 +390,39 @@ export class ControlService {
   async waitEvents(afterSequence: number, waitSeconds: number, signal?: AbortSignal): Promise<InboxItem[]> {
     const pick = () => this.#inbox.filter((item) => item.sequence > afterSequence).slice(0, 100).map((item) => ({ ...item }));
     const ready = pick();
-    if (ready.length > 0 || waitSeconds <= 0) return ready;
+    if (ready.length > 0 || waitSeconds <= 0) {
+      if (waitSeconds > 0 && !signal?.aborted) this.#lastEventPollAt = Date.now();
+      return ready;
+    }
+    if (signal?.aborted) return [];
+    this.#activeEventWaiters += 1;
     return new Promise<InboxItem[]>((resolve) => {
-      const done = () => {
+      let settled = false;
+      const finish = (aborted: boolean) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         unsubscribe();
-        signal?.removeEventListener("abort", done);
+        signal?.removeEventListener("abort", onAbort);
+        this.#activeEventWaiters = Math.max(0, this.#activeEventWaiters - 1);
+        if (!aborted) this.#lastEventPollAt = Date.now();
         resolve(pick());
       };
-      const timer = setTimeout(done, Math.min(waitSeconds, MAX_EVENT_WAIT_SECONDS) * 1_000);
-      const unsubscribe = this.#onInbox(done);
-      signal?.addEventListener("abort", done, { once: true });
+      const onWake = () => finish(false);
+      const onAbort = () => finish(true);
+      const timer = setTimeout(onWake, Math.min(waitSeconds, MAX_EVENT_WAIT_SECONDS) * 1_000);
+      const unsubscribe = this.#onInbox(onWake);
+      signal?.addEventListener("abort", onAbort, { once: true });
     });
+  }
+
+  eventListenerStatus(graceMs = 15_000): { polling: boolean; activeWaiters: number; lastPollAt: string | null } {
+    const recentlyPolled = this.#lastEventPollAt !== null && Date.now() - this.#lastEventPollAt <= graceMs;
+    return {
+      polling: this.#activeEventWaiters > 0 || recentlyPolled,
+      activeWaiters: this.#activeEventWaiters,
+      lastPollAt: this.#lastEventPollAt === null ? null : new Date(this.#lastEventPollAt).toISOString(),
+    };
   }
 
   inboxSequence(): number {
@@ -374,7 +452,7 @@ export class ControlService {
     const runtime = this.#require();
     const safeMessage = sanitizeGameChatText(message);
     await runtime.backend.sendChat(safeMessage);
-    if (by !== "dashboard") this.#agentSpeechCount += 1;
+    if (by === "agent") this.#agentSpeechCount += 1;
     this.events.publish({
       type: "chat",
       companionId: runtime.backend.id,
@@ -568,6 +646,50 @@ export class ControlService {
     this.#persistTasks();
     if (runtime) void this.#pump(runtime);
     return task;
+  }
+
+  cancelAllTasks(reason = "已取消"): TaskRecord[] {
+    const current = this.#current();
+    const targetIds = new Set<string>(
+      current
+        ? [current.backend.id]
+        : [...this.#companions.keys()],
+    );
+    const nonTerminal = [...this.#tasks.values()].filter((task) => !isTerminalTask(task)
+      && (targetIds.size === 0 || targetIds.has(task.companionId)));
+    if (nonTerminal.length === 0) return [];
+
+    const cancelled: TaskRecord[] = [];
+    // Drain queued tasks first so aborting an in-flight task does not pump a queued one.
+    for (const task of nonTerminal) {
+      if (task.status !== "queued") continue;
+      const runtime = this.#companions.get(task.companionId);
+      if (runtime) runtime.queue = runtime.queue.filter((id) => id !== task.id);
+      this.#finishTask(task, "cancelled", reason);
+      cancelled.push(task);
+    }
+    const touchedRuntimes = new Set<RuntimeCompanion>();
+    for (const task of nonTerminal) {
+      if (task.status !== "running" && task.status !== "paused") continue;
+      const runtime = this.#companions.get(task.companionId);
+      const wasInFlight = runtime?.inFlightTaskIds.has(task.id) ?? false;
+      this.#controllers.get(task.id)?.abort(new Error(reason));
+      if (runtime) {
+        runtime.inFlightTaskIds.delete(task.id);
+        if (runtime.activeTaskId === task.id) runtime.activeTaskId = runtime.inFlightTaskIds.values().next().value ?? null;
+        touchedRuntimes.add(runtime);
+      }
+      if (!wasInFlight) this.#finishTask(task, "cancelled", reason);
+      else {
+        task.status = "cancelled";
+        task.message = reason;
+        task.finishedAt = new Date().toISOString();
+      }
+      cancelled.push(task);
+    }
+    this.#persistTasks();
+    for (const runtime of touchedRuntimes) void this.#pump(runtime);
+    return cancelled;
   }
 
   async emergencyStop(disconnect = false): Promise<void> {

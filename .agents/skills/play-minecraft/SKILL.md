@@ -13,8 +13,11 @@ and tool descriptions are the reference; this is the short version.
 1. Call `mc_status`. If `profile.needsSetup` is true, decide who you are: pick a
    name, write the personality you will keep, optionally choose a look from
    `mc_list_models`, and call `mc_set_profile`. Do not ask the player to fill it in.
+   `chatChannel` shows whether player chat currently reaches an AI (wake or `mc_wait_events`).
 2. Stay in the loop with `mc_wait_events` (long-poll, pass the returned cursor
-   back). It returns player chat (`fromOwner: true` is your player), finished and
+   back). It returns player chat (`fromOwner: true` is your player; ignore
+   `fromOwner: false` or `triggered: false`; `handledLocally: true` means the
+   control program already ran and confirmed that simple command), finished and
    failed tasks, deaths, advancements and marks.
 3. Answer in game with `mc_say`: short, natural, in the player's language
    (Simplified Chinese when unsure).

@@ -699,6 +699,43 @@ export const wakeSettingsDraftSchema = z.object({
 });
 export type WakeSettingsDraft = z.infer<typeof wakeSettingsDraftSchema>;
 
+export const chatTriggerModeSchema = z.enum(["all", "mention", "prefix", "nearby"]);
+export type ChatTriggerMode = z.infer<typeof chatTriggerModeSchema>;
+
+export const chatLocalCommandsModeSchema = z.enum(["always", "offline-only", "off"]);
+export type ChatLocalCommandsMode = z.infer<typeof chatLocalCommandsModeSchema>;
+
+export const chatControlSettingsSchema = z.object({
+  triggerMode: chatTriggerModeSchema.default("all"),
+  nearbyRadius: z.number().int().min(2).max(128).default(16),
+  localCommands: chatLocalCommandsModeSchema.default("always"),
+  updatedAt: z.string().datetime().nullable().default(null),
+});
+export type ChatControlSettings = z.infer<typeof chatControlSettingsSchema>;
+
+export const chatControlSettingsDraftSchema = z.object({
+  triggerMode: chatTriggerModeSchema.optional(),
+  nearbyRadius: z.number().int().min(2).max(128).optional(),
+  localCommands: chatLocalCommandsModeSchema.optional(),
+});
+export type ChatControlSettingsDraft = z.infer<typeof chatControlSettingsDraftSchema>;
+
+export const chatLinkModeSchema = z.enum(["ai-both", "ai-wake", "ai-polling", "local-only", "disconnected"]);
+export type ChatLinkMode = z.infer<typeof chatLinkModeSchema>;
+
+export const chatLinkStatusSchema = z.object({
+  mode: chatLinkModeSchema,
+  aiConnected: z.boolean(),
+  wakeConfigured: z.boolean(),
+  eventPolling: z.boolean(),
+  activeEventWaiters: z.number().int().nonnegative(),
+  lastEventPollAt: z.string().datetime().nullable(),
+  localCommands: chatLocalCommandsModeSchema,
+  triggerMode: chatTriggerModeSchema,
+  warning: z.string().nullable(),
+});
+export type ChatLinkStatus = z.infer<typeof chatLinkStatusSchema>;
+
 const buildPropertiesSchema = z.record(
   z.string().trim().min(1).max(64),
   z.string().max(256),

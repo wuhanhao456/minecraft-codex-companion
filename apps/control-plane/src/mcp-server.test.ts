@@ -142,6 +142,43 @@ describe("Minecraft MCP server", () => {
     expect(empty.structuredContent).toMatchObject({ events: [], timedOut: true });
   });
 
+  it("reports chatChannel polling state accurately in mc_status", async () => {
+    const { client, service } = await setup();
+
+    // Initially neither wake nor mc_wait_events polling is active.
+    const initial = await call(client, "mc_status");
+    expect(initial.structuredContent?.chatChannel).toMatchObject({
+      mode: "local-only",
+      aiConnected: false,
+      eventPolling: false,
+      activeEventWaiters: 0,
+    });
+    expect(initial.structuredContent?.chatChannel.warning).toContain("聊天链路未接上");
+
+    // One-off waitSeconds=0 peeks must not mark polling as active.
+    await call(client, "mc_wait_events", { cursor: service.inboxSequence(), waitSeconds: 0 });
+    const afterPeek = await call(client, "mc_status");
+    expect(afterPeek.structuredContent?.chatChannel).toMatchObject({
+      aiConnected: false,
+      eventPolling: false,
+    });
+
+    // While an active mc_wait_events long-poll is waiting, chatChannel becomes connected.
+    const waiting = call(client, "mc_wait_events", { cursor: service.inboxSequence(), waitSeconds: 5 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const duringPoll = await call(client, "mc_status");
+    expect(duringPoll.structuredContent?.chatChannel).toMatchObject({
+      mode: "ai-polling",
+      aiConnected: true,
+      eventPolling: true,
+      activeEventWaiters: 1,
+      warning: null,
+    });
+
+    service.recordIncomingChat({ companionId: "wayfellow", sender: "Player", message: "hello" });
+    await waiting;
+  });
+
   it("recovers an agent cursor across a control-program restart", async () => {
     const { client, service } = await setup();
     service.recordIncomingChat({ companionId: "wayfellow", sender: "Player", message: "第一句" });

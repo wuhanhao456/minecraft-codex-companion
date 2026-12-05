@@ -623,4 +623,35 @@ describe("protocol schemas", () => {
       expect(bridgeMessageSchema.parse({ ...hello, features: ["settings", "marks"] })).toMatchObject({ features: ["settings", "marks"] });
     });
   });
+
+  it("parses chat control settings and chat link status schemas with safe defaults", async () => {
+    const { chatControlSettingsSchema, chatControlSettingsDraftSchema, chatLinkStatusSchema } = await import("./index.js");
+    expect(chatControlSettingsSchema.parse({})).toEqual({
+      triggerMode: "all",
+      nearbyRadius: 16,
+      localCommands: "always",
+      updatedAt: null,
+    });
+    expect(chatControlSettingsDraftSchema.parse({ triggerMode: "mention", nearbyRadius: 24, localCommands: "offline-only" })).toEqual({
+      triggerMode: "mention",
+      nearbyRadius: 24,
+      localCommands: "offline-only",
+    });
+    expect(() => chatControlSettingsDraftSchema.parse({ triggerMode: "everyone" })).toThrow();
+    expect(() => chatControlSettingsDraftSchema.parse({ nearbyRadius: 1 })).toThrow();
+    expect(() => chatControlSettingsDraftSchema.parse({ nearbyRadius: 200 })).toThrow();
+    expect(() => chatControlSettingsDraftSchema.parse({ localCommands: "never" })).toThrow();
+
+    expect(chatLinkStatusSchema.parse({
+      mode: "local-only",
+      aiConnected: false,
+      wakeConfigured: false,
+      eventPolling: false,
+      activeEventWaiters: 0,
+      lastEventPollAt: null,
+      localCommands: "always",
+      triggerMode: "all",
+      warning: "聊天链路未接上 AI",
+    })).toMatchObject({ mode: "local-only", aiConnected: false });
+  });
 });
