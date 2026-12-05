@@ -12124,8 +12124,41 @@ public final class NpcTaskEngine {
         return true;
     }
 
+    private static final int GATHER_SEED_MEMO_LIMIT = 4096;
+    private final java.util.Map<String, java.util.Map<BlockState, Boolean>> gatherSeedMemo = new java.util.HashMap<>();
+
+    /**
+     * Scan-path guard for gather searches: rolling a block's loot table per
+     * candidate position is extremely expensive in modded packs (deep loot
+     * predicate stacks, enchantment predicate component maps), so cache the
+     * outcome per (requested selector + tool, BlockState). Position values do
+     * not matter because GatherCandidatePolicy/bestGatherToolForState depend
+     * only on the state and selector; the cache is cleared at every
+     * findBlockAt invocation.
+     */
+    private boolean matchesGatherBlockCached(BlockPos position, ResourceSelector selector, ItemStack tool) {
+        BlockState state = npc.level().getBlockState(position);
+        if (state.isAir()) return false;
+        String selectorKey = (selector.parsed.tag() ? "#" : "") + selector.parsed.resourceId()
+            + "|" + (tool == null ? "-" : itemId(tool));
+        java.util.Map<BlockState, Boolean> byState = gatherSeedMemo.computeIfAbsent(
+            selectorKey,
+            key -> new java.util.HashMap<>()
+        );
+        Boolean cached = byState.get(state);
+        if (cached != null) {
+            return cached;
+        }
+        boolean result = matchesGatherBlock(position, selector, tool);
+        if (byState.size() >= GATHER_SEED_MEMO_LIMIT) {
+            byState.clear();
+        }
+        byState.put(state, result);
+        return result;
+    }
+
     private boolean isSafeGatherSeed(BlockPos position, ResourceSelector selector) {
-        if (!matchesGatherBlock(position, selector, bestToolStack())) return false;
+        if (!matchesGatherBlockCached(position, selector, bestToolStack())) return false;
         BlockState state = npc.level().getBlockState(position);
         if (!(npc.level() instanceof ServerLevel level)) return !state.is(BlockTags.LOGS);
         if (isProtectedHomeGatherResource(position)) return false;
@@ -14152,6 +14185,8 @@ public final class NpcTaskEngine {
         int radius,
         int verticalRadius
     ) {
+        long searchDeadline = System.nanoTime() + 50_000_000L;
+        int probes = 0;
         for (int ring = 0; ring <= radius; ring++) {
             BlockPos best = null;
             double bestDistance = Double.MAX_VALUE;
@@ -14159,6 +14194,9 @@ public final class NpcTaskEngine {
                 for (int x = -ring; x <= ring; x++) {
                     for (int z = -ring; z <= ring; z++) {
                         if (ring > 0 && Math.abs(x) != ring && Math.abs(z) != ring) continue;
+                        if ((++probes & 511) == 0 && System.nanoTime() > searchDeadline) {
+                            return null;
+                        }
                         BlockPos position = origin.offset(x, y, z);
                         double distance = position.distSqr(origin);
                         if (distance >= bestDistance || !predicate.test(position)) continue;
